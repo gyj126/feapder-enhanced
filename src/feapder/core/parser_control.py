@@ -193,6 +193,9 @@ class ParserControl(threading.Thread):
                                 "连接超时 url: %s" % (request.url or request_temp.url)
                             )
 
+                        # 早于 validate 记录，避免被 validate 拒绝的响应丢失
+                        self.record_response_metrics(response, parser.name)
+
                         # 校验
                         if validate_response(request, parser, response) == False:
                             self.__class__.incr_task_status_count(failed=1)
@@ -457,6 +460,28 @@ class ParserControl(threading.Thread):
 
         metrics.emit_counter(f"{spider}:{status}", 1, classify="document")
 
+    def record_response_metrics(self, response, spider):
+        """
+        记录响应状态码分布与请求耗时，监控异常不影响抓取主流程
+        """
+        if response is None:
+            return
+        try:
+            status_code = getattr(response, "status_code", None)
+            if status_code is not None:
+                metrics.emit_counter(str(status_code), 1, classify="http_status")
+            # 自定义下载器返回的响应可能没有 elapsed，或 elapsed 为秒数
+            elapsed = getattr(response, "elapsed", None)
+            if elapsed is not None:
+                duration = (
+                    elapsed.total_seconds()
+                    if hasattr(elapsed, "total_seconds")
+                    else float(elapsed)
+                )
+                metrics.emit_timer(spider, duration, classify="latency")
+        except Exception as e:
+            log.warning(f"记录响应监控失败: {e}")
+
     @staticmethod
     def abandon_invalid_request(request, response):
         """
@@ -612,6 +637,9 @@ class AirSpiderParserControl(ParserControl):
                         request_temp, response = fetch(request, parser)
                         if request_temp:
                             request = request_temp
+
+                        # 早于 validate 记录，避免被 validate 拒绝的响应丢失
+                        self.record_response_metrics(response, parser.name)
 
                         # 校验
                         if validate_response(request, parser, response) == False:
