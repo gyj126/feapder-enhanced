@@ -1,12 +1,12 @@
-# FEAPDER
+# FEAPDER ENHANCED
 
-![](https://img.shields.io/badge/python-3.6-brightgreen)
-![](https://img.shields.io/github/watchers/Boris-code/feapder?style=social)
-![](https://img.shields.io/github/stars/Boris-code/feapder?style=social)
-![](https://img.shields.io/github/forks/Boris-code/feapder?style=social)
-[![Downloads](https://pepy.tech/badge/feapder)](https://pepy.tech/project/feapder)
-[![Downloads](https://pepy.tech/badge/feapder/month)](https://pepy.tech/project/feapder)
-[![Downloads](https://pepy.tech/badge/feapder/week)](https://pepy.tech/project/feapder)
+![](https://img.shields.io/badge/python-3.9+-brightgreen)
+[![CI](https://github.com/gyj126/feapder-enhanced/actions/workflows/ci.yml/badge.svg)](https://github.com/gyj126/feapder-enhanced/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/feapder-enhanced)](https://pypi.org/project/feapder-enhanced/)
+
+> feapder-enhanced 是基于 [Boris-code/feapder](https://github.com/Boris-code/feapder) 的增强发行版，版本号跟随上游（如 `1.9.3.1` 基于上游 `1.9.3`）。
+> 导入名与命令行仍为 `feapder`，因此不能与官方 `feapder` 包同时安装，安装前请先 `pip uninstall feapder`。
+> 原项目版权归原作者所有，遵循 [MIT 协议](./LICENSE)。
 
 ## 简介
 
@@ -22,14 +22,15 @@
 ## 文档地址
 
 - 官方文档：https://feapder.com
-- github：https://github.com/Boris-code/feapder
+- github：https://github.com/gyj126/feapder-enhanced
+- 上游仓库：https://github.com/Boris-code/feapder
 - 更新日志：https://github.com/Boris-code/feapder/releases
 - 爬虫管理系统：http://feapder.com/#/feapder_platform/feaplat
 
 
 ## 环境要求：
 
-- Python 3.6.0+
+- Python 3.9.0+
 - Works on Linux, Windows, macOS
 
 ## 安装
@@ -39,18 +40,18 @@ From PyPi:
 精简版
 
 ```shell
-pip install feapder
+pip install feapder-enhanced
 ```
 
 浏览器渲染版：
 ```shell
-pip install "feapder[render]"
+pip install "feapder-enhanced[render]"
 ```
 
 完整版：
 
 ```shell
-pip install "feapder[all]"
+pip install "feapder-enhanced[all]"
 ```
 
 三个版本区别：
@@ -106,39 +107,6 @@ FirstSpider|2021-02-09 14:55:14,620|air_spider.py|run|line:80|INFO| 无任务，
 
 1. start_requests： 生产任务
 2. parse： 解析数据
-
-
-## 感谢以下代理赞助商
-
-<!-- SPONSOR_START expires=2026-08-22 timezone=Asia/Shanghai -->
-
-### LokiProxy
-
-> 支持免费测试，住宅代理低至 $0.48/GB，移动代理低至 $0.91/GB，不限量住宅代理仅 $12/小时即可体验 ⚡， 支持ASN精准定位及无限并发会话，高稳定、高性价比
-<a href="https://www.lokiproxy.com/?utm_t=1&utm_i=158" target="_blank">
-
-![](https://markdown-media.oss-cn-beijing.aliyuncs.com/2026/07/21/17846416079896.jpg)
-</a>
-
-链接：	<a href="https://www.lokiproxy.com/?utm_t=1&utm_i=158" target="_blank">
-https://www.lokiproxy.com
-</a>
-
-<!-- SPONSOR_END -->
-
-<!-- SPONSOR_START expires=2026-09-21 timezone=Asia/Shanghai -->
-
-## Glorycloud
-
-<a href="https://www.glorycloud.com/?link=6e6511">
-
-![](https://markdown-media.oss-cn-beijing.aliyuncs.com/2026/08/21/filemediaphoto13414img178730796112535glorycloud.png)
-
-</a>
-
-链接：	<a href="https://www.glorycloud.com/?link=6e6511">https://www.glorycloud.com/?link=6e6511</a>
-
-<!-- SPONSOR_END -->
 
 
 ## 参与贡献
