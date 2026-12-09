@@ -39,9 +39,9 @@ class BatchSpider(BatchParser, Scheduler):
         batch_interval,
         task_keys,
         task_state="state",
-        min_task_count=10000,
+        min_task_count=1000,
         check_task_interval=10,
-        task_limit=10000,
+        task_limit=1000,
         related_redis_key=None,
         related_batch_record=None,
         task_condition="",
@@ -1153,18 +1153,7 @@ class DebugBatchSpider(BatchSpider):
         @result:
         """
         if self._update_task:
-            kwargs[self._task_state] = state
-
-            sql = tools.make_update_sql(
-                self._task_table,
-                kwargs,
-                condition="id = {task_id}".format(task_id=task_id),
-            )
-
-            if self._mysqldb.update(sql):
-                log.debug("置任务%s状态成功" % task_id)
-            else:
-                log.error("置任务%s状态失败  sql=%s" % (task_id, sql))
+            super().update_task_state(task_id, state, **kwargs)
 
     def update_task_batch(self, task_id, state=1, *args, **kwargs):
         """

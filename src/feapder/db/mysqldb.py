@@ -10,7 +10,7 @@ Created on 2016-11-16 16:25
 import datetime
 import json
 from urllib import parse
-from typing import List, Dict
+from typing import List, Dict, Optional
 
 import pymysql
 from dbutils.pooled_db import PooledDB
@@ -318,7 +318,10 @@ class MysqlDB:
         sql, datas = make_batch_sql(table, datas, **kwargs)
         return self.add_batch(sql, datas)
 
-    def update(self, sql) -> int:
+    def update(self, sql) -> Optional[int]:
+        """
+        Returns: 影响行数；执行异常时返回 None
+        """
         affect_count = None
         conn, cursor = None, None
 
@@ -327,7 +330,7 @@ class MysqlDB:
             affect_count = cursor.execute(sql)
             conn.commit()
         except Exception as e:
-            log.error(
+            log.exception(
                 """
                 error:%s
                 sql:  %s
