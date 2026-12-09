@@ -42,7 +42,10 @@ all = [
     "bitarray>=2.8.0",
     "PyExecJS>=1.5.1",
     "pymongo>=4.0.0",
-    "feapder-enhanced[render]",
+    "feapder-enhanced[render,kafka]",
+]
+kafka = [
+    "confluent-kafka>=2.0",
 ]
 
 [project.scripts]
