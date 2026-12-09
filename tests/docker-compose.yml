@@ -1,0 +1,23 @@
+# 集成测试依赖的服务：docker compose -f tests/docker-compose.yml up -d --wait
+# 端口与 tests/integration/conftest.py 中的 SERVICE_SETTINGS 保持一致
+services:
+  redis:
+    image: redis:7
+    ports:
+      - "16379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30
+
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: feapder
+      MYSQL_DATABASE: feapder_test
+    ports:
+      - "13306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-pfeapder"]
+      interval: 2s
+      retries: 60
