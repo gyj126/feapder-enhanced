@@ -157,6 +157,20 @@ class ParserControl(threading.Thread):
 
                         # 校验
                         if parser.validate(request, response) == False:
+                            self.__class__._failed_task_count += 1
+                            e = self.abandon_invalid_request(request, response)
+                            results = parser.failed_request(request, response, e) or [
+                                request
+                            ]
+                            if self.put_failed_results(
+                                parser,
+                                request,
+                                results,
+                                request_redis,
+                                used_download_midware_enable,
+                            ):
+                                del_request_redis_after_item_to_db = True
+                            del_request_redis_after_request_to_db = True
                             break
 
                     else:
@@ -305,40 +319,14 @@ class ParserControl(threading.Thread):
                             results = parser.failed_request(request, response, e) or [
                                 request
                             ]
-                            if not isinstance(results, Iterable):
-                                raise Exception(
-                                    "%s.%s返回值必须可迭代" % (parser.name, "failed_request")
-                                )
-
-                            for result in results:
-                                if isinstance(result, Request):
-                                    if setting.SAVE_FAILED_REQUEST:
-                                        if used_download_midware_enable:
-                                            # 去掉download_midware 添加的属性
-                                            original_request = (
-                                                Request.from_dict(eval(request_redis))
-                                                if request_redis
-                                                else result
-                                            )
-                                            original_request.error_msg = (
-                                                request.error_msg
-                                            )
-                                            original_request.response = request.response
-
-                                            self._request_buffer.put_failed_request(
-                                                original_request
-                                            )
-                                        else:
-                                            self._request_buffer.put_failed_request(
-                                                result
-                                            )
-
-                                elif callable(result):
-                                    self._request_buffer.put_request(result)
-
-                                elif isinstance(result, Item):
-                                    self._item_buffer.put_item(result)
-
+                            if self.put_failed_results(
+                                parser,
+                                request,
+                                results,
+                                request_redis,
+                                used_download_midware_enable,
+                            ):
+                                del_request_redis_after_item_to_db = True
                             del_request_redis_after_request_to_db = True
 
                         else:
@@ -396,6 +384,8 @@ class ParserControl(threading.Thread):
                     if response and getattr(response, "browser", None):
                         request.render_downloader.put_back(response.browser)
 
+                    self.close_response(response)
+
                 break
 
         # 删除正在做的request 跟随item优先
@@ -428,6 +418,62 @@ class ParserControl(threading.Thread):
         """
 
         metrics.emit_counter(f"{spider}:{status}", 1, classify="document")
+
+    @staticmethod
+    def abandon_invalid_request(request, response):
+        """
+        validate 返回 False 时丢弃请求，返回传给 failed_request 的异常
+        """
+        request.is_abandoned = True
+        request.error_msg = "validate返回False, 请求被丢弃"
+        request.response = str(response)
+        return Exception(f"validate返回False, 请求被丢弃 url: {request.url}")
+
+    @staticmethod
+    def close_response(response):
+        # stream=True 时未读完的 body 会一直占用连接池
+        if response is not None and hasattr(response, "close"):
+            try:
+                response.close()
+            except Exception as e:
+                log.warning(f"关闭响应失败: {e}")
+
+    def put_failed_results(
+        self, parser, request, results, request_redis, used_download_midware_enable
+    ):
+        """
+        处理 failed_request 的返回值
+        @return: 是否有 item 入库，有则 request_redis 需跟随 item 删除
+        """
+        if not isinstance(results, Iterable):
+            raise Exception("%s.%s返回值必须可迭代" % (parser.name, "failed_request"))
+
+        has_item = False
+        for result in results:
+            if isinstance(result, Request):
+                if setting.SAVE_FAILED_REQUEST:
+                    if used_download_midware_enable:
+                        # 去掉download_midware 添加的属性
+                        original_request = (
+                            Request.from_dict(eval(request_redis))
+                            if request_redis
+                            else result
+                        )
+                        original_request.error_msg = request.error_msg
+                        original_request.response = request.response
+
+                        self._request_buffer.put_failed_request(original_request)
+                    else:
+                        self._request_buffer.put_failed_request(result)
+
+            elif callable(result):
+                self._request_buffer.put_request(result)
+
+            elif isinstance(result, Item):
+                self._item_buffer.put_item(result)
+                has_item = True
+
+        return has_item
 
     def stop(self):
         self._thread_stop = True
@@ -488,6 +534,27 @@ class AirSpiderParserControl(ParserControl):
 
             except Exception as e:
                 log.exception(e)
+
+    def dispatch_failed_results(self, parser, results):
+        """
+        处理 failed_request 的返回值。AirSpider 无失败队列，返回的 request 重新入队
+        """
+        if not isinstance(results, Iterable):
+            raise Exception("%s.%s返回值必须可迭代" % (parser.name, "failed_request"))
+
+        for result in results:
+            if isinstance(result, Request):
+                result.parser_name = result.parser_name or parser.name
+                if result.request_sync:
+                    self.deal_request(result)
+                else:
+                    self._request_buffer.put_request(result)
+            elif callable(result) or isinstance(result, Item):
+                self._item_buffer.put_item(result)
+            elif result is not None:
+                raise TypeError(
+                    f"{parser.name}.failed_request 只能返回 Request、Item 或 callback，实际返回: {type(result)}"
+                )
 
     def deal_request(self, request):
         response = None
@@ -554,6 +621,10 @@ class AirSpiderParserControl(ParserControl):
 
                         # 校验
                         if parser.validate(request, response) == False:
+                            self.__class__._failed_task_count += 1
+                            e = self.abandon_invalid_request(request, response)
+                            results = parser.failed_request(request, response, e) or []
+                            self.dispatch_failed_results(parser, results)
                             break
 
                     else:
@@ -672,14 +743,9 @@ class AirSpiderParserControl(ParserControl):
                         ):
                             self.__class__._failed_task_count += 1  # 记录失败任务数
 
-                            # 处理failed_request的返回值 request 或 func
-                            results = parser.failed_request(request, response, e) or [
-                                request
-                            ]
-                            if not isinstance(results, Iterable):
-                                raise Exception(
-                                    "%s.%s返回值必须可迭代" % (parser.name, "failed_request")
-                                )
+                            # 处理failed_request的返回值 request、item 或 func
+                            results = parser.failed_request(request, response, e) or []
+                            self.dispatch_failed_results(parser, results)
 
                             log.info(
                                 """
@@ -731,6 +797,8 @@ class AirSpiderParserControl(ParserControl):
                     # 释放浏览器
                     if response and getattr(response, "browser", None):
                         request.render_downloader.put_back(response.browser)
+
+                    self.close_response(response)
 
                 break
 
