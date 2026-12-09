@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
+requires = ["uv_build>=0.13.8,<0.14.0"]
+build-backend = "uv_build"
 
 [project]
 name = "feapder-enhanced"
-dynamic = ["version"]
+version = "1.9.3"
 description = "基于 feapder 的增强版：支持分布式、批次采集、数据防丢、报警丰富的 Python 爬虫框架"
 readme = "README.md"
 license = "MIT"
@@ -52,11 +52,8 @@ feapder = "feapder.commands.cmdline:execute"
 Homepage = "https://github.com/gyj126/feapder-enhanced"
 Upstream = "https://github.com/Boris-code/feapder"
 
-[tool.setuptools.dynamic]
-version = { file = "feapder/VERSION" }
-
-[tool.setuptools.packages.find]
-include = ["feapder*"]
+[tool.uv.build-backend]
+module-name = "feapder"
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit", "tests/integration"]

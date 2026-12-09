@@ -8,12 +8,12 @@ Created on 2020/5/8 2:24 PM
 @email: boris_liu@foxmail.com
 """
 
-import re
-import sys
-from os.path import dirname, join
 import os
+import sys
+from importlib.metadata import version as dist_version
 
 import requests
+from packaging import version
 
 from feapder.commands import create_builder
 from feapder.commands import retry
@@ -40,11 +40,10 @@ Available commands:
 NEW_VERSION_TIP = """
 ──────────────────────────────────────────────────────
 New version available \033[31m{version}\033[0m → \033[32m{new_version}\033[0m
-Run \033[33mpip install --upgrade feapder\033[0m to update!
+Run \033[33mpip install --upgrade feapder-enhanced\033[0m to update!
 """
 
-with open(join(dirname(dirname(__file__)), "VERSION"), "rb") as f:
-    VERSION = f.read().decode("ascii").strip()
+VERSION = dist_version("feapder-enhanced")
 
 
 def _print_commands():
@@ -63,26 +62,20 @@ def _print_commands():
 
 def check_new_version():
     try:
-        url = "https://pypi.org/simple/feapder/"
-        resp = requests.get(url, timeout=3, verify=False)
-        html = resp.text
+        resp = requests.get("https://pypi.org/pypi/feapder-enhanced/json", timeout=3)
+        last_version = resp.json()["info"]["version"]
 
-        last_stable_version = re.findall(r"feapder-([\d.]*?).tar.gz", html)[-1]
-        now_version = VERSION
-        now_stable_version = re.sub("-beta.*", "", VERSION)
-
-        if now_stable_version < last_stable_version or (
-            now_stable_version == last_stable_version and "beta" in now_version
-        ):
-            new_version = f"feapder=={last_stable_version}"
-            if new_version:
-                version = f"feapder=={VERSION.replace('-beta', 'b')}"
-                tip = NEW_VERSION_TIP.format(version=version, new_version=new_version)
-                # 修复window下print不能带颜色输出的问题
-                if os.name == "nt":
-                    os.system("")
-                print(tip)
-    except Exception as e:
+        if version.parse(VERSION) < version.parse(last_version):
+            tip = NEW_VERSION_TIP.format(
+                version=f"feapder-enhanced=={VERSION}",
+                new_version=f"feapder-enhanced=={last_version}",
+            )
+            # 修复window下print不能带颜色输出的问题
+            if os.name == "nt":
+                os.system("")
+            print(tip)
+    except Exception:
+        # 版本检查失败（如离线）不影响命令执行
         pass
 
 
