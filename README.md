@@ -8,6 +8,33 @@
 > 导入名与命令行仍为 `feapder`，因此不能与官方 `feapder` 包同时安装，安装前请先 `pip uninstall feapder`。
 > 原项目版权归原作者所有，遵循 [MIT 协议](./LICENSE)。
 
+## 与官方 feapder 的差异
+
+### 新增功能
+
+- **FileSpider 文件下载爬虫**：一个任务批量下载多个文件，自动追踪进度，支持两步请求（先调接口换直链再下载）、本地落盘或上传云存储、Redis/MySQL 跨任务文件去重，详见 [FileSpider 文档](docs/usage/FileSpider.md)
+- **Kafka 管道**：`KafkaItem` + `KafkaPipeline`，`pip install "feapder-enhanced[kafka]"`，详见 [pipeline 文档](docs/source_code/pipeline.md)
+- **InfluxDB 2.x + Grafana 监控**：按 项目/爬虫/主机 维度打点，含 HTTP 状态码、请求耗时、心跳与内存，附带 [Grafana 看板](monitoring/grafana/README.md)
+- **飞书卡片告警**：按告警级别着色，支持按 `user_id` @指定人
+- **请求级 validate**：`Request(validate=...)` 为单个请求指定响应校验函数
+
+### 不兼容变更
+
+从官方 feapder 迁移时请注意：
+
+| 变更 | 说明 |
+| --- | --- |
+| 监控配置 | 改用 InfluxDB 2.x：`INFLUXDB_URL` / `INFLUXDB_TOKEN` / `INFLUXDB_ORG` / `INFLUXDB_BUCKET`，移除 1.x 的 HOST/PORT/USER/PASSWORD/DATABASE 配置及 feaplat 相关内容；依赖由 `influxdb` 改为 `influxdb-client` |
+| 告警等级 | 仅 `INFO / WARNING / ERROR` 三档，`WARNING_LEVEL` 为阈值（默认 `INFO`），旧配置 `DEBUG` 仍为全量发送 |
+| 请求成功率告警 | 阈值由 0.5 调整为 `WARNING_SUCCESS_RATE = 0.8`，且样本数达到 `WARNING_SUCCESS_RATE_MIN_COUNT = 100` 才检查 |
+| BatchSpider 任务重置 | 每批次开始时重置**全部**任务状态（含 -1），`-1` 表示本批次失败、下批次重抓 |
+| validate 返回 False | 会回调 `failed_request`（Spider 写入 failed 表），不再静默丢弃 |
+| 默认参数 | TaskSpider/BatchSpider 的 `min_task_count`、`task_limit` 由 10000 调整为 1000；BatchSpider `check_task_interval` 由 5 秒调整为 10 秒 |
+
+### 问题修复
+
+修复了上游 1.9.3 中的若干问题，包括：干净环境缺少 `six`/`packaging` 依赖导致无法导入、Python 3.12 非法转义告警、`Decimal` 写入 MySQL 报错、AirSpider 丢弃 `failed_request` 返回值、流式响应未释放连接、BatchSpider 批次超时误报与建表竞态、告警重复发送等，完整列表见 [提交历史](https://github.com/gyj126/feapder-enhanced/commits/master)。
+
 ## 简介
 
 1. feapder是一款上手简单，功能强大的Python爬虫框架，内置AirSpider、Spider、TaskSpider、BatchSpider四种爬虫解决不同场景的需求。
