@@ -19,6 +19,13 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: uv sync --locked --all-extras
       - run: uv run pytest
+      - name: 干净环境安装 wheel 并执行命令行
+        run: |
+          uv build --wheel -o dist
+          uv venv /tmp/clean
+          VIRTUAL_ENV=/tmp/clean uv pip install dist/*.whl
+          cd /tmp && /tmp/clean/bin/feapder create -p smoke_project
+          test -f /tmp/smoke_project/setting.py
 
   integration:
     runs-on: ubuntu-latest
