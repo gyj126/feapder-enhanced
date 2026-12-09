@@ -382,7 +382,7 @@ class ItemBuffer(threading.Thread):
                 if self._redis_key == "air_spider":
                     tools.send_msg(
                         msg=msg,
-                        level="error",
+                        level="warning",
                         message_prefix=f"《{self._redis_key}》爬虫导出数据失败",
                     )
 

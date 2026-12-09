@@ -339,7 +339,7 @@ class Scheduler(TailThread):
             log.error(msg)
             self.send_msg(
                 msg,
-                level="error",
+                level="warning",
                 message_prefix=f"《{self._spider_name}》爬虫当前失败请求数报警",
             )
 
@@ -361,7 +361,7 @@ class Scheduler(TailThread):
                 log.error(msg)
                 self.send_msg(
                     msg,
-                    level="error",
+                    level="warning",
                     message_prefix=f"《{self._spider_name}》爬虫当前请求成功率报警",
                 )
 
@@ -403,7 +403,7 @@ class Scheduler(TailThread):
             log.error(msg)
             self.send_msg(
                 msg,
-                level="error",
+                level="warning",
                 message_prefix=f"《{self._spider_name}》爬虫导出数据失败",
             )
             self._last_export_failed_times = failed_times
@@ -433,8 +433,7 @@ class Scheduler(TailThread):
         self.heartbeat_stop()
         self._started.clear()
 
-    def send_msg(self, msg, level="debug", message_prefix=""):
-        # log.debug("发送报警 level:{} msg{}".format(level, msg))
+    def send_msg(self, msg, level="info", message_prefix=""):
         tools.send_msg(msg=msg, level=level, message_prefix=message_prefix)
 
     def spider_begin(self):
@@ -459,7 +458,7 @@ class Scheduler(TailThread):
             )
 
             # 发送消息
-            self.send_msg("《%s》爬虫开始" % self._spider_name)
+            self.send_msg(f"《{self._spider_name}》爬虫开始", level="info")
 
     def spider_end(self):
         self.record_end_time()
@@ -497,7 +496,7 @@ class Scheduler(TailThread):
             )
             log.info(msg)
 
-            self.send_msg(msg)
+            self.send_msg(msg, level="info")
 
         if self._keep_alive:
             log.info("爬虫不自动结束， 等待下一轮任务...")
