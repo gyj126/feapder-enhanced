@@ -2666,18 +2666,21 @@ def wechat_warning(
         return False
 
 
-def feishu_warning(message, message_prefix=None, rate_limit=None, url=None, user=None):
+def feishu_warning(
+    message, message_prefix=None, rate_limit=None, url=None, user=None, level=None
+):
     """
+    发送飞书卡片消息告警
 
     Args:
-        message:
-        message_prefix:
-        rate_limit:
-        url:
-        user: {"open_id":"ou_xxxxx", "name":"xxxx"} 或 [{"open_id":"ou_xxxxx", "name":"xxxx"}]
+        message: 告警内容
+        message_prefix: 告警标题前缀，有值时作为卡片标题
+        rate_limit: 频率限制（秒）
+        url: 飞书机器人webhook地址
+        user: {"open_id":"ou_xxxxx"}、{"user_id":"u_xxxxx"} 或列表，name为可选备注字段
+        level: 告警级别 info / warning / error，决定卡片头部颜色，无法识别时按 info
 
-    Returns:
-
+    Returns: True / False
     """
     # 为了加载最新的配置
     rate_limit = rate_limit if rate_limit is not None else setting.WARNING_INTERVAL
@@ -2694,15 +2697,44 @@ def feishu_warning(message, message_prefix=None, rate_limit=None, url=None, user
     if isinstance(user, dict):
         user = [user] if user else []
 
-    at = ""
-    if setting.FEISHU_WARNING_ALL:
-        at = '<at user_id="all">所有人</at>'
-    elif user:
-        at = " ".join(
-            [f'<at user_id="{u.get("open_id")}">{u.get("name")}</at>' for u in user]
-        )
+    colors = {"info": "green", "warning": "orange", "error": "red"}
+    elements = [
+        {"tag": "div", "text": {"tag": "lark_md", "content": message}},
+        {"tag": "hr"},
+        {
+            "tag": "div",
+            "text": {
+                "tag": "lark_md",
+                "content": f"**告警时间:** {get_current_date()}",
+            },
+        },
+    ]
 
-    data = {"msg_type": "text", "content": {"text": at + message}}
+    if setting.FEISHU_WARNING_ALL:
+        at = "<at id=all></at>"
+    else:
+        # open_id 与 user_id 同时存在时优先 open_id
+        at = " ".join(
+            f"<at id={u.get('open_id') or u.get('user_id')}></at>"
+            for u in user or []
+            if u.get("open_id") or u.get("user_id")
+        )
+    if at:
+        elements.append({"tag": "div", "text": {"tag": "lark_md", "content": at}})
+
+    data = {
+        "msg_type": "interactive",
+        "card": {
+            "header": {
+                "title": {
+                    "tag": "plain_text",
+                    "content": message_prefix or "feapder报警系统",
+                },
+                "template": colors.get((level or "info").lower(), "green"),
+            },
+            "elements": elements,
+        },
+    }
     headers = {"Content-Type": "application/json"}
 
     try:
@@ -2711,12 +2743,12 @@ def feishu_warning(message, message_prefix=None, rate_limit=None, url=None, user
         )
         result = response.json()
         response.close()
-        if result.get("StatusCode") == 0:
+        if result.get("code") == 0:
             return True
         else:
             raise Exception(result.get("msg"))
     except Exception as e:
-        log.error("报警发送失败。 报警内容 {}, error: {}".format(message, e))
+        log.error(f"报警发送失败。 报警内容 {message}, error: {e}")
         return False
 
 
@@ -2804,7 +2836,7 @@ def send_msg(msg, level="INFO", message_prefix="", keyword="feapder报警系统\
         wechat_warning(keyword + msg, message_prefix=message_prefix)
 
     if setting.FEISHU_WARNING_URL:
-        feishu_warning(keyword + msg, message_prefix=message_prefix)
+        feishu_warning(keyword + msg, message_prefix=message_prefix, level=msg_level)
 
     if setting.QMSG_WARNING_URL:
         qmsg_warning(keyword + msg, message_prefix=message_prefix)
