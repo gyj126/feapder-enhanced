@@ -146,6 +146,7 @@ class Scheduler(TailThread):
             self.delete_tables(delete_keys)
 
         self._last_check_task_status_time = 0
+        self._last_export_failed_times = 0
         self.wait_lock = wait_lock
 
         self.init_metrics()
@@ -330,40 +331,38 @@ class Scheduler(TailThread):
         else:
             return
 
-        # 检查失败任务数量 超过1000 报警，
+        # 检查失败请求数量，超过阈值则报警
         failed_count = self._redisdb.zget_count(self._tab_failed_requests)
         if failed_count > setting.WARNING_FAILED_COUNT:
             # 发送报警
-            msg = "《%s》爬虫当前失败任务数：%s, 请检查爬虫是否正常" % (self._spider_name, failed_count)
+            msg = f"《{self._spider_name}》爬虫当前失败请求数：{failed_count}, 请检查爬虫是否正常"
             log.error(msg)
             self.send_msg(
                 msg,
                 level="error",
-                message_prefix="《%s》爬虫当前失败任务数报警" % (self._spider_name),
+                message_prefix=f"《{self._spider_name}》爬虫当前失败请求数报警",
             )
 
-        # parser_control实时统计已做任务数及失败任务数，若成功率<0.5 则报警
+        # parser_control实时统计请求成功数及失败数，样本数足够且成功率低于阈值则报警
         (
             failed_task_count,
             success_task_count,
             total_task_count,
         ) = ParserControl.get_task_status_count()
         total_count = success_task_count + failed_task_count
-        if total_count > 0:
+        if total_count >= setting.WARNING_SUCCESS_RATE_MIN_COUNT:
             task_success_rate = success_task_count / total_count
-            if task_success_rate < 0.5:
+            if task_success_rate < setting.WARNING_SUCCESS_RATE:
                 # 发送报警
-                msg = "《%s》爬虫当前任务成功数%s, 失败数%s, 成功率 %.2f, 请检查爬虫是否正常" % (
-                    self._spider_name,
-                    success_task_count,
-                    failed_task_count,
-                    task_success_rate,
+                msg = (
+                    f"《{self._spider_name}》爬虫当前请求成功数{success_task_count}, "
+                    f"失败数{failed_task_count}, 成功率 {task_success_rate:.2f}, 请检查爬虫是否正常"
                 )
                 log.error(msg)
                 self.send_msg(
                     msg,
                     level="error",
-                    message_prefix="《%s》爬虫当前任务成功率报警" % (self._spider_name),
+                    message_prefix=f"《{self._spider_name}》爬虫当前请求成功率报警",
                 )
 
         # 判断任务数是否变化
@@ -394,15 +393,20 @@ class Scheduler(TailThread):
                 self._last_task_count = total_task_count
                 self._last_check_task_count_time = current_time
 
-        # 检查入库失败次数
-        if self._item_buffer.export_falied_times > setting.EXPORT_DATA_MAX_FAILED_TIMES:
-            msg = "《{}》爬虫导出数据失败，失败次数：{}， 请检查爬虫是否正常".format(
-                self._spider_name, self._item_buffer.export_falied_times
-            )
+        # 检查入库失败次数，失败次数为进程内累计值，仅在相对上次告警有新增时报警
+        failed_times = self._item_buffer.export_falied_times
+        if (
+            failed_times > setting.EXPORT_DATA_MAX_FAILED_TIMES
+            and failed_times > self._last_export_failed_times
+        ):
+            msg = f"《{self._spider_name}》爬虫导出数据失败，失败次数：{failed_times}， 请检查爬虫是否正常"
             log.error(msg)
             self.send_msg(
-                msg, level="error", message_prefix="《%s》爬虫导出数据失败" % (self._spider_name)
+                msg,
+                level="error",
+                message_prefix=f"《{self._spider_name}》爬虫导出数据失败",
             )
+            self._last_export_failed_times = failed_times
 
     def delete_tables(self, delete_keys):
         if delete_keys == True:

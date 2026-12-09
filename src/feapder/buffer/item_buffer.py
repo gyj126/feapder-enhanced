@@ -401,16 +401,15 @@ class ItemBuffer(threading.Thread):
                     self.export_retry_times += 1
 
             if self.export_falied_times > setting.EXPORT_DATA_MAX_FAILED_TIMES:
-                # 报警
-                msg = "《{}》爬虫导出数据失败，失败次数：{}，请检查爬虫是否正常".format(
-                    self._redis_key, self.export_falied_times
-                )
+                msg = f"《{self._redis_key}》爬虫导出数据失败，失败次数：{self.export_falied_times}，请检查爬虫是否正常"
                 log.error(msg)
-                tools.send_msg(
-                    msg=msg,
-                    level="error",
-                    message_prefix="《%s》爬虫导出数据失败" % (self._redis_key),
-                )
+                # 分布式爬虫由 Scheduler.check_task_status 统一告警，AirSpider 没有 Scheduler，在此告警
+                if self._redis_key == "air_spider":
+                    tools.send_msg(
+                        msg=msg,
+                        level="error",
+                        message_prefix=f"《{self._redis_key}》爬虫导出数据失败",
+                    )
 
         self._is_adding_to_db = False
 
