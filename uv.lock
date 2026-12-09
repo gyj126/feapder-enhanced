@@ -921,6 +921,7 @@ wheels = [
 
 [[package]]
 name = "feapder-enhanced"
+version = "1.9.3"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
