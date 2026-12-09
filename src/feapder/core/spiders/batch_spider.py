@@ -587,16 +587,16 @@ class BatchSpider(BatchParser, Scheduler):
 
     def init_task(self):
         """
-        @summary: 初始化任务表中的任务， 新一个批次开始时调用。 可能会重写
+        @summary: 初始化任务表中的任务， 新一个批次开始时调用，将全部任务状态重置为0（含上一批次失败的-1）。 可能会重写
         ---------
         ---------
         @result:
         """
 
-        sql = "update {task_table} set {state} = 0 where {state} != -1{task_condition}".format(
+        sql = "update {task_table} set {state} = 0{task_condition}".format(
             task_table=self._task_table,
             state=self._task_state,
-            task_condition=self._task_condition_prefix_and,
+            task_condition=self._task_condition_prefix_where,
         )
         return self._mysqldb.update(sql)
 
