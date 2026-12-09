@@ -33,10 +33,12 @@ class ParserControl(threading.Thread):
 
     is_show_tip = False
 
-    # 实时统计已做任务数及失败任务数，若失败任务数/已做任务数>0.5 则报警
+    # 实时统计请求成功数及失败数，用于计算请求成功率报警
     _success_task_count = 0
     _failed_task_count = 0
     _total_task_count = 0
+    # 多个 parser 线程并发累加，+= 非原子操作
+    _task_count_lock = threading.Lock()
 
     _hook_parsers = set()
 
@@ -72,7 +74,19 @@ class ParserControl(threading.Thread):
 
     @classmethod
     def get_task_status_count(cls):
-        return cls._failed_task_count, cls._success_task_count, cls._total_task_count
+        with cls._task_count_lock:
+            return (
+                cls._failed_task_count,
+                cls._success_task_count,
+                cls._total_task_count,
+            )
+
+    @classmethod
+    def incr_task_status_count(cls, failed=0, success=0, total=0):
+        with cls._task_count_lock:
+            cls._failed_task_count += failed
+            cls._success_task_count += success
+            cls._total_task_count += total
 
     def deal_request(self, request):
         response = None
@@ -86,7 +100,7 @@ class ParserControl(threading.Thread):
             if parser.name == request.parser_name:
                 used_download_midware_enable = False
                 try:
-                    self.__class__._total_task_count += 1
+                    self.__class__.incr_task_status_count(total=1)
                     # 记录需下载的文档
                     self.record_download_status(
                         ParserControl.DOWNLOAD_TOTAL, parser.name
@@ -157,7 +171,7 @@ class ParserControl(threading.Thread):
 
                         # 校验
                         if parser.validate(request, response) == False:
-                            self.__class__._failed_task_count += 1
+                            self.__class__.incr_task_status_count(failed=1)
                             e = self.abandon_invalid_request(request, response)
                             results = parser.failed_request(request, response, e) or [
                                 request
@@ -313,7 +327,7 @@ class ParserControl(threading.Thread):
                             request.retry_times + 1 > setting.SPIDER_MAX_RETRY_TIMES
                             or request.is_abandoned
                         ):
-                            self.__class__._failed_task_count += 1  # 记录失败任务数
+                            self.__class__.incr_task_status_count(failed=1)  # 记录失败任务数
 
                             # 处理failed_request的返回值 request 或 func
                             results = parser.failed_request(request, response, e) or [
@@ -370,7 +384,7 @@ class ParserControl(threading.Thread):
                         ParserControl.DOWNLOAD_SUCCESS, parser.name
                     )
                     # 记录成功任务数
-                    self.__class__._success_task_count += 1
+                    self.__class__.incr_task_status_count(success=1)
 
                     # 缓存下载成功的文档
                     if setting.RESPONSE_CACHED_ENABLE:
@@ -501,9 +515,10 @@ class ParserControl(threading.Thread):
 class AirSpiderParserControl(ParserControl):
     is_show_tip = False
 
-    # 实时统计已做任务数及失败任务数，若失败任务数/已做任务数>0.5 则报警
+    # 实时统计请求成功数及失败数，用于计算请求成功率报警
     _success_task_count = 0
     _failed_task_count = 0
+    _total_task_count = 0
 
     def __init__(
         self,
@@ -562,7 +577,7 @@ class AirSpiderParserControl(ParserControl):
         for parser in self._parsers:
             if parser.name == request.parser_name:
                 try:
-                    self.__class__._total_task_count += 1
+                    self.__class__.incr_task_status_count(total=1)
                     # 记录需下载的文档
                     self.record_download_status(
                         ParserControl.DOWNLOAD_TOTAL, parser.name
@@ -621,7 +636,7 @@ class AirSpiderParserControl(ParserControl):
 
                         # 校验
                         if parser.validate(request, response) == False:
-                            self.__class__._failed_task_count += 1
+                            self.__class__.incr_task_status_count(failed=1)
                             e = self.abandon_invalid_request(request, response)
                             results = parser.failed_request(request, response, e) or []
                             self.dispatch_failed_results(parser, results)
@@ -741,7 +756,7 @@ class AirSpiderParserControl(ParserControl):
                             request.retry_times + 1 > setting.SPIDER_MAX_RETRY_TIMES
                             or request.is_abandoned
                         ):
-                            self.__class__._failed_task_count += 1  # 记录失败任务数
+                            self.__class__.incr_task_status_count(failed=1)  # 记录失败任务数
 
                             # 处理failed_request的返回值 request、item 或 func
                             results = parser.failed_request(request, response, e) or []
@@ -784,7 +799,7 @@ class AirSpiderParserControl(ParserControl):
                         ParserControl.DOWNLOAD_SUCCESS, parser.name
                     )
                     # 记录成功任务数
-                    self.__class__._success_task_count += 1
+                    self.__class__.incr_task_status_count(success=1)
 
                     # 缓存下载成功的文档
                     if setting.RESPONSE_CACHED_ENABLE:
