@@ -18,6 +18,8 @@ __all__ = [
     "Spider",
     "TaskSpider",
     "BatchSpider",
+    "FileSpider",
+    "FileTaskStats",
     "BaseParser",
     "TaskParser",
     "BatchParser",
@@ -29,7 +31,8 @@ __all__ = [
     "ArgumentParser",
 ]
 
-from feapder.core.spiders import AirSpider, Spider, TaskSpider, BatchSpider
+from feapder.core.spiders import AirSpider, Spider, TaskSpider, BatchSpider, FileSpider
+from feapder.core.spiders.file_spider import FileTaskStats
 from feapder.core.base_parser import BaseParser, TaskParser, BatchParser
 from feapder.network.request import Request
 from feapder.network.response import Response
