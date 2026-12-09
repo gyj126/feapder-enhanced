@@ -1,0 +1,20 @@
+name: Publish
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  pypi:
+    runs-on: ubuntu-latest
+    # 需在 PyPI 为 feapder-enhanced 配置 Trusted Publisher：仓库 gyj126/feapder-enhanced、workflow publish.yml、environment pypi
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: 校验 tag 与版本号一致
+        run: test "v$(uv version --short)" = "${GITHUB_REF_NAME}"
+      - run: uv build
+      - run: uv publish --trusted-publishing always
