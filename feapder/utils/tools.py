@@ -13,6 +13,7 @@ import calendar
 import codecs
 import configparser  # 读配置文件的
 import datetime
+import decimal
 import functools
 import hashlib
 import hmac
@@ -2092,6 +2093,10 @@ def format_sql_value(value):
 
     elif isinstance(value, bool):
         value = int(value)
+
+    elif isinstance(value, decimal.Decimal):
+        # 以字符串字面量写入，由 MySQL 精确转换，避免转 float 丢失精度
+        value = str(value)
 
     return value
 
