@@ -15,6 +15,11 @@ SERVICE_SETTINGS = {
     "REDISDB_USER_PASS": None,
     "REDISDB_DB": 0,
     "KAFKA_BOOTSTRAP_SERVERS": "127.0.0.1:19092",
+    "INFLUXDB_URL": "http://127.0.0.1:18086",
+    "INFLUXDB_TOKEN": "feapder-test-token",
+    "INFLUXDB_ORG": "feapder",
+    "INFLUXDB_BUCKET": "crawler",
+    "INFLUXDB_MEASUREMENT": "crawler",
 }
 
 

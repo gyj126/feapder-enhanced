@@ -50,6 +50,21 @@ jobs:
           --health-cmd "mysqladmin ping -h 127.0.0.1 -pfeapder"
           --health-interval 2s
           --health-retries 60
+      influxdb:
+        image: influxdb:2.7
+        env:
+          DOCKER_INFLUXDB_INIT_MODE: setup
+          DOCKER_INFLUXDB_INIT_USERNAME: feapder
+          DOCKER_INFLUXDB_INIT_PASSWORD: feapder123
+          DOCKER_INFLUXDB_INIT_ORG: feapder
+          DOCKER_INFLUXDB_INIT_BUCKET: crawler
+          DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: feapder-test-token
+        ports:
+          - 18086:8086
+        options: >-
+          --health-cmd "influx ping"
+          --health-interval 2s
+          --health-retries 30
       kafka:
         image: apache/kafka:3.9.0
         env:

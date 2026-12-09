@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """爬虫配置文件"""
 import os
+import sys
 
 # redis 表名
 # 任务表模版
@@ -245,21 +246,28 @@ os.environ["LOGURU_FORMAT"] = (
 )
 OTHERS_LOG_LEVAL = "ERROR"  # 第三方库的log等级
 
-# 打点监控 influxdb 配置
-INFLUXDB_HOST = os.getenv("INFLUXDB_HOST", "localhost")
-INFLUXDB_PORT = int(os.getenv("INFLUXDB_PORT", 8086))
-INFLUXDB_UDP_PORT = int(os.getenv("INFLUXDB_UDP_PORT", 8089))
-INFLUXDB_USER = os.getenv("INFLUXDB_USER")
-INFLUXDB_PASSWORD = os.getenv("INFLUXDB_PASSWORD")
-INFLUXDB_DATABASE = os.getenv("INFLUXDB_DB")
-# 监控数据存储的表名，爬虫管理系统上会以task_id命名
-INFLUXDB_MEASUREMENT = "task_" + os.getenv("TASK_ID") if os.getenv("TASK_ID") else None
+# 站点/项目名，作为监控打点的 project tag。未配置时在导入用户 setting 后取其所在目录名（见文件末尾）
+PROJECT_NAME = os.getenv("PROJECT_NAME")
+
+# 打点监控 influxdb 2.x 配置
+INFLUXDB_URL = os.getenv("INFLUXDB_URL", "http://localhost:8086")
+INFLUXDB_TOKEN = os.getenv("INFLUXDB_TOKEN")
+INFLUXDB_ORG = os.getenv("INFLUXDB_ORG")
+INFLUXDB_BUCKET = os.getenv("INFLUXDB_BUCKET", "crawler")
+# 监控数据存储的表名（measurement），所有爬虫共用，通过 project/spider tag 区分
+INFLUXDB_MEASUREMENT = os.getenv("INFLUXDB_MEASUREMENT", "crawler")
 # 打点监控其他参数，若这里也配置了influxdb的参数, 则会覆盖外面的配置
-METRICS_OTHER_ARGS = dict(retention_policy_duration="180d", emit_interval=60)
+METRICS_OTHER_ARGS = dict(bucket_retention_duration="180d", emit_interval=10)
+# 运行状态打点（在线/运行时长/内存）上报间隔，单位秒
+METRICS_RUNTIME_INTERVAL = int(os.getenv("METRICS_RUNTIME_INTERVAL", 10))
 
 ############# 导入用户自定义的setting #############
 try:
     from setting import *
+
+    # 项目名优先级：用户显式配置 > 环境变量 > 用户 setting.py 所在目录名
+    if not PROJECT_NAME:
+        PROJECT_NAME = os.path.basename(os.path.dirname(sys.modules["setting"].__file__))
 
     # 兼容老版本的配置
     KEEP_ALIVE = not AUTO_STOP_WHEN_SPIDER_DONE
