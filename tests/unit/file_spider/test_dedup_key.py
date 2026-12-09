@@ -1,0 +1,309 @@
+# -*- coding: utf-8 -*-
+"""
+FileSpider dedup_key 接线与 _resolve_dedup_key 单元测试
+
+不依赖 Redis/MySQL，覆盖：
+- FileSpider._resolve_dedup_key 的优先级解析（显式参数 > 钩子）与失败时的响亮抛出
+- FileSpider 在任务派发/成功回写阶段对 dedup_key 的实际接线
+
+normalize_url 的纯函数测试见 test_normalize_url.py
+"""
+
+from types import SimpleNamespace
+
+
+from feapder.core.spiders.file_spider import FileSpider
+from feapder.network.request import Request
+from feapder.network.response import Response
+from feapder.utils.tools import normalize_url
+import pytest
+
+
+class DummyPipe:
+    def __init__(self):
+        self.operations = []
+
+    def delete(self, key):
+        self.operations.append(("delete", key))
+        return self
+
+    def hset(self, key, field, value):
+        self.operations.append(("hset", key, field, value))
+        return self
+
+    def expire(self, key, ttl):
+        self.operations.append(("expire", key, ttl))
+        return self
+
+    def execute(self):
+        self.operations.append(("execute",))
+        return self.operations
+
+
+class DummyRedis:
+    def __init__(self):
+        self.pipe = DummyPipe()
+
+    def pipeline(self):
+        return self.pipe
+
+
+class DummyBuffer:
+    def __init__(self):
+        self.requests = []
+        self.items = []
+        self.flush_count = 0
+
+    def put_request(self, request):
+        self.requests.append(request)
+
+    def put_item(self, item):
+        self.items.append(item)
+
+    def get_items_count(self):
+        return len(self.items)
+
+    def flush(self):
+        self.flush_count += 1
+
+
+class DummyDownloadResponse:
+    """最小下载响应桩：框架在 process_file 后必然关闭响应"""
+
+    def __init__(self, chunks=(b"data",)):
+        self.url = "https://example.com/a.png"
+        self._chunks = chunks
+        self.closed = False
+
+    def iter_content(self, chunk_size=None):
+        return iter(self._chunks)
+
+    def close(self):
+        self.closed = True
+
+
+class DummyFileDedup:
+    def __init__(self, mapping=None):
+        self.mapping = mapping or {}
+        self.get_calls = []
+        self.set_calls = []
+
+    def get(self, dedup_key):
+        self.get_calls.append(dedup_key)
+        return self.mapping.get(dedup_key)
+
+    def set(self, dedup_key, result_url):
+        self.set_calls.append((dedup_key, result_url))
+        self.mapping[dedup_key] = result_url
+
+
+class DummyParser:
+    def __init__(self, produced, name="test_parser"):
+        self._produced = produced
+        self.name = name
+
+    def start_requests(self, task):
+        return list(self._produced)
+
+
+class NormalizingSpider(FileSpider):
+    def dedup_key(self, request):
+        return normalize_url(request.url)
+
+
+def make_request(url, dedup_key=None):
+    """构造伪 Request 对象，避免引入 Request 完整依赖"""
+    req = SimpleNamespace(url=url)
+    if dedup_key is not None:
+        req.dedup_key = dedup_key
+    return req
+
+
+def build_spider(spider_cls=FileSpider, file_dedup=None):
+    spider = spider_cls.__new__(spider_cls)
+    spider._file_dedup = file_dedup
+    spider._redis_key = "unit_test_file_spider"
+    spider._save_dir = "/tmp/feapder"
+    spider._redisdb = SimpleNamespace(_redis=DummyRedis())
+    spider._request_buffer = DummyBuffer()
+    spider._item_buffer = DummyBuffer()
+    spider._assemble_results = lambda task_id, total: []
+    spider._cleanup_task_redis = lambda task_id: None
+    spider._dispatch_non_download = lambda produced: None
+    spider.on_file_downloaded_calls = []
+    spider.on_file_downloaded = lambda request: spider.on_file_downloaded_calls.append(
+        (request.url, request.file_path)
+    )
+    spider.on_task_all_done = lambda task, result, stats: []
+    return spider
+
+
+class TestResolveDedupKey:
+    """直接测试 _resolve_dedup_key，不实例化 FileSpider（避免依赖 Redis）"""
+
+    def setup_method(self):
+        self.spider = FileSpider.__new__(FileSpider)
+
+    def test_default_returns_url(self):
+        req = make_request("https://example.com/a.jpg")
+        key = self.spider._resolve_dedup_key(req)
+        assert key == "https://example.com/a.jpg"
+        assert req.dedup_key == "https://example.com/a.jpg"
+
+    def test_explicit_param_highest_priority(self):
+        req = make_request(
+            "https://example.com/a.jpg?Signature=x", dedup_key="oss://bucket/a.jpg"
+        )
+        key = self.spider._resolve_dedup_key(req)
+        assert key == "oss://bucket/a.jpg"
+
+    def test_hook_used_when_no_explicit_param(self):
+        spider = NormalizingSpider.__new__(NormalizingSpider)
+        req = make_request("https://oss.example.com/a.jpg?Expires=1&Signature=x")
+        key = spider._resolve_dedup_key(req)
+        assert key == "https://oss.example.com/a.jpg"
+        assert req.dedup_key == "https://oss.example.com/a.jpg"
+
+    def test_explicit_overrides_hook(self):
+        class MySpider(FileSpider):
+            def dedup_key(self, request):
+                return "from-hook"
+
+        spider = MySpider.__new__(MySpider)
+        req = make_request("https://example.com/a.jpg", dedup_key="from-explicit")
+        key = spider._resolve_dedup_key(req)
+        assert key == "from-explicit"
+
+    def test_hook_exception_propagates(self):
+        """钩子异常不得回落 request.url：否则剥离签名的规则静默失效，去重退化"""
+
+        class BadSpider(FileSpider):
+            def dedup_key(self, request):
+                raise RuntimeError("boom")
+
+        spider = BadSpider.__new__(BadSpider)
+        req = make_request("https://example.com/a.jpg")
+        with pytest.raises(RuntimeError):
+            spider._resolve_dedup_key(req)
+        assert not hasattr(req, "dedup_key")
+
+    def test_hook_empty_return_raises(self):
+        class EmptySpider(FileSpider):
+            def dedup_key(self, request):
+                return ""
+
+        spider = EmptySpider.__new__(EmptySpider)
+        req = make_request("https://example.com/a.jpg")
+        with pytest.raises(ValueError):
+            spider._resolve_dedup_key(req)
+
+    def test_cached_dedup_key_not_recomputed(self):
+        """已存在 request.dedup_key 时应直接返回，不再调用钩子"""
+        call_count = {"n": 0}
+
+        class CountingSpider(FileSpider):
+            def dedup_key(self, request):
+                call_count["n"] += 1
+                return "from-hook"
+
+        spider = CountingSpider.__new__(CountingSpider)
+        req = make_request("https://example.com/a.jpg", dedup_key="precomputed")
+        spider._resolve_dedup_key(req)
+        spider._resolve_dedup_key(req)
+        assert call_count["n"] == 0
+
+
+class TestFileSpiderDedupFlow:
+    def test_dispatch_uses_normalized_key_for_in_task_dedup(self):
+        dedup = DummyFileDedup()
+        spider = build_spider(NormalizingSpider, dedup)
+        task = SimpleNamespace(id=1)
+        url1 = (
+            "https://bucket.s3.amazonaws.com/a.png"
+            "?page=2&biz=1&X-Amz-Date=20260423T000000Z&X-Amz-Signature=first"
+        )
+        url2 = (
+            "https://bucket.s3.amazonaws.com/a.png"
+            "?biz=1&X-Amz-Date=20260423T000100Z&page=2&x-amz-signature=second"
+        )
+        parser = DummyParser(
+            [
+                spider.download_request(task, url1),
+                spider.download_request(task, url2),
+            ]
+        )
+
+        spider._dispatch_one_task(parser, task)
+
+        assert len(spider._request_buffer.requests) == 1
+        assert dedup.get_calls == ["https://bucket.s3.amazonaws.com/a.png?biz=1&page=2"]
+        assert (
+            spider._request_buffer.requests[0].dedup_key
+            == "https://bucket.s3.amazonaws.com/a.png?biz=1&page=2"
+        )
+
+    def test_dispatch_reuses_cached_result_by_dedup_key(self):
+        normalized = "https://bucket.s3.amazonaws.com/a.png?biz=1"
+        dedup = DummyFileDedup({normalized: "/cached/a.png"})
+        spider = build_spider(NormalizingSpider, dedup)
+        task = SimpleNamespace(id=2)
+        parser = DummyParser(
+            [
+                spider.download_request(
+                    task,
+                    "https://bucket.s3.amazonaws.com/a.png?biz=1&X-Amz-Signature=abc",
+                )
+            ]
+        )
+
+        spider._dispatch_one_task(parser, task)
+
+        assert dedup.get_calls == [normalized]
+        assert len(spider._request_buffer.requests) == 0
+        assert spider.on_file_downloaded_calls == [
+            (parser._produced[0].url, "/cached/a.png")
+        ]
+
+    def test_save_file_writes_back_normalized_dedup_key(self):
+        dedup = DummyFileDedup()
+        spider = build_spider(FileSpider, dedup)
+        spider.process_file = lambda request, response: None
+        spider.record_and_check_done = lambda *args, **kwargs: (0, 1, 1, 0, 0, 0)
+
+        request = Request("https://bucket.s3.amazonaws.com/a.png?X-Amz-Signature=abc")
+        request.task = SimpleNamespace(id=3)
+        request.task_id = 3
+        request.index = 0
+        request.run_id = "rid"
+        request.file_path = "/tmp/a.png"
+        request.dedup_key = "https://bucket.s3.amazonaws.com/a.png"
+
+        response = DummyDownloadResponse()
+        list(spider.save_file(request, response))
+
+        assert dedup.set_calls == [
+            ("https://bucket.s3.amazonaws.com/a.png", "/tmp/a.png")
+        ]
+        # save_file 只处理文件与进度，响应由外层 ParserControl/_download_sync 统一关闭
+        assert not response.closed
+
+
+class TestFileSpiderValidate:
+    def test_validate_returns_false_for_404(self):
+        spider = build_spider(FileSpider)
+        request = Request("https://example.com/missing.pdf")
+        response = Response.from_text("", url=request.url)
+        response.status_code = 404
+
+        assert not spider.validate(request, response)
+
+    def test_validate_raises_for_500(self):
+        spider = build_spider(FileSpider)
+        request = Request("https://example.com/error.pdf")
+        response = Response.from_text("", url=request.url)
+        response.status_code = 500
+
+        with pytest.raises(Exception) as ctx:
+            spider.validate(request, response)
+
+        assert "文件下载HTTP 500" in str(ctx.value)

@@ -1,0 +1,154 @@
+# -*- coding: utf-8 -*-
+"""
+Created on {DATE}
+---------
+@summary:
+---------
+@author: {USER}
+"""
+
+import hashlib
+import json
+import os
+from urllib.parse import urlparse, unquote
+
+import feapder
+from feapder import ArgumentParser
+from feapder.utils.log import log
+
+
+class ${spider_name}(feapder.FileSpider):
+    # 自定义数据库，若项目中有setting.py文件，此自定义可删除
+    __custom_setting__ = dict(
+        REDISDB_IP_PORTS="localhost:6379",
+        REDISDB_USER_PASS="",
+        REDISDB_DB=0,
+        MYSQL_IP="localhost",
+        MYSQL_PORT=3306,
+        MYSQL_DB="",
+        MYSQL_USER_NAME="",
+        MYSQL_USER_PASS="",
+    )
+
+    def start_requests(self, task):
+        """
+        yield 该任务的所有文件请求，每个 Request 占一个文件槽位，详见 docs/usage/FileSpider.md
+
+        直链模式：任务表里就是直链，直接下载
+        接口模式：直链需先调接口签发且有效期很短时，改为 yield 接口请求，
+                 在 callback 中 yield 恰好一个 download_request，框架会紧邻执行下载
+            yield feapder.Request(
+                "https://api.example.com/download",
+                method="POST",
+                json={"file_id": file_id},
+                callback=self.parse_download_api,
+                dedup_key=file_id,  # 启用 file_dedup 时必填
+                file_id=file_id,
+            )
+        """
+        for url in json.loads(task.file_urls):
+            yield self.download_request(task, url)
+
+    # def parse_download_api(self, request, response):
+    #     """接口模式的槽位回调：解析出直链，产出唯一的下载请求"""
+    #     yield self.download_request(request.task, response.json["data"]["download_url"])
+
+    def file_path(self, request):
+        """
+        返回文件最终存储位置/标识；本地场景返回路径，云存储场景返回对象 key
+
+        该钩子在派发期调用，接口模式下此时还没请求下载接口，
+        只能用任务表字段和挂在槽位请求上的自定义字段拼路径
+        """
+        url = request.url
+        parsed = urlparse(url)
+        raw_name = os.path.basename(unquote(parsed.path)) or "unknown"
+        _, ext = os.path.splitext(raw_name)
+        name_hash = hashlib.md5(raw_name.encode()).hexdigest()
+        filename = f"{request.index}_{name_hash}{ext}"
+        return os.path.join(self._save_dir, str(request.task.id), filename)
+
+    def process_file(self, request, response):
+        """
+        落地下载内容到 request.file_path；返回 None/True 成功、False 显式失败、抛异常触发重试
+
+        self.file_chunks(response) 是字节流迭代器，下载/压缩/上传可全程流式，
+        响应由框架负责关闭，无需自己写 try/finally。上传云存储示例：
+            self.cos_client.put_object(
+                Bucket=self.bucket, Key=request.file_path, Body=self.file_chunks(response)
+            )
+        """
+        file_path = request.file_path
+        dirname = os.path.dirname(file_path)
+        if dirname:
+            os.makedirs(dirname, exist_ok=True)
+        with open(file_path, "wb") as f:
+            for chunk in self.file_chunks(response):
+                f.write(chunk)
+        return None
+
+    def validate(self, request, response):
+        """
+        默认校验: 404 直接判失败不重试，其余 4xx/5xx 仍抛异常触发重试。用户可重写
+
+        接口模式下接口响应与文件响应性质不同，不必在此做分支判断，
+        在各自的请求上传 validate=你的方法即可让两套校验逻辑分离。
+        判空必须用 is not None：requests.Response.__bool__ 返回的是 self.ok。
+        """
+        if response is None:
+            return
+
+        if response.status_code == 404:
+            log.warning(f"资源404，丢弃当前请求 url={request.url}")
+            return False
+
+        if response.status_code >= 400:
+            raise Exception(f"文件下载HTTP {response.status_code} url={request.url}")
+
+    def on_file_downloaded(self, request):
+        """单文件下载成功回调，按需重写"""
+        pass
+
+    def on_file_failed(self, request, error):
+        """单文件下载失败回调，按需重写"""
+        pass
+
+    def on_task_all_done(self, task, result, stats):
+        """任务所有文件处理完毕的回调；任务状态需在此显式更新，实现需保证幂等"""
+        if stats.fail == 0 and stats.success > 0:
+            yield self.update_task_batch(task.id, 1)
+        else:
+            yield self.update_task_batch(task.id, -1)
+
+
+if __name__ == "__main__":
+    spider = ${spider_name}(
+        redis_key="xxx:xxx",  # 分布式爬虫调度信息存储位置
+        task_table="",  # mysql中的任务表
+        task_keys=["id", "file_urls"],  # 需要获取任务表里的字段名，可添加多个
+        task_state="state",  # mysql中任务状态字段
+        # save_dir 不传时使用 setting.FILE_SAVE_DIR（默认 ./downloads），显式传入将覆盖
+        # save_dir="./downloads",
+        # file_dedup="redis",  # 跨任务去重策略: None / "redis" / "mysql"
+    )
+
+    parser = ArgumentParser(description="${spider_name}爬虫")
+
+    parser.add_argument(
+        "--start_master",
+        action="store_true",
+        help="添加任务",
+        function=spider.start_monitor_task,
+    )
+    parser.add_argument(
+        "--start_worker", action="store_true", help="启动爬虫", function=spider.start
+    )
+
+    parser.start()
+
+    # 启动方式一：单进程（调试方便）
+    # spider.start()
+
+    # 启动方式二：分离 master/worker（生产推荐）
+    # uv run ${file_name} --start_master  # 仅负责派发任务
+    # uv run ${file_name} --start_worker  # 仅负责消费下载
