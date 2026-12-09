@@ -40,7 +40,7 @@ class BatchSpider(BatchParser, Scheduler):
         task_keys,
         task_state="state",
         min_task_count=10000,
-        check_task_interval=5,
+        check_task_interval=10,
         task_limit=10000,
         related_redis_key=None,
         related_batch_record=None,
@@ -207,6 +207,11 @@ class BatchSpider(BatchParser, Scheduler):
         is_first_check = True
         while True:
             try:
+                # 每轮检查前更新完成数，避免 redis 积压不取任务时 done_count 长期不更新导致批次超时误报
+                # 首轮时批次记录尚未初始化，跳过
+                if not is_first_check:
+                    self.update_task_done_count()
+
                 if self.check_batch(is_first_check):  # 该批次已经做完
                     if self._keep_alive:
                         is_first_check = True
@@ -224,9 +229,6 @@ class BatchSpider(BatchParser, Scheduler):
 
                 tasks = []
                 if todo_task_count < self._min_task_count:  # 从mysql中取任务
-                    # 更新batch表的任务状态数量
-                    self.update_task_done_count()
-
                     log.info("redis 中剩余任务%s 数量过小 从mysql中取任务追加" % todo_task_count)
                     tasks = self.get_todo_task_from_mysql()
                     if not tasks:  # 状态为0的任务已经做完，需要检查状态为2的任务是否丢失
@@ -286,32 +288,23 @@ class BatchSpider(BatchParser, Scheduler):
             time.sleep(self._check_task_interval)
 
     def create_batch_record_table(self):
-        sql = (
-            "select table_name from information_schema.tables where table_name like '%s'"
-            % self._batch_record_table
-        )
-        tables_name = self._mysqldb.find(sql)
-        if not tables_name:
-            sql = """
-                CREATE TABLE `{table_name}` (
-                      `id` int(11) UNSIGNED NOT NULL AUTO_INCREMENT,
-                      `batch_date` {batch_date} DEFAULT NULL COMMENT '批次时间',
-                      `total_count` int(11) DEFAULT NULL COMMENT '任务总数',
-                      `done_count` int(11) DEFAULT NULL COMMENT '完成数 (1,-1)',
-                      `fail_count` int(11) DEFAULT NULL COMMENT '失败任务数 (-1)',
-                      `interval` float(11) DEFAULT NULL COMMENT '批次间隔',
-                      `interval_unit` varchar(20) DEFAULT NULL COMMENT '批次间隔单位 day, hour',
-                      `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '批次开始时间',
-                      `update_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '本条记录更新时间',
-                      `is_done` int(11) DEFAULT '0' COMMENT '批次是否完成 0 未完成  1 完成',
-                      PRIMARY KEY (`id`)
-                    ) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8;
-            """.format(
-                table_name=self._batch_record_table,
-                batch_date="datetime",
-            )
-
-            self._mysqldb.execute(sql)
+        # IF NOT EXISTS 保证 master 与 worker 并发启动时建表幂等
+        sql = """
+            CREATE TABLE IF NOT EXISTS `{table_name}` (
+                  `id` int(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+                  `batch_date` {batch_date} DEFAULT NULL COMMENT '批次时间',
+                  `total_count` int(11) DEFAULT NULL COMMENT '任务总数',
+                  `done_count` int(11) DEFAULT NULL COMMENT '完成数 (1,-1)',
+                  `fail_count` int(11) DEFAULT NULL COMMENT '失败任务数 (-1)',
+                  `interval` float(11) DEFAULT NULL COMMENT '批次间隔',
+                  `interval_unit` varchar(20) DEFAULT NULL COMMENT '批次间隔单位 day, hour',
+                  `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '批次开始时间',
+                  `update_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '本条记录更新时间',
+                  `is_done` int(11) DEFAULT '0' COMMENT '批次是否完成 0 未完成  1 完成',
+                  PRIMARY KEY (`id`)
+                ) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8;
+        """.format(table_name=self._batch_record_table, batch_date="datetime")
+        self._mysqldb.execute(sql)
 
     def distribute_task(self, tasks):
         """
