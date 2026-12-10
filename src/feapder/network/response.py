@@ -103,7 +103,7 @@ class Response(res):
 
     @property
     def to_dict(self):
-        response_dict = {
+        return {
             "_content": self.content,
             "cookies": self.cookies.get_dict(),
             "encoding": self.encoding,
@@ -112,8 +112,6 @@ class Response(res):
             "elapsed": self.elapsed.microseconds,  # 耗时
             "url": self.url,
         }
-
-        return response_dict
 
     def __clear_cache(self):
         self.__dict__["_cached_selector"] = None
@@ -149,6 +147,7 @@ class Response(res):
                 if "application/json" in content_type
                 else None
             )
+        return None
 
     def _body_declared_encoding(self):
         """从html xml等获取<meta charset="编码">"""
@@ -164,8 +163,7 @@ class Response(res):
                 f"Failed to detect encoding of article HTML, tried: {', '.join(converted.tried_encodings)}"
             )
 
-        html = converted.unicode_markup
-        return html
+        return converted.unicode_markup
 
     def _make_absolute(self, link):
         """Makes a given link absolute."""
@@ -289,15 +287,12 @@ class Response(res):
 
     @property
     def content(self):
-        content = super().content
-        return content
+        return super().content
 
     @property
     def is_html(self):
         content_type = self.headers.get("Content-Type", "")
-        if "text/html" in content_type:
-            return True
-        return False
+        return "text/html" in content_type
 
     @property
     def selector(self):
@@ -306,8 +301,7 @@ class Response(res):
         return self._cached_selector
 
     def bs4(self, features="html.parser"):
-        soup = BeautifulSoup(self.text, features)
-        return soup
+        return BeautifulSoup(self.text, features)
 
     def extract(self):
         return self.selector.get()

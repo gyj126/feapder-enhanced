@@ -130,18 +130,18 @@ def parse_curl(curl_str):
 
     insecure = args.insecure
 
-    return dict(
-        url=url,
-        method=method,
-        cookies=cookies,
-        headers=headers,
-        params=params,
-        data=data,
-        insecure=insecure,
-        username=username,
-        password=password,
-        auth=auth,
-    )
+    return {
+        "url": url,
+        "method": method,
+        "cookies": cookies,
+        "headers": headers,
+        "params": params,
+        "data": data,
+        "insecure": insecure,
+        "username": username,
+        "password": password,
+        "auth": auth,
+    }
 
 
 def request(**kwargs):

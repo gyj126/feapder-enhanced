@@ -208,23 +208,23 @@ class Spider(
 class DebugSpider(Spider):
     """Debug爬虫"""
 
-    __debug_custom_setting__ = dict(
-        COLLECTOR_TASK_COUNT=1,
+    __debug_custom_setting__ = {
+        "COLLECTOR_TASK_COUNT": 1,
         # SPIDER
-        SPIDER_THREAD_COUNT=1,
-        SPIDER_SLEEP_TIME=0,
-        SPIDER_MAX_RETRY_TIMES=10,
-        REQUEST_LOST_TIMEOUT=600,  # 10分钟
-        PROXY_ENABLE=False,
-        RETRY_FAILED_REQUESTS=False,
+        "SPIDER_THREAD_COUNT": 1,
+        "SPIDER_SLEEP_TIME": 0,
+        "SPIDER_MAX_RETRY_TIMES": 10,
+        "REQUEST_LOST_TIMEOUT": 600,  # 10分钟
+        "PROXY_ENABLE": False,
+        "RETRY_FAILED_REQUESTS": False,
         # 保存失败的request
-        SAVE_FAILED_REQUEST=False,
+        "SAVE_FAILED_REQUEST": False,
         # 过滤
-        ITEM_FILTER_ENABLE=False,
-        REQUEST_FILTER_ENABLE=False,
-        OSS_UPLOAD_TABLES=(),
-        DELETE_KEYS=True,
-    )
+        "ITEM_FILTER_ENABLE": False,
+        "REQUEST_FILTER_ENABLE": False,
+        "OSS_UPLOAD_TABLES": (),
+        "DELETE_KEYS": True,
+    }
 
     def __init__(
         self, request=None, request_dict=None, save_to_db=False, *args, **kwargs
@@ -346,7 +346,7 @@ class DebugSpider(Spider):
         self._collector.start()
 
         # 启动parser control
-        for i in range(self._thread_count):
+        for _i in range(self._thread_count):
             parser_control = self._parser_control_obj(
                 self._collector,
                 self._redis_key,

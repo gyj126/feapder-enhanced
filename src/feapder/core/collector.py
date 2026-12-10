@@ -99,8 +99,7 @@ class Collector(threading.Thread):
 
     def get_request(self):
         try:
-            request = self._todo_requests.get(timeout=1)
-            return request
+            return self._todo_requests.get(timeout=1)
         except Empty:
             return None
 

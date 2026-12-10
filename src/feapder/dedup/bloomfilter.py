@@ -43,10 +43,7 @@ def make_hashfuncs(num_slices, num_bits):
     salts = tuple(hashfn(hashfn(pack("I", i)).digest()) for i in range(num_salts))
 
     def _make_hashfuncs(key):
-        if isinstance(key, str):
-            key = key.encode("utf-8")
-        else:
-            key = str(key).encode("utf-8")
+        key = key.encode("utf-8") if isinstance(key, str) else str(key).encode("utf-8")
 
         i = 0
         for salt in salts:
@@ -84,12 +81,9 @@ class BloomFilter:
         # n ~= M * ((ln(2) ** 2) / abs(ln(P)))
         # n ~= (k * m) * ((ln(2) ** 2) / abs(ln(P)))
         # m ~= n * abs(ln(P)) / (k * (ln(2) ** 2))
-        num_slices = int(math.ceil(math.log(1.0 / error_rate, 2)))
-        bits_per_slice = int(
-            math.ceil(
-                (capacity * abs(math.log(error_rate)))
-                / (num_slices * (math.log(2) ** 2))
-            )
+        num_slices = math.ceil(math.log(1.0 / error_rate, 2))
+        bits_per_slice = math.ceil(
+            (capacity * abs(math.log(error_rate))) / (num_slices * (math.log(2) ** 2))
         )
         self._setup(error_rate, num_slices, bits_per_slice, capacity)
 
@@ -226,15 +220,13 @@ class ScalableBloomFilter(BaseFilter):
         return f"<ScalableBloomFilter: {self.filters[-1].bitarray}>"
 
     def create_filter(self):
-        filter = BloomFilter(
+        return BloomFilter(
             capacity=self.initial_capacity,
             error_rate=self.error_rate,
             bitarray_type=self.bitarray_type,
             name=self.name + str(len(self.filters)) if self.name else self.name,
             redis_url=self.redis_url,
         )
-
-        return filter
 
     def check_filter_capacity(self):
         """检测filter状态，如果已满，加载新的filter

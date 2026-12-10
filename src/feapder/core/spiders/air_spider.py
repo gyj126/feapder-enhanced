@@ -57,7 +57,7 @@ class AirSpider(BaseParser, TailThread):
             self._request_buffer.put_request(request, ignore_max_size=False)
 
     def all_thread_is_done(self):
-        for i in range(
+        for _i in range(
             3
         ):  # 降低偶然性, 因为各个环节不是并发的，很有可能当时状态为假，但检测下一条时该状态为真。一次检测很有可能遇到这种偶然性
             # 检测 parser_control 状态
@@ -90,7 +90,7 @@ class AirSpider(BaseParser, TailThread):
         status_reporter.start()
 
         try:
-            for i in range(self._thread_count):
+            for _i in range(self._thread_count):
                 parser_control = AirSpiderParserControl(
                     memory_db=self._memory_db,
                     request_buffer=self._request_buffer,

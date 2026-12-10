@@ -23,7 +23,7 @@ from feapder.utils.tools import make_batch_sql, make_insert_sql, make_update_sql
 
 def auto_retry(func):
     def wapper(*args, **kwargs):
-        for i in range(3):
+        for _i in range(3):
             try:
                 return func(*args, **kwargs)
             except (err.InterfaceError, err.OperationalError) as e:
@@ -35,6 +35,7 @@ def auto_retry(func):
                     e,
                     kwargs.get("sql") or args[1],
                 )
+        return None
 
     return wapper
 
@@ -145,9 +146,7 @@ class MysqlDB:
         value = value.replace("\\r", "\r")
         value = value.replace("\\Z", "\032")
         value = value.replace('\\"', '"')
-        value = value.replace("\\'", "'")
-
-        return value
+        return value.replace("\\'", "'")
 
     def get_connection(self):
         conn = self.connect_pool.connection(shareable=False)
@@ -207,9 +206,7 @@ class MysqlDB:
             def convert(col):
                 if isinstance(col, (datetime.date, datetime.time)):
                     return str(col)
-                if isinstance(col, str) and (
-                    col.startswith("{") or col.startswith("[")
-                ):
+                if isinstance(col, str) and (col.startswith(("{", "["))):
                     try:
                         # col = self.unescape_string(col)
                         return json.loads(col)

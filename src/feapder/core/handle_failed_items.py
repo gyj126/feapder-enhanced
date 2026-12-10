@@ -24,10 +24,7 @@ class HandleFailedItems:
         self._table_failed_items = setting.TAB_FAILED_ITEMS.format(redis_key=redis_key)
 
     def get_failed_items(self, count=1):
-        failed_items = self._redisdb.sget(
-            self._table_failed_items, count=count, is_pop=False
-        )
-        return failed_items
+        return self._redisdb.sget(self._table_failed_items, count=count, is_pop=False)
 
     def reput_failed_items_to_db(self):
         log.debug("正在重新写入失败的items...")

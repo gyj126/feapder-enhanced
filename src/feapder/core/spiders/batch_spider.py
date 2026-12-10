@@ -410,7 +410,7 @@ class BatchSpider(BatchParser, Scheduler):
         sql = f"select {self._task_state}, count(1) from {self._task_table}{self._task_condition_prefix_where} group by {self._task_state}"
         task_state_count = self._mysqldb.find(sql)
 
-        task_state = {
+        return {
             "total_count": sum(count for state, count in task_state_count),
             "done_count": sum(
                 count for state, count in task_state_count if state in (1, -1)
@@ -419,8 +419,6 @@ class BatchSpider(BatchParser, Scheduler):
                 count for state, count in task_state_count if state == -1
             ),
         }
-
-        return task_state
 
     def update_task_done_count(self):
         """@summary: 更新批次表中的任务状态
@@ -482,9 +480,7 @@ class BatchSpider(BatchParser, Scheduler):
         # 查询任务
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
         sql = f"select {task_keys} from {self._task_table} where {self._task_state} = 2{self._task_condition_prefix_and}{self._task_order_by} limit {self._task_limit}"
-        tasks = self._mysqldb.find(sql)
-
-        return tasks
+        return self._mysqldb.find(sql)
 
     def get_lose_task_count(self):
         sql = 'select date_format(batch_date, "{date_format}"), total_count, done_count from {batch_record_table} order by id desc limit 1'.format(
@@ -492,7 +488,7 @@ class BatchSpider(BatchParser, Scheduler):
             batch_record_table=self._batch_record_table,
         )
         batch_info = self._mysqldb.find(sql)  # (('2018-08-19', 49686, 0),)
-        batch_date, total_count, done_count = batch_info[0]
+        _batch_date, total_count, done_count = batch_info[0]
         return total_count - done_count
 
     def reset_lose_task_from_mysql(self):
@@ -753,6 +749,7 @@ class BatchSpider(BatchParser, Scheduler):
             self.init_task()
 
             return False
+        return None
 
     def related_spider_is_done(self):
         """相关连的爬虫是否跑完
@@ -934,23 +931,23 @@ class BatchSpider(BatchParser, Scheduler):
 class DebugBatchSpider(BatchSpider):
     """Debug批次爬虫"""
 
-    __debug_custom_setting__ = dict(
-        COLLECTOR_TASK_COUNT=1,
+    __debug_custom_setting__ = {
+        "COLLECTOR_TASK_COUNT": 1,
         # SPIDER
-        SPIDER_THREAD_COUNT=1,
-        SPIDER_SLEEP_TIME=0,
-        SPIDER_MAX_RETRY_TIMES=10,
-        REQUEST_LOST_TIMEOUT=600,  # 10分钟
-        PROXY_ENABLE=False,
-        RETRY_FAILED_REQUESTS=False,
+        "SPIDER_THREAD_COUNT": 1,
+        "SPIDER_SLEEP_TIME": 0,
+        "SPIDER_MAX_RETRY_TIMES": 10,
+        "REQUEST_LOST_TIMEOUT": 600,  # 10分钟
+        "PROXY_ENABLE": False,
+        "RETRY_FAILED_REQUESTS": False,
         # 保存失败的request
-        SAVE_FAILED_REQUEST=False,
+        "SAVE_FAILED_REQUEST": False,
         # 过滤
-        ITEM_FILTER_ENABLE=False,
-        REQUEST_FILTER_ENABLE=False,
-        OSS_UPLOAD_TABLES=(),
-        DELETE_KEYS=True,
-    )
+        "ITEM_FILTER_ENABLE": False,
+        "REQUEST_FILTER_ENABLE": False,
+        "OSS_UPLOAD_TABLES": (),
+        "DELETE_KEYS": True,
+    }
 
     def __init__(
         self,
@@ -1027,9 +1024,7 @@ class DebugBatchSpider(BatchSpider):
         # 查询任务
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
         sql = f"select {task_keys} from {self._task_table} where id={self._task_id}"
-        tasks = self._mysqldb.find(sql)
-
-        return tasks
+        return self._mysqldb.find(sql)
 
     def save_cached(self, request, response, table):
         pass
@@ -1063,6 +1058,7 @@ class DebugBatchSpider(BatchSpider):
             update_item.name_underline = self._task_table + "_item"
 
             return update_item
+        return None
 
     def run(self):
         self.start_monitor_task()

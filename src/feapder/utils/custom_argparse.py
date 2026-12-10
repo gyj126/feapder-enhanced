@@ -27,14 +27,13 @@ class ArgumentParser(argparse.ArgumentParser):
         for key, value in vars(
             args
         ).items():  # vars() 函数返回对象object的属性和属性值的字典对象
-            if value not in (None, False):
-                if callable(self.functions[key]):
-                    if value != True:
-                        if isinstance(value, list) and len(value) == 1:
-                            value = value[0]
-                        self.functions[key](value)
-                    else:
-                        self.functions[key]()
+            if value not in (None, False) and callable(self.functions[key]):
+                if value != True:
+                    if isinstance(value, list) and len(value) == 1:
+                        value = value[0]
+                    self.functions[key](value)
+                else:
+                    self.functions[key]()
 
     def run(self, args, values=None):
         if args in self.functions:

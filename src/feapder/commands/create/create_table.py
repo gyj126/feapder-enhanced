@@ -37,10 +37,7 @@ class CreateTable:
             key_type = "double"
         elif isinstance(value, str):
             if self.is_valid_date(value):
-                if ":" in value:
-                    key_type = "datetime"
-                else:
-                    key_type = "date"
+                key_type = "datetime" if ":" in value else "date"
             elif len(value) > 50:
                 key_type = "text"
             else:

@@ -434,8 +434,7 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
             return None
 
         request = InterceptRequest(**data["request"])
-        response = InterceptResponse(request, **data["response"])
-        return response
+        return InterceptResponse(request, **data["response"])
 
     def xhr_data(self, xhr_url_regex) -> str | dict | None:
         response = self.xhr_response(xhr_url_regex)

@@ -18,9 +18,7 @@ from .create_init import CreateInit
 
 def deal_file_info(file):
     file = file.replace("{DATE}", tools.get_current_date())
-    file = file.replace("{USER}", os.getenv("FEAPDER_USER") or getpass.getuser())
-
-    return file
+    return file.replace("{USER}", os.getenv("FEAPDER_USER") or getpass.getuser())
 
 
 class CreateItem:
@@ -31,9 +29,7 @@ class CreateItem:
     def select_columns(self, table_name):
         # sql = 'SHOW COLUMNS FROM ' + table_name
         sql = f"SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA, COLUMN_KEY, COLUMN_COMMENT FROM INFORMATION_SCHEMA.Columns WHERE table_name = '{table_name}' and table_schema = '{setting.MYSQL_DB}'"
-        columns = self._db.find(sql)
-
-        return columns
+        return self._db.find(sql)
 
     def select_tables_name(self, tables_name):
         """@summary:
@@ -43,9 +39,7 @@ class CreateItem:
         @result:
         """
         sql = f"select table_name from information_schema.tables where table_name like '{tables_name}' and table_schema = '{setting.MYSQL_DB}'"
-        tables_name = self._db.find(sql)
-
-        return tables_name
+        return self._db.find(sql)
 
     def convert_table_name_to_hump(self, table_name):
         """@summary: 格式化表明为驼峰格式
@@ -72,9 +66,7 @@ class CreateItem:
                 os.path.join(__file__, "../../../templates/update_item_template.tmpl")
             )
         with open(template_path, encoding="utf-8") as file:
-            item_template = file.read()
-
-        return item_template
+            return file.read()
 
     def create_item(self, item_template, columns, table_name, support_dict):
         table_name_hump_format = self.convert_table_name_to_hump(table_name)
@@ -90,11 +82,8 @@ class CreateItem:
         propertys = ""
         for column in columns:
             column_name = column[0]
-            column_type = column[1]
-            is_nullable = column[2]
             column_default = column[3]
             column_extra = column[4]
-            column_key = column[5]
             column_comment = column[6]
 
             try:
@@ -133,9 +122,7 @@ class CreateItem:
             propertys += "\n" + " " * 8
 
         item_template = item_template.replace("${propertys}", propertys.strip())
-        item_template = deal_file_info(item_template)
-
-        return item_template
+        return deal_file_info(item_template)
 
     def save_template_to_file(self, item_template, table_name):
         item_file = table_name + "_item.py"

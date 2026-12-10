@@ -27,8 +27,7 @@ class HandleFailedRequests:
 
     def get_failed_requests(self, count=10000):
         failed_requests = self._redisdb.zget(self._table_failed_request, count=count)
-        failed_requests = [eval(failed_request) for failed_request in failed_requests]
-        return failed_requests
+        return [eval(failed_request) for failed_request in failed_requests]
 
     def reput_failed_requests_to_requests(self):
         log.debug("正在重置失败的requests...")

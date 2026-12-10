@@ -180,6 +180,7 @@ def retry(retry_times=3, interval=0):
                     time.sleep(interval)
                     if i + 1 >= retry_times:
                         raise e
+            return None
 
         return wapper
 
@@ -209,6 +210,7 @@ def retry_asyncio(retry_times=3, interval=0):
                     await asyncio.sleep(interval)
                     if i + 1 >= retry_times:
                         raise e
+            return None
 
         return wapper
 
@@ -324,8 +326,7 @@ def get_json_by_requests(
 
 
 def get_cookies(response):
-    cookies = requests.utils.dict_from_cookiejar(response.cookies)
-    return cookies
+    return requests.utils.dict_from_cookiejar(response.cookies)
 
 
 def get_cookies_from_str(cookie_str):
@@ -764,8 +765,7 @@ def get_info(html, regexs, allow_repeat=True, fetch_one=False, split=None):
         infos = infos if infos else ("",)
         return infos if len(infos) > 1 else infos[0]
     infos = (allow_repeat and infos) or sorted(set(infos), key=infos.index)
-    infos = split.join(infos) if split else infos
-    return infos
+    return split.join(infos) if split else infos
 
 
 def table_json(table, save_one_blank=True):
@@ -853,8 +853,7 @@ def get_index_url(url):
 
 
 def get_ip(domain):
-    ip = socket.getaddrinfo(domain, "http")[0][4][0]
-    return ip
+    return socket.getaddrinfo(domain, "http")[0][4][0]
 
 
 def get_localhost_ip():
@@ -879,8 +878,7 @@ def get_localhost_ip():
 def ip_to_num(ip):
     import struct
 
-    ip_num = socket.ntohl(struct.unpack("I", socket.inet_aton(str(ip)))[0])
-    return ip_num
+    return socket.ntohl(struct.unpack("I", socket.inet_aton(str(ip)))[0])
 
 
 def is_valid_proxy(proxy, check_url=None):
@@ -929,9 +927,7 @@ def is_valid_url(url):
     :param url:
     :return:
     """
-    if re.match(r"(^https?:/{2}\w.+$)|(ftp://)", url):
-        return True
-    return False
+    return bool(re.match(r"(^https?:/{2}\w.+$)|(ftp://)", url))
 
 
 def get_text(soup, *args):
@@ -980,17 +976,13 @@ def del_html_tag(content, save_line_break=True, save_p=False, save_img=False):
         content = re.sub("(\n ?)+", "\n", content)
     else:
         content = re.sub(r"\s+", " ", content)
-    content = content.strip()
-
-    return content
+    return content.strip()
 
 
 def del_html_js_css(content):
     content = replace_str(content, "(?i)<script(.|\n)*?</script>")  # (?)忽略大小写
     content = replace_str(content, "(?i)<style(.|\n)*?</style>")
-    content = replace_str(content, "<!--(.|\n)*?-->")
-
-    return content
+    return replace_str(content, "<!--(.|\n)*?-->")
 
 
 def is_have_chinese(content):
@@ -1007,8 +999,7 @@ def is_have_english(content):
 
 def get_chinese_word(content):
     regex = "[\u4e00-\u9fa5]+"
-    chinese_word = get_info(content, regex)
-    return chinese_word
+    return get_info(content, regex)
 
 
 def get_english_words(content):
@@ -1275,9 +1266,7 @@ def is_html(url):
     try:
         content_type = request.urlopen(url).info().get("Content-Type", "")
 
-        if "text/html" in content_type:
-            return True
-        return False
+        return "text/html" in content_type
     except Exception as e:
         log.error(e)
         return False
@@ -1497,6 +1486,7 @@ def get_date_number(year=None, month=None, day=None):
     assert year, "year 不能为空"
     assert month, "month 不能为空"
     assert day, "day 不能为空"
+    return None
 
 
 def get_between_date(
@@ -1521,7 +1511,7 @@ def get_between_date(
             time.strftime(date_format, time.localtime(time.time())), date_format
         )
     )
-    time_interval = time_interval or dict(days=1)
+    time_interval = time_interval or {"days": 1}
 
     while begin_date <= end_date:
         date_str = begin_date.strftime(date_format)
@@ -1858,9 +1848,7 @@ def format_time(release_time, date_format="%Y-%m-%d %H:%M:%S"):
     # 把日和小时粘在一起的拆开
     template = re.compile(r"(\d{4}-\d{1,2}-\d{2})(\d{1,2})")
     release_time = re.sub(template, r"\1 \2", release_time)
-    release_time = format_date(release_time, new_format=date_format)
-
-    return release_time
+    return format_date(release_time, new_format=date_format)
 
 
 def to_date(date_str, date_format="%Y-%m-%d %H:%M:%S"):
@@ -2000,8 +1988,7 @@ def cut_string(text, length):
 
 
 def get_random_string(length=1):
-    random_string = "".join(random.sample(string.ascii_letters + string.digits, length))
-    return random_string
+    return "".join(random.sample(string.ascii_letters + string.digits, length))
 
 
 def get_random_password(length=8, special_characters=""):
@@ -2022,11 +2009,11 @@ def get_random_password(length=8, special_characters=""):
             re.search("[0-9]", random_password)
             and re.search("[A-Z]", random_password)
             and re.search("[a-z]", random_password)
+        ) and (
+            not special_characters
+            or set(random_password).intersection(special_characters)
         ):
-            if not special_characters or set(random_password).intersection(
-                special_characters
-            ):
-                break
+            break
 
     return random_password
 
@@ -2058,8 +2045,7 @@ def get_random_email(
     email_body = get_random_password(length, special_characters)
     email_type = random.choice(email_types)
 
-    email = email_body + "@" + email_type
-    return email
+    return email_body + "@" + email_type
 
 
 #################################
@@ -2119,8 +2105,7 @@ def list2str(datas):
     :return: (1, 2)
     """
     data_str = str(tuple(datas))
-    data_str = re.sub(r",\)$", ")", data_str)
-    return data_str
+    return re.sub(r",\)$", ")", data_str)
 
 
 def make_insert_sql(
@@ -2136,7 +2121,7 @@ def make_insert_sql(
     ---------
     @result:
     """
-    keys = [f"`{key}`" for key in data.keys()]
+    keys = [f"`{key}`" for key in data]
     keys = list2str(keys).replace("'", "")
 
     values = [format_sql_value(value) for value in data.values()]
@@ -2155,8 +2140,7 @@ def make_insert_sql(
             " ignore" if insert_ignore else ""
         )
 
-    sql = sql.format(table=table, keys=keys, values=values).replace("None", "null")
-    return sql
+    return sql.format(table=table, keys=keys, values=values).replace("None", "null")
 
 
 def make_update_sql(table, data, condition):
@@ -2182,8 +2166,7 @@ def make_update_sql(table, data, condition):
     key_values = ", ".join(key_values)
 
     sql = "update `{table}` set {key_values} where {condition}"
-    sql = sql.format(table=table, key_values=key_values, condition=condition)
-    return sql
+    return sql.format(table=table, key_values=key_values, condition=condition)
 
 
 def make_batch_sql(
@@ -2202,7 +2185,7 @@ def make_batch_sql(
     if not datas:
         return None
 
-    keys = list(set([key for data in datas for key in data]))
+    keys = list({key for data in datas for key in data})
     values_placeholder = ["%s"] * len(keys)
 
     values = []
@@ -2382,8 +2365,7 @@ def iflatten(x):
     """
     for el in x:
         if _is_listlike(el):
-            for el_ in flatten(el):
-                yield el_
+            yield from flatten(el)
         else:
             yield el
 
@@ -2594,8 +2576,7 @@ def linkedsee_warning(message, rate_limit=3600, message_prefix=None, token=None)
     url = "http://www.linkedsee.com/alarm/zabbix"
 
     data = {"content": message}
-    response = requests.post(url, data=json.dumps(data), headers=headers)
-    return response
+    return requests.post(url, data=json.dumps(data), headers=headers)
 
 
 def wechat_warning(
@@ -2840,10 +2821,7 @@ def aio_wrap(loop=None, executor=None):
         @wraps(fn)
         async def run(*args, loop=None, executor=None, **kwargs):
             if loop is None:
-                if outer_loop is None:
-                    loop = asyncio.get_event_loop()
-                else:
-                    loop = outer_loop
+                loop = asyncio.get_event_loop() if outer_loop is None else outer_loop
             if executor is None:
                 executor = outer_executor
             pfunc = partial(fn, *args, **kwargs)
@@ -2893,5 +2871,4 @@ def ensure_float(n):
 
 def import_cls(cls_info):
     module, class_name = cls_info.rsplit(".", 1)
-    cls = importlib.import_module(module).__getattribute__(class_name)
-    return cls
+    return importlib.import_module(module).__getattribute__(class_name)

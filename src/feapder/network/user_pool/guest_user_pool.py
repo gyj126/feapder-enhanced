@@ -73,6 +73,7 @@ class GuestUserPool(UserPoolInterface):
 
         if self._users_id:
             return self._users_id.pop()
+        return None
 
     def login(self) -> GuestUser | None:
         """默认使用webdirver去登录，生产cookie，可以重写"""
@@ -85,8 +86,7 @@ class GuestUserPool(UserPoolInterface):
                 if key not in cookies:
                     break
             else:
-                user = GuestUser(user_agent=driver.user_agent, cookies=cookies)
-                return user
+                return GuestUser(user_agent=driver.user_agent, cookies=cookies)
 
             log.error("获取cookie失败 cookies = %s", cookies)
             return None

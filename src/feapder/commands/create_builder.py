@@ -90,7 +90,7 @@ def main():
 
         choice = c.get_choice()
         if choice:
-            index, value = choice
+            index, _value = choice
             item_name = args.item
 
             if index == 4:

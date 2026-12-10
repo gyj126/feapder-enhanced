@@ -232,7 +232,12 @@ class MetricsEmitter:
         # 兼容旧参数，默认已为所有指标添加 hostname。
         if self.add_hostname and "hostname" not in tags:
             tags["hostname"] = self.hostname
-        point = dict(measurement=measurement, tags=tags, fields=fields, time=timestamp)
+        point = {
+            "measurement": measurement,
+            "tags": tags,
+            "fields": fields,
+            "time": timestamp,
+        }
         if self.tagkv:
             for tagk, tagv in tags.items():
                 if tagv not in self.tagkv[tagk]:
@@ -253,9 +258,8 @@ class MetricsEmitter:
             tags["_key"] = key
         tags["_type"] = "counter"
         count = ensure_int(count)
-        fields = dict(_count=count)
-        point = self.make_point(measurement, tags, fields, timestamp=timestamp)
-        return point
+        fields = {"_count": count}
+        return self.make_point(measurement, tags, fields, timestamp=timestamp)
 
     def get_store_point(
         self,
@@ -269,9 +273,8 @@ class MetricsEmitter:
         if key is not None:
             tags["_key"] = key
         tags["_type"] = "store"
-        fields = dict(_value=value)
-        point = self.make_point(measurement, tags, fields, timestamp=timestamp)
-        return point
+        fields = {"_value": value}
+        return self.make_point(measurement, tags, fields, timestamp=timestamp)
 
     def get_timer_point(
         self,
@@ -285,9 +288,8 @@ class MetricsEmitter:
         if key is not None:
             tags["_key"] = key
         tags["_type"] = "timer"
-        fields = dict(_duration=ensure_float(duration))
-        point = self.make_point(measurement, tags, fields, timestamp=timestamp)
-        return point
+        fields = {"_duration": ensure_float(duration)}
+        return self.make_point(measurement, tags, fields, timestamp=timestamp)
 
     def emit_any(self, *args, **kwargs):
         point = self.make_point(*args, **kwargs)
@@ -587,7 +589,7 @@ class SpiderStatusReporter(threading.Thread):
                     int(time.time()),
                     classify="runtime",
                 )
-                memory = int(round(self._process.memory_info().rss / 1024 / 1024))
+                memory = round(self._process.memory_info().rss / 1024 / 1024)
                 emit_store("memory", memory, classify="runtime")
             except Exception as e:
                 log.error("运行状态打点异常: %s", e)

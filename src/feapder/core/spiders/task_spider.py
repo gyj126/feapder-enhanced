@@ -176,20 +176,19 @@ class TaskSpider(TaskParser, Scheduler):
                 tasks = []
                 if todo_task_count < self._min_task_count:
                     tasks = self.get_task(todo_task_count)
-                    if not tasks:
-                        if not todo_task_count:
-                            if self._keep_alive:
-                                log.info("任务均已做完，爬虫常驻, 等待新任务")
-                                time.sleep(self._check_task_interval)
-                                continue
-                            if self.have_alive_spider():
-                                log.info("任务均已做完，但还有爬虫在运行，等待爬虫结束")
-                                time.sleep(self._check_task_interval)
-                                continue
-                            if not self.related_spider_is_done():
-                                continue
-                            log.info("任务均已做完，爬虫结束")
-                            break
+                    if not tasks and not todo_task_count:
+                        if self._keep_alive:
+                            log.info("任务均已做完，爬虫常驻, 等待新任务")
+                            time.sleep(self._check_task_interval)
+                            continue
+                        if self.have_alive_spider():
+                            log.info("任务均已做完，但还有爬虫在运行，等待爬虫结束")
+                            time.sleep(self._check_task_interval)
+                            continue
+                        if not self.related_spider_is_done():
+                            continue
+                        log.info("任务均已做完，爬虫结束")
+                        break
 
                 else:
                     log.info(
@@ -354,8 +353,7 @@ class TaskSpider(TaskParser, Scheduler):
 
     def get_task_from_redis(self):
         tasks = self._redisdb.zget(self._task_table, count=self._task_limit)
-        tasks = [eval(task) for task in tasks]
-        return tasks
+        return [eval(task) for task in tasks]
 
     def get_todo_task_from_mysql(self):
         """@summary: 取待做的任务
@@ -389,14 +387,11 @@ class TaskSpider(TaskParser, Scheduler):
         # 查询任务
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
         sql = f"select {task_keys} from {self._task_table} where {self._task_state} = 2{self._task_condition_prefix_and}{self._task_order_by} limit {self._task_limit}"
-        tasks = self._mysqldb.find(sql)
-
-        return tasks
+        return self._mysqldb.find(sql)
 
     def get_lose_task_count(self):
         sql = f"select count(1) from {self._task_table} where {self._task_state} = 2{self._task_condition_prefix_and}"
-        doing_count = self._mysqldb.find(sql)[0][0]
-        return doing_count
+        return self._mysqldb.find(sql)[0][0]
 
     def reset_lose_task_from_mysql(self):
         """@summary: 重置丢失任务为待做
@@ -519,23 +514,23 @@ class TaskSpider(TaskParser, Scheduler):
 class DebugTaskSpider(TaskSpider):
     """Debug批次爬虫"""
 
-    __debug_custom_setting__ = dict(
-        COLLECTOR_TASK_COUNT=1,
+    __debug_custom_setting__ = {
+        "COLLECTOR_TASK_COUNT": 1,
         # SPIDER
-        SPIDER_THREAD_COUNT=1,
-        SPIDER_SLEEP_TIME=0,
-        SPIDER_MAX_RETRY_TIMES=10,
-        REQUEST_LOST_TIMEOUT=600,  # 10分钟
-        PROXY_ENABLE=False,
-        RETRY_FAILED_REQUESTS=False,
+        "SPIDER_THREAD_COUNT": 1,
+        "SPIDER_SLEEP_TIME": 0,
+        "SPIDER_MAX_RETRY_TIMES": 10,
+        "REQUEST_LOST_TIMEOUT": 600,  # 10分钟
+        "PROXY_ENABLE": False,
+        "RETRY_FAILED_REQUESTS": False,
         # 保存失败的request
-        SAVE_FAILED_REQUEST=False,
+        "SAVE_FAILED_REQUEST": False,
         # 过滤
-        ITEM_FILTER_ENABLE=False,
-        REQUEST_FILTER_ENABLE=False,
-        OSS_UPLOAD_TABLES=(),
-        DELETE_KEYS=True,
-    )
+        "ITEM_FILTER_ENABLE": False,
+        "REQUEST_FILTER_ENABLE": False,
+        "OSS_UPLOAD_TABLES": (),
+        "DELETE_KEYS": True,
+    }
 
     def __init__(
         self,
@@ -610,9 +605,7 @@ class DebugTaskSpider(TaskSpider):
         # 查询任务
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
         sql = f"select {task_keys} from {self._task_table} where id={self._task_id}"
-        tasks = self._mysqldb.find(sql)
-
-        return tasks
+        return self._mysqldb.find(sql)
 
     def save_cached(self, request, response, table):
         pass
@@ -646,6 +639,7 @@ class DebugTaskSpider(TaskSpider):
             update_item.name_underline = self._task_table + "_item"
 
             return update_item
+        return None
 
     def run(self):
         self.start_monitor_task()
