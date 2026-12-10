@@ -26,7 +26,6 @@ from feapder.network.item import Item, UpdateItem
 from feapder.network.request import Request
 from feapder.utils.log import log
 from feapder.utils.perfect_dict import PerfectDict
-from feapder.utils.webdriver.webdirver import WebDriver
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -1055,6 +1054,9 @@ return {0, total, success, fail, skipped, dup}
                 browser = getattr(response, "browser", None)
                 downloader = request.render_downloader
                 if browser is not None and downloader is not None:
+                    # 渲染下载才需要 WebDriver，顶层导入会把 playwright 带进精简安装
+                    from feapder.utils.webdriver.webdirver import WebDriver
+
                     downloader.put_back(cast(WebDriver, browser))
             except Exception as e:
                 log.debug("归还下载浏览器异常 url=%s error=%s", request.url, e)
