@@ -39,4 +39,3 @@
 "src/feapder/utils/custom_argparse.py" = ["E712"]
 "src/feapder/utils/tools.py" = ["B006", "B904", "C901", "E722", "SIM105"]
 "src/feapder/utils/webdriver/selenium_driver.py" = ["C901"]
-"tests/unit/test_setting_loader.py" = ["RET504"]

@@ -23,7 +23,7 @@ PROBE = textwrap.dedent(
 
 
 def run_probe(cwd, env=None):
-    result = subprocess.run(
+    return subprocess.run(
         [sys.executable, "-c", PROBE],
         cwd=cwd,
         capture_output=True,
@@ -31,7 +31,6 @@ def run_probe(cwd, env=None):
         env={**os.environ, "PROJECT_NAME": "", **(env or {})},
         check=False,
     )
-    return result
 
 
 def load(cwd, env=None):
