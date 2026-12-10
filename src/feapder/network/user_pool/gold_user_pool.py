@@ -169,51 +169,76 @@ class GoldUserPool(UserPoolInterface):
                     self.run(username)
                     continue
 
-                # 取到用户
                 user = GoldUser(**eval(user_str))
-
-                # 独占式使用，若为其他爬虫，检查等待使用时间是否超过独占时间，
-                # 若超过则可以使用
-                if (
-                    user.get_used_for_spider_name()
-                    and user.get_used_for_spider_name() != used_for_spider_name
-                ):
-                    wait_time = time.time() - user.get_last_use_time()
-                    if wait_time < user.exclusive_time:
-                        log.info(
-                            "用户%s 被 %s 爬虫独占，需等待 %s 秒后才可使用",
-                            user.username,
-                            user.get_used_for_spider_name(),
-                            user.exclusive_time - wait_time,
-                        )
-                        time.sleep(1)
-                        continue
-
-                if not user.is_overwork() and user.is_at_work_time():
-                    if not user.cookies:
-                        log.debug("用户 %s 未登录，尝试登录", user.username)
-                        self._keep_alive = False
-                        self.run(username)
-                        continue
-
-                    if not_limit_use_interval or user.is_time_to_use():
-                        user.set_used_for_spider_name(used_for_spider_name)
-                        log.debug("使用用户 %s", user.username)
-                        self.record_user_status(user.user_id, GoldUserStatus.USED)
-                        return user
-                    log.debug("%s 用户使用间隔过短 查看下一个用户", user.username)
+                if self._is_exclusive_to_other(user, used_for_spider_name):
                     time.sleep(1)
                     continue
+
+                if not user.is_overwork() and user.is_at_work_time():
+                    ready_user = self._use_user(
+                        user, username, used_for_spider_name, not_limit_use_interval
+                    )
+                    if ready_user is not None:
+                        return ready_user
+                    continue
+
                 if not user.is_at_work_time():
                     log.info("用户 %s 不在工作时间 sleep 60s", user.username)
-                    if block:
-                        time.sleep(60)
-                        continue
-                    return None
+                    if not block:
+                        return None
+                    time.sleep(60)
 
             except Exception as e:
                 log.exception(e)
                 time.sleep(1)
+
+    @staticmethod
+    def _is_exclusive_to_other(
+        user: GoldUser, used_for_spider_name: str | None
+    ) -> bool:
+        """判断用户是否正被其他爬虫独占且尚未超过独占时长。"""
+        owner = user.get_used_for_spider_name()
+        if not owner or owner == used_for_spider_name:
+            return False
+
+        wait_time = time.time() - user.get_last_use_time()
+        if wait_time >= user.exclusive_time:
+            return False
+
+        log.info(
+            "用户%s 被 %s 爬虫独占，需等待 %s 秒后才可使用",
+            user.username,
+            owner,
+            user.exclusive_time - wait_time,
+        )
+        return True
+
+    def _use_user(
+        self,
+        user: GoldUser,
+        username: str | None,
+        used_for_spider_name: str | None,
+        not_limit_use_interval: bool,
+    ) -> GoldUser | None:
+        """尝试使用工作时间内的用户，暂不可用时返回 None。
+
+        未登录的用户会先触发登录；使用间隔过短时等待 1 秒。
+        """
+        if not user.cookies:
+            log.debug("用户 %s 未登录，尝试登录", user.username)
+            self._keep_alive = False
+            self.run(username)
+            return None
+
+        if not_limit_use_interval or user.is_time_to_use():
+            user.set_used_for_spider_name(used_for_spider_name)
+            log.debug("使用用户 %s", user.username)
+            self.record_user_status(user.user_id, GoldUserStatus.USED)
+            return user
+
+        log.debug("%s 用户使用间隔过短 查看下一个用户", user.username)
+        time.sleep(1)
+        return None
 
     def del_user(self, user_id: str) -> None:
         """清除用户的 cookie，使其下次使用前重新登录。
@@ -280,59 +305,8 @@ class GoldUserPool(UserPoolInterface):
                         for user in self.users:
                             if username and username != user.username:
                                 continue
-
-                            try:
-                                if user.cookies:
-                                    online_user += 1
-                                    continue
-
-                                # 预检查
-                                if not user.is_time_to_login():
-                                    log.info(
-                                        (
-                                            "账号%s与上次登录时间间隔过短，暂不登录: "
-                                            "将在%s登录使用"
-                                        ),
-                                        user.username,
-                                        user.next_login_time(),
-                                    )
-                                    continue
-
-                                user = self.login(user)
-                                if user.cookies:
-                                    # 保存cookie
-                                    user.set_login_time()
-                                    self.add_user(user)
-                                    self.record_user_status(
-                                        user.user_id, GoldUserStatus.LOGIN_SUCCESS
-                                    )
-                                    log.debug("登录成功 %s", user.username)
-                                    online_user += 1
-                                else:
-                                    log.info("登录失败 %s", user.username)
-                                    self.record_user_status(
-                                        user.user_id, GoldUserStatus.LOGIN_FALIED
-                                    )
-                            except NotImplementedError:
-                                log.error(
-                                    "%s must be implementation login method！",
-                                    self.__class__.__name__,
-                                )
-                                os._exit(0)
-                            except Exception as e:
-                                log.exception(e)
-                                msg = f"{user.username} 账号登陆失败 exception: {e!s}"
-                                log.info(msg)
-                                self.record_user_status(
-                                    user.user_id, GoldUserStatus.LOGIN_FALIED
-                                )
-
-                                send_msg(
-                                    msg=msg,
-                                    level="warning",
-                                    message_prefix=f"{user.username} 账号登陆失败",
-                                )
-
+                            if self._ensure_login(user):
+                                online_user += 1
                         log.info("当前在线user数为 %s", online_user)
 
                 if self._keep_alive:
@@ -343,6 +317,53 @@ class GoldUserPool(UserPoolInterface):
             except Exception as e:
                 log.exception(e)
                 time.sleep(1)
+
+    def _ensure_login(self, user: GoldUser) -> bool:
+        """确保用户已登录，返回登录后是否在线。
+
+        未实现 login 方法时直接退出进程；登录异常会告警。
+        """
+        try:
+            if user.cookies:
+                return True
+
+            if not user.is_time_to_login():
+                log.info(
+                    "账号%s与上次登录时间间隔过短，暂不登录: 将在%s登录使用",
+                    user.username,
+                    user.next_login_time(),
+                )
+                return False
+
+            user = self.login(user)
+            if not user.cookies:
+                log.info("登录失败 %s", user.username)
+                self.record_user_status(user.user_id, GoldUserStatus.LOGIN_FALIED)
+                return False
+
+            user.set_login_time()
+            self.add_user(user)
+            self.record_user_status(user.user_id, GoldUserStatus.LOGIN_SUCCESS)
+            log.debug("登录成功 %s", user.username)
+            return True
+        except NotImplementedError:
+            log.error(
+                "%s must be implementation login method！",
+                self.__class__.__name__,
+            )
+            os._exit(0)
+        except Exception as e:
+            log.exception(e)
+            msg = f"{user.username} 账号登陆失败 exception: {e!s}"
+            log.info(msg)
+            self.record_user_status(user.user_id, GoldUserStatus.LOGIN_FALIED)
+
+            send_msg(
+                msg=msg,
+                level="warning",
+                message_prefix=f"{user.username} 账号登陆失败",
+            )
+            return False
 
     def record_user_status(self, user_id: str, status: GoldUserStatus) -> None:
         """按状态为用户打点计数。

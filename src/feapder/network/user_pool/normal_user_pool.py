@@ -214,6 +214,34 @@ class NormalUserPool(UserPoolInterface):
 
         self._mysqldb.update(sql)
 
+    def _login_with_retry(self, user: NormalUser) -> None:
+        """登录单个用户，异常时重试，重试次数用尽仍失败则按登录失败处理。
+
+        未实现 login 方法时直接退出进程。
+        """
+        for retry_times in range(self._login_retry_times + 1):
+            try:
+                login_user = self.login(user)
+                if login_user:
+                    self.add_user(login_user)
+                else:
+                    self.handle_login_failed_user(user)
+                return
+            except NotImplementedError:
+                log.error(
+                    "%s must be implementation login method！",
+                    self.__class__.__name__,
+                )
+                os._exit(0)
+            except Exception as e:
+                self.handel_exception(e)
+            log.debug(
+                "login failed, user: %s retry_times: %s",
+                user,
+                retry_times,
+            )
+        self.handle_login_failed_user(user)
+
     def run(self) -> None:
         """登录用户表中未封且未登录的账号，keep_alive 时常驻循环。"""
         while True:
@@ -224,31 +252,7 @@ class NormalUserPool(UserPoolInterface):
                     ) as _lock:
                         if _lock.locked:
                             for user in self._load_user():
-                                retry_times = 0
-                                while retry_times <= self._login_retry_times:
-                                    try:
-                                        login_user = self.login(user)
-                                        if login_user:
-                                            self.add_user(login_user)
-                                        else:
-                                            self.handle_login_failed_user(user)
-                                        break
-                                    except NotImplementedError:
-                                        log.error(
-                                            "%s must be implementation login method！",
-                                            self.__class__.__name__,
-                                        )
-                                        os._exit(0)
-                                    except Exception as e:
-                                        self.handel_exception(e)
-                                    log.debug(
-                                        "login failed, user: %s retry_times: %s",
-                                        user,
-                                        retry_times,
-                                    )
-                                    retry_times += 1
-                                else:
-                                    self.handle_login_failed_user(user)
+                                self._login_with_retry(user)
 
                             now_user_count = self._redisdb.hget_count(
                                 self._tab_user_pool

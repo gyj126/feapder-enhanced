@@ -246,6 +246,36 @@ class MysqlDB:
         """
         return len(self.connect_pool._idle_cache)
 
+    @staticmethod
+    def _convert_mysql_col(col: object) -> object:
+        """将 date/time 转字符串，尝试把 JSON 文本解析为对象。"""
+        if isinstance(col, (datetime.date, datetime.time)):
+            return str(col)
+        if isinstance(col, str) and col.startswith(("{", "[")):
+            try:
+                return json.loads(col)
+            except json.JSONDecodeError:
+                return col
+        return col
+
+    def _rows_to_json(
+        self,
+        result: Any,  # noqa: ANN401 行形态随 limit 变化
+        columns: list[str],
+        *,
+        limit: int,
+        conver_col: bool,
+    ) -> Any:  # noqa: ANN401
+        """把查询行转为字典；limit==1 时为单行 dict。"""
+        convert = self._convert_mysql_col
+        if limit == 1:
+            if conver_col:
+                result = [convert(col) for col in result]
+            return dict(zip(columns, result))
+        if conver_col:
+            result = [[convert(col) for col in row] for row in result]
+        return [dict(zip(columns, r)) for r in result]
+
     @auto_retry
     def find(
         self,
@@ -283,30 +313,11 @@ class MysqlDB:
             result = cursor.fetchall()
 
         if to_json and result:
-            columns = [i[0] for i in cursor.description]  # ty: ignore[not-iterable]  执行查询后 description 不为 None
-
-            # 处理数据
-            def convert(col: object) -> object:
-                if isinstance(col, (datetime.date, datetime.time)):
-                    return str(col)
-                if isinstance(col, str) and (col.startswith(("{", "["))):
-                    try:
-                        # col = self.unescape_string(col)
-                        return json.loads(col)
-                    except json.JSONDecodeError:
-                        return col
-                else:
-                    # col = self.unescape_string(col)
-                    return col
-
-            if limit == 1:
-                if conver_col:
-                    result = [convert(col) for col in result]
-                result = dict(zip(columns, result))
-            else:
-                if conver_col:
-                    result = [[convert(col) for col in row] for row in result]
-                result = [dict(zip(columns, r)) for r in result]
+            # 执行查询后 description 不为 None
+            columns = [i[0] for i in cursor.description]  # ty: ignore[not-iterable]
+            result = self._rows_to_json(
+                result, columns, limit=limit, conver_col=conver_col
+            )
 
         self.close_connection(conn, cursor)
 
