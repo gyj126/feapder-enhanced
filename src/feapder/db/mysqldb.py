@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import datetime
+import functools
 import json
 from urllib import parse
 
@@ -22,8 +23,10 @@ from feapder.utils.tools import make_batch_sql, make_insert_sql, make_update_sql
 
 
 def auto_retry(func):
+    @functools.wraps(func)
     def wapper(*args, **kwargs):
-        for _i in range(3):
+        # 连接类错误先重试两次，第三次失败时把异常抛给调用方
+        for _ in range(2):
             try:
                 return func(*args, **kwargs)
             except (err.InterfaceError, err.OperationalError) as e:
@@ -35,7 +38,7 @@ def auto_retry(func):
                     e,
                     kwargs.get("sql") or args[1],
                 )
-        return None
+        return func(*args, **kwargs)
 
     return wapper
 
