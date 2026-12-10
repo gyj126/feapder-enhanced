@@ -6,6 +6,8 @@
 @email: boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import random
 
 USER_AGENTS = {
@@ -1053,7 +1055,7 @@ USER_AGENTS = {
 }
 
 
-def get(ua_type: str = None):
+def get(ua_type: str | None = None):
     if not ua_type:
         ua_type = random.choice(list(USER_AGENTS.keys()))
     elif ua_type not in USER_AGENTS:

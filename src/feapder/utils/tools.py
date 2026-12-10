@@ -6,6 +6,8 @@
 @email: boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import asyncio
 import base64
 import calendar
@@ -2029,7 +2031,9 @@ def get_random_password(length=8, special_characters=""):
     return random_password
 
 
-def get_random_email(length=None, email_types: list = None, special_characters=""):
+def get_random_email(
+    length=None, email_types: list | None = None, special_characters=""
+):
     """随机生成邮箱
     :param length: 邮箱长度
     :param email_types: 邮箱类型
@@ -2600,7 +2604,7 @@ def wechat_warning(
     rate_limit=None,
     url=None,
     user_phone=None,
-    all_users: bool = None,
+    all_users: bool | None = None,
 ):
     """企业微信报警"""
     # 为了加载最新的配置

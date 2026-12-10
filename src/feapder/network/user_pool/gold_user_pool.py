@@ -6,11 +6,12 @@
 @email:  boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import os
 import random
 import time
 from enum import Enum, unique
-from typing import List, Optional
 
 from feapder import setting
 from feapder.db.redisdb import RedisDB
@@ -41,7 +42,7 @@ class GoldUserPool(UserPoolInterface):
         self,
         redis_key,
         *,
-        users: List[GoldUser],
+        users: list[GoldUser],
         keep_alive=False,
     ):
         """@param redis_key: user存放在redis中的key前缀
@@ -117,7 +118,7 @@ class GoldUserPool(UserPoolInterface):
         username=None,
         used_for_spider_name=None,
         not_limit_use_interval=False,
-    ) -> Optional[GoldUser]:
+    ) -> GoldUser | None:
         """@params username: 获取指定的用户
         @params used_for_spider_name: 独享式使用，独享爬虫的名字。其他爬虫不可抢占
         @params block: 无用户时是否等待

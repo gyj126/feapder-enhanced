@@ -6,11 +6,12 @@
 @email: boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import os
 import time
 import warnings
 from collections.abc import Iterable
-from typing import Dict, List, Tuple, Union
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
@@ -211,7 +212,7 @@ class TaskSpider(TaskParser, Scheduler):
 
             time.sleep(self._check_task_interval)
 
-    def get_task(self, todo_task_count) -> List[Union[Tuple, Dict]]:
+    def get_task(self, todo_task_count) -> list[tuple | dict]:
         """获取任务
         Args:
             todo_task_count: redis里剩余的任务数

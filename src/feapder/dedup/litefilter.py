@@ -6,18 +6,16 @@
 @email: boris_liu@foxmail.com
 """
 
-from typing import List, Set, Union
+from __future__ import annotations
 
 from feapder.dedup.basefilter import BaseFilter
 
 
 class LiteFilter(BaseFilter):
     def __init__(self):
-        self.datas: Set[str] = set()
+        self.datas: set[str] = set()
 
-    def add(
-        self, keys: Union[List[str], str], *args, **kwargs
-    ) -> Union[List[int], int]:
+    def add(self, keys: list[str] | str, *args, **kwargs) -> list[int] | int:
         """Args:
             keys: list / 单个值
             *args:
@@ -42,7 +40,7 @@ class LiteFilter(BaseFilter):
                 is_add = 0
         return is_add
 
-    def get(self, keys: Union[List[str], str]) -> Union[List[int], int]:
+    def get(self, keys: list[str] | str) -> list[int] | int:
         """检查数据是否存在
         Args:
             keys: list / 单个值

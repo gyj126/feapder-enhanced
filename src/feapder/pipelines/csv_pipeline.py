@@ -9,7 +9,6 @@
 import csv
 import os
 import threading
-from typing import Dict, List, Tuple
 
 from feapder.pipelines import BasePipeline
 from feapder.utils.log import log
@@ -140,7 +139,7 @@ class CsvPipeline(BasePipeline):
         """
         return os.path.exists(csv_file) and os.path.getsize(csv_file) > 0
 
-    def save_items(self, table, items: List[Dict]) -> bool:
+    def save_items(self, table, items: list[dict]) -> bool:
         """保存数据到CSV文件
 
         采用追加模式打开文件，支持断点续爬。第一次写入时会自动添加表头。
@@ -202,7 +201,7 @@ class CsvPipeline(BasePipeline):
             )
             return False
 
-    def update_items(self, table, items: List[Dict], update_keys=Tuple) -> bool:
+    def update_items(self, table, items: list[dict], update_keys=tuple) -> bool:
         """更新数据
 
         注意：CSV文件本身不支持真正的"更新"操作（需要查询后替换）。

@@ -5,8 +5,9 @@
 @author: Boris
 """
 
+from __future__ import annotations
+
 import time
-from typing import List, Union
 
 import redis
 from redis.cluster import ClusterNode, RedisCluster
@@ -700,9 +701,7 @@ class RedisDB:
     def hvals(self, key):
         return self._redis.hvals(key)
 
-    def setbit(
-        self, table, offsets: Union[int, List[int]], values: Union[int, List[int]]
-    ):
+    def setbit(self, table, offsets: int | list[int], values: int | list[int]):
         """设置字符串数组某一位的值，返回之前的值
         @param table: Redis key
         @param offsets: 支持列表或单个值

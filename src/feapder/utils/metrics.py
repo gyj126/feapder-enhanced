@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import concurrent.futures
 import json
 import os
@@ -240,10 +242,10 @@ class MetricsEmitter:
     def get_counter_point(
         self,
         measurement: str,
-        key: str = None,
+        key: str | None = None,
         count: int = 1,
-        tags: dict = None,
-        timestamp: int = None,
+        tags: dict | None = None,
+        timestamp: int | None = None,
     ):
         """Counter 不能被覆盖"""
         tags = tags.copy() if tags else {}
@@ -258,9 +260,9 @@ class MetricsEmitter:
     def get_store_point(
         self,
         measurement: str,
-        key: str = None,
+        key: str | None = None,
         value: Any = 0,
-        tags: dict = None,
+        tags: dict | None = None,
         timestamp=None,
     ):
         tags = tags.copy() if tags else {}
@@ -274,9 +276,9 @@ class MetricsEmitter:
     def get_timer_point(
         self,
         measurement: str,
-        key: str = None,
+        key: str | None = None,
         duration: float = 0,
-        tags: dict = None,
+        tags: dict | None = None,
         timestamp=None,
     ):
         tags = tags.copy() if tags else {}
@@ -429,7 +431,7 @@ def emit_any(
     fields: dict,
     *,
     classify: str = "",
-    measurement: str = None,
+    measurement: str | None = None,
     timestamp=None,
 ):
     """原生的打点，不进行额外的处理
@@ -453,13 +455,13 @@ def emit_any(
 
 
 def emit_counter(
-    key: str = None,
+    key: str | None = None,
     count: int = 1,
     *,
     classify: str = "",
-    tags: dict = None,
-    measurement: str = None,
-    timestamp: int = None,
+    tags: dict | None = None,
+    measurement: str | None = None,
+    timestamp: int | None = None,
 ):
     """聚合打点，即会将一段时间内的点求和，然后打一个点数和
     Args:
@@ -483,12 +485,12 @@ def emit_counter(
 
 
 def emit_timer(
-    key: str = None,
+    key: str | None = None,
     duration: float = 0,
     *,
     classify: str = "",
-    tags: dict = None,
-    measurement: str = None,
+    tags: dict | None = None,
+    measurement: str | None = None,
     timestamp=None,
 ):
     """时间打点，用于监控程序的运行时长等，每个duration一个点，不会被覆盖
@@ -513,12 +515,12 @@ def emit_timer(
 
 
 def emit_store(
-    key: str = None,
+    key: str | None = None,
     value: Any = 0,
     *,
     classify: str = "",
-    tags: dict = None,
-    measurement: str = None,
+    tags: dict | None = None,
+    measurement: str | None = None,
     timestamp=None,
 ):
     """直接打点，不进行额外的处理

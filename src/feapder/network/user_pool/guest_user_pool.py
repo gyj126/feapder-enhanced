@@ -6,8 +6,9 @@
 @email:  boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import random
-from typing import Optional
 
 import feapder.utils.tools as tools
 from feapder import setting
@@ -73,7 +74,7 @@ class GuestUserPool(UserPoolInterface):
         if self._users_id:
             return self._users_id.pop()
 
-    def login(self) -> Optional[GuestUser]:
+    def login(self) -> GuestUser | None:
         """默认使用webdirver去登录，生产cookie，可以重写"""
         with WebDriver(**self._kwargs) as driver:
             driver.get(self._page_url)
@@ -94,7 +95,7 @@ class GuestUserPool(UserPoolInterface):
         log.debug("add %s", user)
         self._redisdb.hset(self._tab_user_pool, user.user_id, user.to_dict())
 
-    def get_user(self, block=True) -> Optional[GuestUser]:
+    def get_user(self, block=True) -> GuestUser | None:
         """Args:
             block: 无用户时是否等待
 

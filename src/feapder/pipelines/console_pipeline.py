@@ -6,8 +6,6 @@
 @email: boris_liu@foxmail.com
 """
 
-from typing import Dict, List, Tuple
-
 from feapder.pipelines import BasePipeline
 from feapder.utils.log import log
 
@@ -15,7 +13,7 @@ from feapder.utils.log import log
 class ConsolePipeline(BasePipeline):
     """pipeline 是单线程的，批量保存数据的操作，不建议在这里写网络请求代码，如下载图片等"""
 
-    def save_items(self, table, items: List[Dict]) -> bool:
+    def save_items(self, table, items: list[dict]) -> bool:
         """保存数据
         Args:
             table: 表名
@@ -28,7 +26,7 @@ class ConsolePipeline(BasePipeline):
         log.info("【调试输出】共导出 %s 条数据 到 %s", len(items), table)
         return True
 
-    def update_items(self, table, items: List[Dict], update_keys=Tuple) -> bool:
+    def update_items(self, table, items: list[dict], update_keys=tuple) -> bool:
         """更新数据
         Args:
             table: 表名

@@ -6,9 +6,10 @@
 @email: boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import datetime
 import json
-from typing import Dict, List, Optional
 from urllib import parse
 
 import pymysql
@@ -263,7 +264,7 @@ class MysqlDB:
 
         return affect_count
 
-    def add_smart(self, table, data: Dict, **kwargs):
+    def add_smart(self, table, data: dict, **kwargs):
         """添加数据, 直接传递json格式的数据，不用拼sql
         Args:
             table: 表名
@@ -276,7 +277,7 @@ class MysqlDB:
         sql = make_insert_sql(table, data, **kwargs)
         return self.add(sql)
 
-    def add_batch(self, sql, datas: List[List]):
+    def add_batch(self, sql, datas: list[list]):
         """@summary: 批量添加数据
         ---------
         @ param sql: insert ignore into (xxx,xxx,xxx) values (%s, %s, %s)
@@ -307,7 +308,7 @@ class MysqlDB:
 
         return affect_count
 
-    def add_batch_smart(self, table, datas: List[Dict], **kwargs) -> int:
+    def add_batch_smart(self, table, datas: list[dict], **kwargs) -> int:
         """批量添加数据, 直接传递list格式的数据，不用拼sql
         Args:
             table: 表名
@@ -320,7 +321,7 @@ class MysqlDB:
         sql, datas = make_batch_sql(table, datas, **kwargs)
         return self.add_batch(sql, datas)
 
-    def update(self, sql) -> Optional[int]:
+    def update(self, sql) -> int | None:
         """Returns: 影响行数；执行异常时返回 None"""
         affect_count = None
         conn, cursor = None, None
@@ -343,7 +344,7 @@ class MysqlDB:
 
         return affect_count
 
-    def update_smart(self, table, data: Dict, condition) -> int:
+    def update_smart(self, table, data: dict, condition) -> int:
         """更新, 不用拼sql
         Args:
             table: 表名

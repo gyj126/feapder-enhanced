@@ -5,7 +5,6 @@
 """
 
 import json
-from typing import Dict, List, Tuple
 
 import feapder.setting as setting
 from feapder.pipelines import BasePipeline
@@ -40,7 +39,7 @@ class KafkaPipeline(BasePipeline):
             self._failed_count += 1
             log.error("Kafka消息投递失败, topic: %s, error: %s", msg.topic(), err)
 
-    def save_items(self, table, items: List[Dict]) -> bool:
+    def save_items(self, table, items: list[dict]) -> bool:
         """保存数据到Kafka
 
         Args:
@@ -99,7 +98,7 @@ class KafkaPipeline(BasePipeline):
             log.exception(e)
             return False
 
-    def update_items(self, table, items: List[Dict], update_keys=Tuple) -> bool:
+    def update_items(self, table, items: list[dict], update_keys=tuple) -> bool:
         """更新数据
 
         Kafka无更新语义，复用save_items逻辑，将数据重新发送到对应topic。

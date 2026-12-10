@@ -6,8 +6,10 @@
 @email: boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import copy
-from typing import Any, Callable, List, Optional, Tuple, Union
+from typing import Any, Callable
 
 from feapder.utils.tools import get_md5
 
@@ -102,9 +104,7 @@ class Dedup:
 
         return keys
 
-    def add(
-        self, datas: Union[List[Any], Any], skip_check: bool = False
-    ) -> Union[List[Any], Any]:
+    def add(self, datas: list[Any] | Any, skip_check: bool = False) -> list[Any] | Any:
         """添加数据
         @param datas: list / 单个值
         @param skip_check: 是否直接添加，不检查是否存在 适用于bloomfilter，加快add速度
@@ -115,7 +115,7 @@ class Dedup:
 
         return is_added
 
-    def get(self, datas: Union[List[Any], Any]) -> Union[List[Any], Any]:
+    def get(self, datas: list[Any] | Any) -> list[Any] | Any:
         """检查数据是否存在
         @param datas: list / 单个值
         @return: list / 单个值 （存在返回1 不存在返回0)
@@ -127,11 +127,11 @@ class Dedup:
 
     def filter_exist_data(
         self,
-        datas: List[Any],
+        datas: list[Any],
         *,
-        datas_fingerprints: Optional[List] = None,
-        callback: Callable[[Any], None] = None,
-    ) -> Union[Tuple[List[Any], List[Any]], List[Any]]:
+        datas_fingerprints: list | None = None,
+        callback: Callable[[Any], None] | None = None,
+    ) -> tuple[list[Any], list[Any]] | list[Any]:
         """过滤掉已存在的数据
         *** 直接修改原来的数据 使用完此方法后 datas, datas_fingerprints 里面的值为去重后的数据
         @param datas_fingerprints: 数据的唯一指纹 列表
