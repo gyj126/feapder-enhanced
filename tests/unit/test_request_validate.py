@@ -70,7 +70,7 @@ def test_callable_validate_serialized_as_method_name():
 
 
 @pytest.mark.parametrize(
-    "make_control, wrap",
+    ("make_control", "wrap"),
     [
         (
             lambda: ParserControl(None, "key", Mock(), Mock()),

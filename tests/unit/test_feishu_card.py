@@ -27,7 +27,7 @@ def card_texts(card):
 
 
 @pytest.mark.parametrize(
-    "level, color",
+    ("level", "color"),
     [
         ("info", "green"),
         ("WARNING", "orange"),
@@ -46,7 +46,7 @@ def test_card_color_follows_level(post, level, color):
 
 
 @pytest.mark.parametrize(
-    "user, at",
+    ("user", "at"),
     [
         ({"open_id": "ou_1", "name": "a"}, "<at id=ou_1></at>"),
         (

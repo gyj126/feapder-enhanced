@@ -50,7 +50,7 @@ def sent_prefixes(scheduler):
 
 
 @pytest.mark.parametrize(
-    "failed, success, alerted",
+    ("failed", "success", "alerted"),
     [
         (60, 39, False),  # 样本数 99 < 100，不计算成功率
         (60, 40, True),  # 样本数 100，成功率 0.4
@@ -81,7 +81,7 @@ def test_export_failed_warning_only_on_new_failures(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "redis_key, alerted", [("spider:key", False), ("air_spider", True)]
+    ("redis_key", "alerted"), [("spider:key", False), ("air_spider", True)]
 )
 def test_item_buffer_export_failed_warning(monkeypatch, redis_key, alerted):
     send_msg = Mock()

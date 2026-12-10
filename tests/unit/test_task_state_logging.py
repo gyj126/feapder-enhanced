@@ -28,7 +28,7 @@ def make_parser(parser_cls, affect_count, update_task=True):
 
 @pytest.mark.parametrize("parser_cls", PARSER_CLASSES)
 @pytest.mark.parametrize(
-    "affect_count, level, keyword",
+    ("affect_count", "level", "keyword"),
     [
         (1, "debug", "成功"),
         (0, "warning", "未发生变化"),

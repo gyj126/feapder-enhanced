@@ -7,7 +7,8 @@ pytestmark = pytest.mark.integration
 
 def test_add_and_update_decimal_keep_precision(mysql_db):
     mysql_db.execute(
-        "CREATE TABLE IF NOT EXISTS decimal_values (id INT PRIMARY KEY, price DECIMAL(30, 10))"
+        "CREATE TABLE IF NOT EXISTS decimal_values "
+        "(id INT PRIMARY KEY, price DECIMAL(30, 10))"
     )
     mysql_db.execute("TRUNCATE TABLE decimal_values")
 

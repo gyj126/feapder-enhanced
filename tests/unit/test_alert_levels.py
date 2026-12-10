@@ -24,7 +24,7 @@ def channel(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "threshold, level, sent",
+    ("threshold", "level", "sent"),
     [
         ("INFO", "info", True),
         ("WARNING", "info", False),
@@ -48,7 +48,7 @@ def test_send_msg_level_threshold(monkeypatch, channel, threshold, level, sent):
 
 
 @pytest.mark.parametrize(
-    "spider_cls, name_attr, entry",
+    ("spider_cls", "name_attr", "entry"),
     [
         (TaskSpider, "name", "is_reach_next_spider_time"),
         (BatchSpider, "_batch_name", "create_batch_record_table"),

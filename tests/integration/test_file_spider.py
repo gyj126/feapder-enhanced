@@ -48,7 +48,8 @@ def task_table(mysql_db, file_server):
     mysql_db.execute("DROP TABLE IF EXISTS file_task")
     mysql_db.execute("DROP TABLE IF EXISTS file_dedup_file_spider_test_debug")
     mysql_db.execute(
-        "CREATE TABLE file_task (id INT PRIMARY KEY, file_urls TEXT, state INT DEFAULT 0)"
+        "CREATE TABLE file_task "
+        "(id INT PRIMARY KEY, file_urls TEXT, state INT DEFAULT 0)"
     )
     for task_id, paths in [(1, ["/a.pdf", "/b.pdf"]), (2, ["/a.pdf"])]:
         urls = json.dumps([base_url + path for path in paths])
@@ -72,7 +73,7 @@ def run_task(task_id, task_table, save_dir):
 
 
 def test_download_then_dedup_across_tasks(task_table, file_server, mysql_db, tmp_path):
-    base_url, hits = file_server
+    _base_url, hits = file_server
 
     task_id, result, stats = run_task(1, task_table, tmp_path)
     first_result = result
