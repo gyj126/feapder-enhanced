@@ -17,6 +17,6 @@
 - [ ] `uv run pytest` 通过；涉及外部服务时 `uv run pytest -m integration` 也通过
 - [ ] 修复 bug 附带了回归测试，新功能附带了单元测试
 - [ ] 新增或改动的函数符合 AGENTS.md（类型注解、docstring、显式返回、卫语句）
-- [ ] 没有向豁免基线新增条目
+- [ ] 新增的 `noqa` / `ty: ignore` 都注明了原因
 - [ ] 用户可感知的变化已更新 README 的差异部分
 - [ ] 不兼容变更已在标题加 `!`，并写入 README 的不兼容变更表
