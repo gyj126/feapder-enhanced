@@ -1,13 +1,19 @@
-"""Created on 2018-06-19 17:17
----------
-@summary: item 管理器， 负责缓冲添加到数据库中的item， 由该manager统一添加。防止多线程同时访问数据库
+"""item 管理器，负责缓冲添加到数据库中的 item。
+
+由该 manager 统一入库，防止多线程同时访问数据库。
+
+Created on 2018-06-19 17:17
 ---------
 @author: Boris
 @email: boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import threading
+from collections.abc import Callable, Sequence
 from queue import Queue
+from typing import Any, ClassVar
 
 import feapder.utils.tools as tools
 from feapder import setting
@@ -23,10 +29,21 @@ MYSQL_PIPELINE_PATH = "feapder.pipelines.mysql_pipeline.MysqlPipeline"
 
 
 class ItemBuffer(threading.Thread):
-    dedup = None
-    __redis_db = None
+    """item 缓冲，由后台线程按表批量导出到各 pipeline。"""
 
-    def __init__(self, redis_key, task_table=None):
+    dedup: ClassVar[Dedup | None] = None
+    __redis_db: ClassVar[RedisDB | None] = None
+
+    def __init__(self, redis_key: str, task_table: str | None = None) -> None:
+        """初始化缓冲、加载 pipeline，并在开启 item 去重时创建类级共享的去重器。
+
+        Args:
+            redis_key: 爬虫的 redis key，用于拼接任务表名与去重器名称。
+            task_table: 任务表名，该表的更新只交给 MysqlPipeline 处理。
+
+        Raises:
+            ValueError: setting.ITEM_PIPELINES 中的类未继承 BasePipeline。
+        """
         if not hasattr(self, "_table_item"):
             super().__init__()
 
@@ -35,22 +52,26 @@ class ItemBuffer(threading.Thread):
             self._redis_key = redis_key
             self._task_table = task_table
 
-            self._items_queue = Queue(maxsize=setting.ITEM_MAX_CACHED_COUNT)
+            self._items_queue: Queue[Item | str | Callable[[], object]] = Queue(
+                maxsize=setting.ITEM_MAX_CACHED_COUNT
+            )
 
             self._table_request = setting.TAB_REQUESTS.format(redis_key=redis_key)
             self._table_failed_items = setting.TAB_FAILED_ITEMS.format(
                 redis_key=redis_key
             )
 
-            self._item_tables = {
+            self._item_tables: dict[str, str] = {
                 # 'item_name': 'table_name' # 缓存item名与表名对应关系
             }
 
-            self._item_update_keys = {
+            self._item_update_keys: dict[str, list[str] | tuple[str, ...] | None] = {
                 # 'table_name': ['id', 'name'...] # 缓存table_name与__update_key__的关系
             }
 
-            self._item_pipelines = {
+            self._item_pipelines: dict[
+                str, list[BasePipeline] | tuple[BasePipeline, ...] | None
+            ] = {
                 # 缓存 table_name 与 pipelines 的关系，
                 # 如 'table_name': ['pipeline1', 'pipeline2']
             }
@@ -58,7 +79,7 @@ class ItemBuffer(threading.Thread):
             self._pipelines = self.load_pipelines()
 
             self._have_mysql_pipeline = MYSQL_PIPELINE_PATH in setting.ITEM_PIPELINES
-            self._mysql_pipeline = None
+            self._mysql_pipeline: MysqlPipeline | None = None
 
             if setting.ITEM_FILTER_ENABLE and not self.__class__.dedup:
                 if setting.ITEM_FILTER_SETTING.get(
@@ -80,13 +101,22 @@ class ItemBuffer(threading.Thread):
             self.export_falied_times = 0
 
     @property
-    def redis_db(self):
+    def redis_db(self) -> RedisDB:
+        """类级共享、懒加载的 Redis 连接。"""
         if self.__class__.__redis_db is None:
             self.__class__.__redis_db = RedisDB()
 
         return self.__class__.__redis_db
 
-    def load_pipelines(self):
+    def load_pipelines(self) -> list[BasePipeline]:
+        """按 setting.ITEM_PIPELINES 实例化 pipeline。
+
+        Returns:
+            pipeline 实例列表。
+
+        Raises:
+            ValueError: 配置的类未继承 BasePipeline。
+        """
         pipelines = []
         for pipeline_path in setting.ITEM_PIPELINES:
             pipeline = tools.import_cls(pipeline_path)()
@@ -99,13 +129,15 @@ class ItemBuffer(threading.Thread):
         return pipelines
 
     @property
-    def mysql_pipeline(self):
+    def mysql_pipeline(self) -> MysqlPipeline:
+        """懒加载的 MysqlPipeline，用于更新任务表。"""
         if not self._mysql_pipeline:
             self._mysql_pipeline = tools.import_cls(MYSQL_PIPELINE_PATH)()
 
         return self._mysql_pipeline
 
-    def run(self):
+    def run(self) -> None:
+        """循环导出缓冲中的数据，停止后关闭各 pipeline。"""
         self._thread_stop = False
         while not self._thread_stop:
             self.flush()
@@ -113,18 +145,26 @@ class ItemBuffer(threading.Thread):
 
         self.close()
 
-    def stop(self):
+    def stop(self) -> None:
+        """停止后台导出循环。"""
         self._thread_stop = True
         self._started.clear()
 
-    def put_item(self, item):
+    def put_item(self, item: Item | str | Callable[[], object]) -> None:
+        """将数据放入缓冲，缓冲已满时阻塞。
+
+        Args:
+            item: Item / UpdateItem；入库成功后执行的回调；或入库成功后需从
+                任务表删除的 request 原始字符串。
+        """
         if isinstance(item, Item):
             # 入库前的回调
             item.pre_to_db()
 
         self._items_queue.put(item)
 
-    def flush(self):
+    def flush(self) -> None:
+        """立即导出缓冲中的全部数据，出错时只记录日志。"""
         try:
             items = []
             update_items = []
@@ -172,17 +212,25 @@ class ItemBuffer(threading.Thread):
         except Exception as e:
             log.exception(e)
 
-    def get_items_count(self):
+    def get_items_count(self) -> int:
+        """返回缓冲中待导出的数据数量。"""
         return self._items_queue.qsize()
 
-    def is_adding_to_db(self):
+    def is_adding_to_db(self) -> bool:
+        """返回是否正在导出数据。"""
         return self._is_adding_to_db
 
-    def __dedup_items(self, items, items_fingerprints):
-        """去重
-        @param items:
-        @param items_fingerprints:
-        @return: 返回去重后的items, items_fingerprints
+    def __dedup_items(
+        self, items: list[Item], items_fingerprints: list[str | None]
+    ) -> tuple[list[Item], list[str | None]]:
+        """过滤去重库中已存在的数据，会清空传入的两个列表。
+
+        Args:
+            items: 待入库的数据。
+            items_fingerprints: 与 items 一一对应的指纹。
+
+        Returns:
+            去重后的 items 与 items_fingerprints。
         """
         if not items:
             return items, items_fingerprints
@@ -217,11 +265,19 @@ class ItemBuffer(threading.Thread):
 
         return dedup_items, dedup_items_fingerprints
 
-    def __pick_items(self, items, is_update_item=False):
-        """将每个表之间的数据分开 拆分后 原items为空
-        @param items:
-        @param is_update_item:
-        @return: 表名与数据的字典
+    def __pick_items(
+        self, items: list[Item] | list[UpdateItem], is_update_item: bool = False
+    ) -> dict[str, list[dict[str, Any]]]:
+        """按表名拆分数据，拆分后原 items 为空。
+
+        同时缓存 item 名与表名、表名与 pipelines、表名与更新字段的对应关系。
+
+        Args:
+            items: 待拆分的数据。
+            is_update_item: 是否为 UpdateItem。
+
+        Returns:
+            表名与数据的字典。
         """
         datas_dict = {
             # 'table_name': [{}, {}]
@@ -249,8 +305,13 @@ class ItemBuffer(threading.Thread):
         return datas_dict
 
     def __export_to_db(
-        self, table, datas, is_update=False, update_keys=(), used_pipelines=None
-    ):
+        self,
+        table: str,
+        datas: list[dict[str, Any]],
+        is_update: bool = False,
+        update_keys: list[str] | tuple[str, ...] | None = (),
+        used_pipelines: Sequence[BasePipeline] | None = None,
+    ) -> bool:
         pipelines = used_pipelines or self._pipelines  # 优先采用指定的pipelines
         for pipeline in pipelines:
             if is_update:
@@ -273,23 +334,32 @@ class ItemBuffer(threading.Thread):
                     return False
 
         # 若是任务表, 且上面的pipeline里没mysql，则需调用mysql更新任务
-        if not self._have_mysql_pipeline and is_update and table == self._task_table:
-            if not self.mysql_pipeline.update_items(
+        if (
+            not self._have_mysql_pipeline
+            and is_update
+            and table == self._task_table
+            and not self.mysql_pipeline.update_items(
                 table, datas, update_keys=update_keys
-            ):
-                log.error(
-                    "%s 更新数据失败. table: %s",
-                    self.mysql_pipeline.__class__.__name__,
-                    table,
-                )
-                return False
+            )
+        ):
+            log.error(
+                "%s 更新数据失败. table: %s",
+                self.mysql_pipeline.__class__.__name__,
+                table,
+            )
+            return False
 
         self.metric_datas(table=table, datas=datas)
         return True
 
     def __add_item_to_db(
-        self, items, update_items, requests, callbacks, items_fingerprints
-    ):
+        self,
+        items: list[Item],
+        update_items: list[UpdateItem],
+        requests: list[str],
+        callbacks: list[Callable[[], object]],
+        items_fingerprints: list[str | None],
+    ) -> None:
         export_success = True
         self._is_adding_to_db = True
 
@@ -416,11 +486,12 @@ class ItemBuffer(threading.Thread):
 
         self._is_adding_to_db = False
 
-    def metric_datas(self, table, datas):
-        """打点 记录总条数及每个key情况
-        @param table: 表名
-        @param datas: 数据 列表
-        @return:
+    def metric_datas(self, table: str, datas: list[dict[str, Any]]) -> None:
+        """打点，记录总条数及每个 key 是否有值。
+
+        Args:
+            table: 表名。
+            datas: 数据列表。
         """
         total_count = 0
         for data in datas:
@@ -429,7 +500,8 @@ class ItemBuffer(threading.Thread):
                 metrics.emit_counter(k, int(bool(v)), classify=table)
         metrics.emit_counter("total count", total_count, classify=table)
 
-    def close(self):
+    def close(self) -> None:
+        """关闭全部 pipeline，忽略关闭时的异常。"""
         # 调用pipeline的close方法
         for pipeline in self._pipelines:
             try:

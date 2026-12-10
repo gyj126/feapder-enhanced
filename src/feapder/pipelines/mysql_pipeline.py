@@ -1,10 +1,14 @@
-"""Created on 2018-07-29 22:48:30
----------
-@summary: 导出数据
+"""导出数据到 MySQL 的 pipeline。
+
+Created on 2018-07-29 22:48:30
 ---------
 @author: Boris
 @email:  boris_liu@foxmail.com
 """
+
+from __future__ import annotations
+
+from typing import Any
 
 import feapder.utils.tools as tools
 from feapder.db.mysqldb import MysqlDB
@@ -13,25 +17,30 @@ from feapder.utils.log import log
 
 
 class MysqlPipeline(BasePipeline):
-    def __init__(self):
-        self._to_db = None
+    """导出数据到 MySQL 的 pipeline，连接参数读取 setting。"""
+
+    def __init__(self) -> None:
+        """初始化，数据库连接在首次使用时创建。"""
+        self._to_db: MysqlDB | None = None
 
     @property
-    def to_db(self):
+    def to_db(self) -> MysqlDB:
+        """懒加载的 MySQL 连接。"""
         if not self._to_db:
             self._to_db = MysqlDB()
 
         return self._to_db
 
-    def save_items(self, table, items: list[dict]) -> bool:
-        """保存数据
+    def save_items(self, table: str, items: list[dict[str, Any]]) -> bool:
+        """以 insert ignore 方式批量保存数据。
+
         Args:
-            table: 表名
-            items: 数据，[{},{},...]
+            table: 表名。
+            items: 数据，[{},{},...]。
 
-        Returns: 是否保存成功 True / False
-                 若False，不会将本批数据入到去重库，以便再次入库
-
+        Returns:
+            是否保存成功，SQL 执行出错时为 False。若为 False，不会将本批数据
+            入到去重库，以便再次入库。
         """
         if not items:
             return True
@@ -50,16 +59,23 @@ class MysqlPipeline(BasePipeline):
 
         return add_count != None
 
-    def update_items(self, table, items: list[dict], update_keys=()) -> bool:
-        """更新数据
+    def update_items(
+        self,
+        table: str,
+        items: list[dict[str, Any]],
+        update_keys: list[str] | tuple[str, ...] | None = (),
+    ) -> bool:
+        """批量保存数据，唯一键冲突时更新指定字段。
+
         Args:
-            table: 表名
-            items: 数据，[{},{},...]
-            update_keys: 更新的字段, 如 ("title", "publish_time")
+            table: 表名。
+            items: 数据，[{},{},...]。
+            update_keys: 更新的字段，如 ("title", "publish_time")，为空时更新
+                全部字段。
 
-        Returns: 是否更新成功 True / False
-                 若False，不会将本批数据入到去重库，以便再次入库
-
+        Returns:
+            是否更新成功，SQL 执行出错时为 False。若为 False，不会将本批数据
+            入到去重库，以便再次入库。
         """
         if not items:
             return True
