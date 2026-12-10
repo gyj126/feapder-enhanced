@@ -1,16 +1,18 @@
-"""Created on 2020/4/22 12:06 AM
----------
-@summary:
----------
+"""批次爬虫。
+
+Created on 2020/4/22 12:06 AM
 @author: Boris
 @email: boris_liu@foxmail.com
 """
+
+from __future__ import annotations
 
 import datetime
 import os
 import time
 import warnings
 from collections.abc import Iterable
+from typing import TYPE_CHECKING, Any
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
@@ -24,40 +26,56 @@ from feapder.utils.log import log
 from feapder.utils.perfect_dict import PerfectDict
 from feapder.utils.redis_lock import RedisLock
 
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+    from typing import TypedDict
+
+    from feapder.network.response import Response
+
+    class _TaskStateCount(TypedDict):
+        total_count: int
+        done_count: int
+        failed_count: int
+
+
 CONSOLE_PIPELINE_PATH = "feapder.pipelines.console_pipeline.ConsolePipeline"
 
 
 class BatchSpider(BatchParser, Scheduler):
+    """批次爬虫，按批次周期从 mysql 任务表下发任务并记录批次进度。"""
+
     def __init__(
         self,
-        task_table,
-        batch_record_table,
-        batch_name,
-        batch_interval,
-        task_keys,
-        task_state="state",
-        min_task_count=1000,
-        check_task_interval=10,
-        task_limit=1000,
-        related_redis_key=None,
-        related_batch_record=None,
-        task_condition="",
-        task_order_by="",
-        redis_key=None,
-        thread_count=None,
-        begin_callback=None,
-        end_callback=None,
-        delete_keys=(),
-        keep_alive=None,
-        auto_start_next_batch=True,
-        **kwargs,
-    ):
-        """@summary: 批次爬虫
-        必要条件
-        1、需有任务表
-            任务表中必须有id 及 任务状态字段 如 state。如指定parser_name字段，则任务会自动下发到对应的parser下, 否则会下发到所有的parser下。其他字段可根据爬虫需要的参数自行扩充
+        task_table: str,
+        batch_record_table: str,
+        batch_name: str,
+        batch_interval: float,
+        task_keys: list[str],
+        task_state: str = "state",
+        min_task_count: int = 1000,
+        check_task_interval: float = 10,
+        task_limit: int = 1000,
+        related_redis_key: str | None = None,
+        related_batch_record: str | None = None,
+        task_condition: str = "",
+        task_order_by: str = "",
+        redis_key: str | None = None,
+        thread_count: int | None = None,
+        begin_callback: Callable[[], object] | None = None,
+        end_callback: Callable[[], object] | None = None,
+        delete_keys: tuple[str, ...] | list[str] | str | bool = (),
+        keep_alive: bool | None = None,
+        auto_start_next_batch: bool = True,
+        **kwargs: Any,
+    ) -> None:
+        """初始化批次爬虫。
 
-            参考建表语句如下：
+        必要条件：
+
+        1. 需有任务表。任务表中必须有 id 及任务状态字段（如 state）。如指定
+           parser_name 字段，则任务会自动下发到对应的 parser 下，否则会下发到所有
+           的 parser 下。其他字段可根据爬虫需要的参数自行扩充。参考建表语句如下::
+
             CREATE TABLE `table_name` (
               `id` int(11) NOT NULL AUTO_INCREMENT,
               `param` varchar(1000) DEFAULT NULL COMMENT '爬虫需要的抓取数据需要的参数',
@@ -67,33 +85,40 @@ class BatchSpider(BatchParser, Scheduler):
               UNIQUE KEY `nui` (`param`) USING BTREE
             ) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8;
 
-        2、需有批次记录表 不存在自动创建
-        ---------
-        @param task_table: mysql中的任务表
-        @param batch_record_table: mysql 中的批次记录表
-        @param batch_name: 批次采集程序名称
-        @param batch_interval: 批次间隔 天为单位。 如想一小时一批次，可写成1/24
-        @param task_keys: 需要获取的任务字段 列表 [] 如需指定解析的parser，则需将parser_name字段取出来。
-        @param task_state: mysql中任务表的任务状态字段
-        @param min_task_count: redis 中最少任务数, 少于这个数量会从mysql的任务表取任务
-        @param check_task_interval: 检查是否还有任务的时间间隔；
-        @param task_limit: 从数据库中取任务的数量
-        @param redis_key: 任务等数据存放在redis中的key前缀
-        @param thread_count: 线程数，默认为配置文件中的线程数
-        @param begin_callback: 爬虫开始回调函数
-        @param end_callback: 爬虫结束回调函数
-        @param delete_keys: 爬虫启动时删除的key，类型: 元组/bool/string。 支持正则; 常用于清空任务队列，否则重启时会断点续爬
-        @param keep_alive: 爬虫是否常驻，默认否
-        @param auto_start_next_batch: 本批次结束后，且下一批次时间已到达时，是否自动启动下一批次，默认是
-        @param related_redis_key: 有关联的其他爬虫任务表（redis）注意：要避免环路 如 A -> B & B -> A 。
-        @param related_batch_record: 有关联的其他爬虫批次表（mysql）注意：要避免环路 如 A -> B & B -> A 。
-            related_redis_key 与 related_batch_record 选其一配置即可；用于相关联的爬虫没结束时，本爬虫也不结束
-            若相关连的爬虫为批次爬虫，推荐以related_batch_record配置，
-            若相关连的爬虫为普通爬虫，无批次表，可以以related_redis_key配置
-        @param task_condition: 任务条件 用于从一个大任务表中挑选出数据自己爬虫的任务，即where后的条件语句
-        @param task_order_by: 取任务时的排序条件 如 id desc
-        ---------
-        @result:
+        2. 需有批次记录表，不存在时自动创建。
+
+        Args:
+            task_table: mysql 中的任务表。
+            batch_record_table: mysql 中的批次记录表。
+            batch_name: 批次采集程序名称。
+            batch_interval: 批次间隔，以天为单位。如想一小时一批次，可写成 1/24。
+            task_keys: 需要获取的任务字段列表。如需指定解析的 parser，则需将
+                parser_name 字段取出来。
+            task_state: mysql 中任务表的任务状态字段。
+            min_task_count: redis 中最少任务数，少于这个数量会从 mysql 的任务表
+                取任务。
+            check_task_interval: 检查是否还有任务的时间间隔，单位秒。
+            task_limit: 每次从数据库中取任务的数量。
+            related_redis_key: 有关联的其他爬虫任务表（redis）。注意要避免环路，
+                如 A -> B & B -> A。
+            related_batch_record: 有关联的其他爬虫批次表（mysql）。注意要避免环路，
+                如 A -> B & B -> A。related_redis_key 与 related_batch_record
+                选其一配置即可，用于相关联的爬虫没结束时，本爬虫也不结束。若相关联
+                的爬虫为批次爬虫，推荐以 related_batch_record 配置；若相关联的爬虫
+                为普通爬虫，无批次表，可以以 related_redis_key 配置。
+            task_condition: 任务条件，用于从一个大任务表中挑选出数据自己爬虫的
+                任务，即 where 后的条件语句。
+            task_order_by: 取任务时的排序条件，如 id desc。
+            redis_key: 任务等数据存放在 redis 中的 key 前缀。
+            thread_count: 线程数，默认为配置文件中的线程数。
+            begin_callback: 爬虫开始回调函数。
+            end_callback: 爬虫结束回调函数。
+            delete_keys: 爬虫启动时删除的 key，类型为元组、bool 或字符串，支持
+                正则；常用于清空任务队列，否则重启时会断点续爬。
+            keep_alive: 爬虫是否常驻，默认否。
+            auto_start_next_batch: 本批次结束后，且下一批次时间已到达时，是否
+                自动启动下一批次，默认是。
+            **kwargs: 透传给 Scheduler 的其他参数。
         """
         Scheduler.__init__(
             self,
@@ -112,7 +137,7 @@ class BatchSpider(BatchParser, Scheduler):
         self._redisdb = RedisDB()
         self._mysqldb = MysqlDB()
 
-        self._task_table = task_table  # mysql中的任务表
+        self._task_table: str = task_table  # mysql中的任务表
         self._batch_record_table = batch_record_table  # mysql 中的批次记录表
         self._batch_name = batch_name  # 批次采集程序名称
         self._task_keys = task_keys  # 需要获取的任务字段
@@ -138,7 +163,7 @@ class BatchSpider(BatchParser, Scheduler):
         self._task_order_by = task_order_by and f" order by {task_order_by}"
         self._auto_start_next_batch = auto_start_next_batch
 
-        self._batch_date_cache = None
+        self._batch_date_cache: str | None = None
         if self._batch_interval >= 1:
             self._date_format = "%Y-%m-%d"
         elif self._batch_interval < 1 and self._batch_interval >= 1 / 24:
@@ -149,24 +174,29 @@ class BatchSpider(BatchParser, Scheduler):
         self._is_more_parsers = True  # 多模版类爬虫
 
         # 初始化每个配置的属性
-        self._spider_last_done_time = None  # 爬虫最近已做任务数量时间
-        self._spider_last_done_count = None  # 爬虫最近已做任务数量
-        self._spider_deal_speed_cached = None
+        # 爬虫最近已做任务数量时间
+        self._spider_last_done_time: datetime.datetime | None = None
+        self._spider_last_done_count: int | None = None  # 爬虫最近已做任务数量
+        self._spider_deal_speed_cached: tuple[int, float, float, str] | None = None
         self._batch_timeout = False  # 批次是否超时或将要超时
 
         # 重置任务
         self.reset_task()
 
-    def init_batch_property(self):
-        """每个批次开始时需要重置的属性
-        @return:
-        """
+    def init_batch_property(self) -> None:
+        """重置每个批次开始时需要重置的属性。"""
         self._spider_deal_speed_cached = None
         self._spider_last_done_time = None
         self._spider_last_done_count = None  # 爬虫刚开始启动时已做任务数量
         self._batch_timeout = False
 
-    def add_parser(self, parser, **kwargs):
+    def add_parser(self, parser: type[BatchParser], **kwargs: Any) -> None:
+        """实例化批次 parser 并加入调度。
+
+        Args:
+            parser: BatchParser 子类。
+            **kwargs: 透传给 parser 构造函数的其他参数。
+        """
         parser = parser(
             self._task_table,
             self._batch_record_table,
@@ -177,11 +207,10 @@ class BatchSpider(BatchParser, Scheduler):
         )  # parser 实例化
         self._parsers.append(parser)
 
-    def start_monitor_task(self):
-        """@summary: 监控任务状态
-        ---------
-        ---------
-        @result:
+    def start_monitor_task(self) -> None:
+        """监控任务状态，检查批次并从 mysql 向 redis 补充任务。
+
+        批次完成且非常驻时退出循环。
         """
         if not self._parsers:  # 不是多模版模式， 将自己注入到parsers，自己为模版
             self._is_more_parsers = False
@@ -285,7 +314,8 @@ class BatchSpider(BatchParser, Scheduler):
 
             time.sleep(self._check_task_interval)
 
-    def create_batch_record_table(self):
+    def create_batch_record_table(self) -> None:
+        """创建批次记录表，已存在时不做处理。"""
         # IF NOT EXISTS 保证 master 与 worker 并发启动时建表幂等
         sql = """
             CREATE TABLE IF NOT EXISTS `{table_name}` (
@@ -307,12 +337,15 @@ class BatchSpider(BatchParser, Scheduler):
         """.format(table_name=self._batch_record_table, batch_date="datetime")
         self._mysqldb.execute(sql)
 
-    def distribute_task(self, tasks):
-        """@summary: 分发任务
-        ---------
-        @param tasks:
-        ---------
-        @result:
+    def distribute_task(self, tasks: Iterable[Sequence[object]]) -> None:
+        """将任务交给 parser 的 start_requests 生成请求，并写入缓冲。
+
+        Args:
+            tasks: 任务行，字段顺序与 task_keys 一致。
+
+        Raises:
+            Exception: start_requests 的返回值不可迭代。
+            TypeError: 多模版模式下 start_requests 产出了不支持的类型。
         """
         if self._is_more_parsers:  # 为多模版类爬虫，需要下发指定的parser
             for task in tasks:
@@ -411,7 +444,7 @@ class BatchSpider(BatchParser, Scheduler):
         self._request_buffer.flush()
         self._item_buffer.flush()
 
-    def __get_task_state_count(self):
+    def __get_task_state_count(self) -> _TaskStateCount:
         sql = (
             f"select {self._task_state}, count(1) from "
             f"{self._task_table}{self._task_condition_prefix_where} group by "
@@ -429,12 +462,8 @@ class BatchSpider(BatchParser, Scheduler):
             ),
         }
 
-    def update_task_done_count(self):
-        """@summary: 更新批次表中的任务状态
-        ---------
-        ---------
-        @result:
-        """
+    def update_task_done_count(self) -> None:
+        """按任务表的状态统计更新批次表中本批次的任务数。"""
         task_count = self.__get_task_state_count()
 
         # 更新批次表
@@ -455,18 +484,19 @@ class BatchSpider(BatchParser, Scheduler):
         )
         self._mysqldb.update(sql)
 
-    def update_is_done(self):
+    def update_is_done(self) -> None:
+        """将批次表中本批次标记为已完成。"""
         sql = (
             f"update {self._batch_record_table} set is_done = 1, update_time = "
             f"CURRENT_TIME where batch_date = '{self.batch_date}' and is_done = 0"
         )
         self._mysqldb.update(sql)
 
-    def get_todo_task_from_mysql(self):
-        """@summary: 取待做的任务
-        ---------
-        ---------
-        @result:
+    def get_todo_task_from_mysql(self) -> list[tuple]:
+        """取待做的任务，并将取到的任务状态置为 2（正在做）。
+
+        Returns:
+            任务行，字段顺序与 task_keys 一致。
         """
         # TODO 分批取数据 每批最大取 1000000个，防止内存占用过大
         # 查询任务
@@ -492,11 +522,11 @@ class BatchSpider(BatchParser, Scheduler):
 
         return tasks
 
-    def get_doing_task_from_mysql(self):
-        """@summary: 取正在做的任务
-        ---------
-        ---------
-        @result:
+    def get_doing_task_from_mysql(self) -> list[tuple]:
+        """取正在做（状态为 2）的任务。
+
+        Returns:
+            任务行，字段顺序与 task_keys 一致。
         """
         # 查询任务
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
@@ -507,7 +537,12 @@ class BatchSpider(BatchParser, Scheduler):
         )
         return self._mysqldb.find(sql)
 
-    def get_lose_task_count(self):
+    def get_lose_task_count(self) -> int:
+        """按最新批次记录计算未完成的任务数。
+
+        Returns:
+            批次记录中的总任务数减去完成数。
+        """
         sql = (
             'select date_format(batch_date, "{date_format}"), total_count, done_count '
             "from {batch_record_table} order by id desc limit 1"
@@ -519,11 +554,11 @@ class BatchSpider(BatchParser, Scheduler):
         _batch_date, total_count, done_count = batch_info[0]
         return total_count - done_count
 
-    def reset_lose_task_from_mysql(self):
-        """@summary: 重置丢失任务为待做
-        ---------
-        ---------
-        @result:
+    def reset_lose_task_from_mysql(self) -> int | None:
+        """将丢失（状态为 2）的任务重置为待做。
+
+        Returns:
+            影响的行数，执行出错时为 None。
         """
         sql = (
             f"update {self._task_table} set {self._task_state} = 0 where "
@@ -531,15 +566,20 @@ class BatchSpider(BatchParser, Scheduler):
         )
         return self._mysqldb.update(sql)
 
-    def get_deal_speed(self, total_count, done_count, last_batch_date):
-        """获取处理速度
-        @param total_count: 总数量
-        @param done_count: 做完数量
-        @param last_batch_date: 批次时间 datetime
-        @return:
-            deal_speed （条/小时）, need_time （秒）, overflow_time（秒） （ overflow_time < 0 时表示提前多少秒完成 )
-            或
-            None
+    def get_deal_speed(
+        self, total_count: int, done_count: int, last_batch_date: datetime.datetime
+    ) -> tuple[int, float, float, str] | None:
+        """获取任务处理速度。
+
+        Args:
+            total_count: 总数量。
+            done_count: 做完数量。
+            last_batch_date: 批次时间。
+
+        Returns:
+            ``(deal_speed, need_time, overflow_time, calculate_speed_time)``，
+            分别为处理速度（条/小时）、预计还需时间（秒）、溢出时间（秒，小于 0
+            时表示提前多少秒完成）及统计速度的时间；尚无法统计速度时为 None。
         """
         now_date = datetime.datetime.now()
         if self._spider_last_done_count is None:
@@ -576,11 +616,13 @@ class BatchSpider(BatchParser, Scheduler):
 
         return self._spider_deal_speed_cached
 
-    def init_task(self):
-        """@summary: 初始化任务表中的任务， 新一个批次开始时调用，将全部任务状态重置为0（含上一批次失败的-1）。 可能会重写
-        ---------
-        ---------
-        @result:
+    def init_task(self) -> int | None:
+        """初始化任务表中的任务，可能会重写。
+
+        新一个批次开始时调用，将全部任务状态重置为 0（含上一批次失败的 -1）。
+
+        Returns:
+            影响的行数，执行出错时为 None。
         """
         sql = (
             f"update {self._task_table} set {self._task_state} = "
@@ -588,12 +630,16 @@ class BatchSpider(BatchParser, Scheduler):
         )
         return self._mysqldb.update(sql)
 
-    def check_batch(self, is_first_check=False):
-        """@summary: 检查批次是否完成
-        ---------
-        @param: is_first_check 是否为首次检查，若首次检查，且检查结果为批次已完成，则不发送批次完成消息。因为之前发送过了
-        ---------
-        @result: 完成返回True 否则False
+    def check_batch(self, is_first_check: bool = False) -> bool | None:
+        """检查批次是否完成，必要时发送进度、超时消息或开始下一批次。
+
+        Args:
+            is_first_check: 是否为首次检查。若首次检查且检查结果为批次已完成，
+                则不发送批次完成消息，因为之前发送过了。
+
+        Returns:
+            True 表示本批次已完成且不开始下一批次；False 表示批次未完成或下一批次
+            已开始；None 表示批次正在进行，或已到下一批次时间但重置任务表失败。
         """
         sql = (
             'select date_format(batch_date, "{date_format}"), total_count, done_count, '
@@ -837,9 +883,12 @@ class BatchSpider(BatchParser, Scheduler):
             return False
         return None
 
-    def related_spider_is_done(self):
-        """相关连的爬虫是否跑完
-        @return: True / False / None 表示无相关的爬虫 可由自身的total_count 和 done_count 来判断
+    def related_spider_is_done(self) -> bool:
+        """检查相关联的爬虫是否跑完。
+
+        Returns:
+            相关联的 redis 任务表仍存在，或相关联的批次未完成时为 False，否则为
+            True；相关联的批次表无批次信息时视为已完成。
         """
         for related_redis_task_table in self._related_task_tables:
             if self._redisdb.exists_key(related_redis_task_table):
@@ -862,11 +911,11 @@ class BatchSpider(BatchParser, Scheduler):
 
         return True
 
-    def record_batch(self):
-        """@summary: 记录批次信息（初始化）
-        ---------
-        ---------
-        @result:
+    def record_batch(self) -> int | None:
+        """在批次记录表中插入新批次，成功后更新批次时间并触发爬虫开始。
+
+        Returns:
+            插入影响的行数，1 为成功；执行出错时为 None。
         """
         # 查询总任务数
         sql = (
@@ -908,11 +957,18 @@ class BatchSpider(BatchParser, Scheduler):
 
     # -------- 批次结束逻辑 ------------
 
-    def task_is_done(self):
-        """@summary: 检查任务状态 是否做完 同时更新批次时间 (不能挂 挂了批次时间就不更新了)
-        ---------
-        ---------
-        @result: True / False （做完 / 未做完）
+    def task_is_done(self) -> bool | int:
+        """检查任务是否做完，同时更新批次时间。
+
+        该检查不能挂，挂了批次时间就不更新了。批次表标记已完成时，会加锁再查询
+        任务表中是否仍有待做或正在做的任务。
+
+        Returns:
+            真值表示做完，假值表示未做完；批次表标记已完成且任务表无未完成任务
+            时，返回批次表中的 is_done 值。
+
+        Raises:
+            Exception: 查询批次信息失败。
         """
         is_done = False
 
@@ -973,19 +1029,16 @@ class BatchSpider(BatchParser, Scheduler):
                         log.info("任务表中任务均已完成，爬虫结束")
                 else:
                     log.info(
-                        "批次表标记已完成，其他爬虫进程正在检查任务表是否有未完成的任务，本进程跳过检查，继续等待"
+                        "批次表标记已完成，其他爬虫进程正在检查任务表是否有未完成的"
+                        "任务，本进程跳过检查，继续等待"
                     )
 
                     is_done = False
 
         return is_done
 
-    def run(self):
-        """@summary: 重写run方法 检查mysql中的任务是否做完， 做完停止
-        ---------
-        ---------
-        @result:
-        """
+    def run(self) -> None:
+        """启动爬虫，定期检查 mysql 中的任务是否做完，做完后停止。"""
         try:
             self.create_batch_record_table()
 
@@ -1029,7 +1082,16 @@ class BatchSpider(BatchParser, Scheduler):
             os._exit(137)  # 使退出码为35072 方便爬虫管理器重启
 
     @classmethod
-    def to_DebugBatchSpider(cls, *args, **kwargs):
+    def to_DebugBatchSpider(cls, *args: Any, **kwargs: Any) -> DebugBatchSpider:
+        """以当前类为父类创建 DebugBatchSpider 实例。
+
+        Args:
+            *args: 透传给 DebugBatchSpider 的位置参数。
+            **kwargs: 透传给 DebugBatchSpider 的关键字参数。
+
+        Returns:
+            继承自当前类的 DebugBatchSpider 实例。
+        """
         # DebugBatchSpider 继承 cls
         DebugBatchSpider.__bases__ = (cls,)
         DebugBatchSpider.__name__ = cls.__name__
@@ -1037,7 +1099,7 @@ class BatchSpider(BatchParser, Scheduler):
 
 
 class DebugBatchSpider(BatchSpider):
-    """Debug批次爬虫"""
+    """Debug 批次爬虫，默认不更新任务状态且数据不入库，仅用于调试。"""
 
     __debug_custom_setting__ = {
         "COLLECTOR_TASK_COUNT": 1,
@@ -1059,22 +1121,29 @@ class DebugBatchSpider(BatchSpider):
 
     def __init__(
         self,
-        task_id=None,
-        task=None,
-        save_to_db=False,
-        update_task=False,
-        *args,
-        **kwargs,
-    ):
-        """@param task_id:  任务id
-        @param task:  任务  task 与 task_id 二者选一即可
-        @param save_to_db: 数据是否入库 默认否
-        @param update_task: 是否更新任务 默认否
-        @param args:
-        @param kwargs:
+        task_id: int | str | None = None,
+        task: Sequence[object] | None = None,
+        save_to_db: bool = False,
+        update_task: bool = False,
+        *args: Any,
+        **kwargs: Any,
+    ) -> None:
+        """初始化 Debug 批次爬虫。
+
+        Args:
+            task_id: 任务 id。
+            task: 任务行，字段顺序与 task_keys 一致；task 与 task_id 二者选一即可。
+            save_to_db: 数据是否入库，默认否。
+            update_task: 是否更新任务，默认否。
+            *args: 透传给 BatchSpider 的位置参数。
+            **kwargs: 透传给 BatchSpider 的关键字参数，必须包含 redis_key。
+
+        Raises:
+            Exception: task 与 task_id 同时为空。
         """
         warnings.warn(
-            "您正处于debug模式下，该模式下不会更新任务状态及数据入库，仅用于调试。正式发布前请更改为正常模式",
+            "您正处于debug模式下，该模式下不会更新任务状态及数据入库，仅用于调试。"
+            "正式发布前请更改为正常模式",
             category=Warning,
         )
 
@@ -1097,11 +1166,11 @@ class DebugBatchSpider(BatchSpider):
         self._task = task
         self._update_task = update_task
 
-    def start_monitor_task(self):
-        """@summary: 监控任务状态
-        ---------
-        ---------
-        @result:
+    def start_monitor_task(self) -> None:
+        """派发指定的单个任务。
+
+        Raises:
+            Exception: 按 task_id 未查到任务。
         """
         if not self._parsers:  # 不是多模版模式， 将自己注入到parsers，自己为模版
             self._is_more_parsers = False
@@ -1123,39 +1192,53 @@ class DebugBatchSpider(BatchSpider):
         os.environ.setdefault("batch_date", "1970-00-00")
         log.debug("下发任务完毕")
 
-    def get_todo_task_from_mysql(self):
-        """@summary: 取待做的任务
-        ---------
-        ---------
-        @result:
+    def get_todo_task_from_mysql(self) -> list[tuple]:
+        """按 task_id 查询任务。
+
+        Returns:
+            查询到的任务行，未查到时为空列表。
         """
         # 查询任务
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
         sql = f"select {task_keys} from {self._task_table} where id={self._task_id}"
         return self._mysqldb.find(sql)
 
-    def save_cached(self, request, response, table):
-        pass
+    def save_cached(self, request: Request, response: Response, table: str) -> None:
+        """Debug 模式不缓存响应。"""
 
-    def update_task_state(self, task_id, state=1, *args, **kwargs):
-        """@summary: 更新任务表中任务状态，做完每个任务时代码逻辑中要主动调用。可能会重写
-        调用方法为 yield lambda : self.update_task_state(task_id, state)
-        ---------
-        @param task_id:
-        @param state:
-        ---------
-        @result:
+    def update_task_state(
+        self, task_id: int | str, state: int = 1, *args: Any, **kwargs: Any
+    ) -> None:
+        """仅在 update_task 为真时更新任务状态。
+
+        做完每个任务时代码逻辑中要主动调用，调用方法为
+        ``yield lambda : self.update_task_state(task_id, state)``。
+
+        Args:
+            task_id: 任务 id。
+            state: 任务状态。
+            *args: 兼容参数，不使用。
+            **kwargs: 需要一并更新的其他字段。
         """
         if self._update_task:
             super().update_task_state(task_id, state, **kwargs)
 
-    def update_task_batch(self, task_id, state=1, *args, **kwargs):
-        """批量更新任务 多处调用，更新的字段必须一致
-        注意：需要 写成 yield update_task_batch(...) 否则不会更新
-        @param task_id:
-        @param state:
-        @param kwargs:
-        @return:
+    def update_task_batch(
+        self, task_id: int | str, state: int = 1, *args: Any, **kwargs: Any
+    ) -> UpdateItem | None:
+        """仅在 update_task 为真时生成批量更新任务状态的 UpdateItem。
+
+        多处调用时更新的字段必须一致；需要写成 ``yield update_task_batch(...)``，
+        否则不会更新。
+
+        Args:
+            task_id: 任务 id。
+            state: 任务状态。
+            *args: 兼容参数，不使用。
+            **kwargs: 需要一并更新的其他字段。
+
+        Returns:
+            更新任务的 UpdateItem；不更新任务时为 None。
         """
         if self._update_task:
             kwargs["id"] = task_id
@@ -1168,7 +1251,8 @@ class DebugBatchSpider(BatchSpider):
             return update_item
         return None
 
-    def run(self):
+    def run(self) -> None:
+        """派发任务并等待全部线程结束后清理 Redis。"""
         self.start_monitor_task()
 
         if not self._parsers:  # 不是add_parser 模式

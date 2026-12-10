@@ -73,7 +73,6 @@ invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 missing-union-attribute = "ignore"
 not-iterable = "ignore"
-unsupported-operator = "ignore"
 
 [[overrides]]
 include = ["src/feapder/core/spiders/spider.py"]
@@ -89,7 +88,6 @@ invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 missing-union-attribute = "ignore"
 not-iterable = "ignore"
-unsupported-operator = "ignore"
 
 [[overrides]]
 include = ["src/feapder/db/mongodb.py"]
