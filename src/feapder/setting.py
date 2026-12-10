@@ -235,7 +235,7 @@ WARNING_CHECK_TASK_COUNT_INTERVAL = (
 
 # 日志
 LOG_NAME = os.path.basename(os.getcwd())
-LOG_PATH = "log/%s.log" % LOG_NAME  # log存储路径
+LOG_PATH = f"log/{LOG_NAME}.log"  # log存储路径
 LOG_LEVEL = os.getenv("LOG_LEVEL", "DEBUG")  # 日志级别
 LOG_COLOR = True  # 是否带有颜色
 LOG_IS_WRITE_TO_CONSOLE = True  # 是否打印到控制台

@@ -68,11 +68,9 @@ class MongoPipeline(BasePipeline):
             )
             datas_size = len(items)
             update_count = datas_size - add_count
-            msg = "共导出 %s 条数据到 %s,  新增 %s 条, 更新 %s 条" % (
-                datas_size,
-                table,
-                add_count,
-                update_count,
+            msg = (
+                f"共导出 {datas_size} 条数据到 {table},  "
+                f"新增 {add_count} 条, 更新 {update_count} 条"
             )
             if update_keys:
                 msg += f" 更新字段为 {update_keys}"

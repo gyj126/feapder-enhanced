@@ -121,11 +121,11 @@ def get_proxy_from_file(filename, **kwargs):
             ip = f"{auth}@{ip}"
         if not protocol:
             proxies = {
-                "https": "http://%s:%s" % (ip, port),
-                "http": "http://%s:%s" % (ip, port),
+                "https": f"http://{ip}:{port}",
+                "http": f"http://{ip}:{port}",
             }
         else:
-            proxies = {protocol[0]: "%s://%s:%s" % (protocol[0], ip, port)}
+            proxies = {protocol[0]: f"{protocol[0]}://{ip}:{port}"}
         proxies_list.append(proxies)
 
     return proxies_list
@@ -147,7 +147,7 @@ def get_proxy_from_redis(proxy_source_url, **kwargs):
     proxies_list = []
     for proxy in proxies:
         proxy = proxy.decode()
-        proxies_list.append({"https": "http://%s" % proxy, "http": "http://%s" % proxy})
+        proxies_list.append({"https": f"http://{proxy}", "http": f"http://{proxy}"})
     return proxies_list
 
 
@@ -283,11 +283,11 @@ class ProxyItem:
             self.logger.debug(f"代理达到最大使用次数: {self.use_num} {self.proxies}")
             return 0
         if self.flag == -1:
-            self.logger.debug("代理被标记 -1 丢弃 %s" % self.proxies)
+            self.logger.debug(f"代理被标记 -1 丢弃 {self.proxies}")
             return 0
         if self.delay > 0 and self.flag == 1:
             if time.time() - self.flag_ts < self.delay:
-                self.logger.debug("代理被标记 1 延迟 %s" % self.proxies)
+                self.logger.debug(f"代理被标记 1 延迟 {self.proxies}")
                 return 2
             self.flag = 0
             self.logger.debug(f"延迟代理释放: {self.proxies}")

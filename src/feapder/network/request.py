@@ -367,8 +367,7 @@ class Request:
                 """,
             ""
             if not self.parser_name
-            else "%s.%s "
-            % (
+            else "{}.{} ".format(
                 self.parser_name,
                 (
                     (

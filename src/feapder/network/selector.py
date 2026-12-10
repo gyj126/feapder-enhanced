@@ -110,7 +110,7 @@ class Selector(ParselSelector):
 
     def __str__(self):
         data = repr(self.get())
-        return "<%s xpath=%r data=%s>" % (type(self).__name__, self._expr, data)
+        return f"<{type(self).__name__} xpath={self._expr!r} data={data}>"
 
     __repr__ = __str__
 

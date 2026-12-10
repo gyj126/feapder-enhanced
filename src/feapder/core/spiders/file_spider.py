@@ -1142,11 +1142,7 @@ class DebugFileSpider(FileSpider):
 
     def get_todo_task_from_mysql(self):
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
-        sql = "select %s from %s where id=%s" % (
-            task_keys,
-            self._task_table,
-            self._task_id,
-        )
+        sql = f"select {task_keys} from {self._task_table} where id={self._task_id}"
         tasks = self._mysqldb.find(sql)
         return tasks
 

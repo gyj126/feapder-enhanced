@@ -1031,7 +1031,7 @@ def get_json(json_str):
             json_str = json_str.replace("'", '"')
             keys = get_info(json_str, r"(\w+):")
             for key in keys:
-                json_str = json_str.replace(key, '"%s"' % key)
+                json_str = json_str.replace(key, f'"{key}"')
 
             return json.loads(json_str) if json_str else {}
 
@@ -1140,7 +1140,7 @@ def get_all_keys(datas, depth=None, current_depth=0):
 
 
 def to_chinese(unicode_str):
-    format_str = json.loads('{"chinese":"%s"}' % unicode_str)
+    format_str = json.loads(f'{{"chinese":"{unicode_str}"}}')
     return format_str["chinese"]
 
 
@@ -1317,7 +1317,7 @@ def download_file(url, file_path, *, call_func=None, proxies=None, data=None):
         if percent > 100:
             percent = 100
         # print ('进度条 %.2f%%' % percent, end = '\r')
-        sys.stdout.write("进度条 %.2f%%" % percent + "\r")
+        sys.stdout.write(f"进度条 {percent:.2f}%" + "\r")
         sys.stdout.flush()
 
     if url:
@@ -1586,7 +1586,7 @@ def get_firstday_of_month(date):
     if int(month) < 10:
         month = "0" + str(int(month))
     arr = (year, month, days)
-    return "-".join("%s" % i for i in arr)
+    return "-".join(f"{i}" for i in arr)
 
 
 def get_lastday_of_month(date):
@@ -1600,7 +1600,7 @@ def get_lastday_of_month(date):
     days = calendar.monthrange(year, month)[1]
     month = add_zero(month)
     arr = (year, month, days)
-    return "-".join("%s" % i for i in arr)
+    return "-".join(f"{i}" for i in arr)
 
 
 def get_firstday_month(month_offset=0):
@@ -1611,7 +1611,7 @@ def get_firstday_month(month_offset=0):
     (y, m, d) = get_year_month_and_days(month_offset)
     d = "01"
     arr = (y, m, d)
-    return "-".join("%s" % i for i in arr)
+    return "-".join(f"{i}" for i in arr)
 
 
 def get_lastday_month(month_offset=0):
@@ -1619,7 +1619,7 @@ def get_lastday_month(month_offset=0):
     get the last day of month from today
     month_offset is how many months
     """
-    return "-".join("%s" % i for i in get_year_month_and_days(month_offset))
+    return "-".join(f"{i}" for i in get_year_month_and_days(month_offset))
 
 
 def get_last_month(month_offset=0):
@@ -1627,7 +1627,7 @@ def get_last_month(month_offset=0):
     get the last day of month from today
     month_offset is how many months
     """
-    return "-".join("%s" % i for i in get_year_month_and_days(month_offset)[:2])
+    return "-".join(f"{i}" for i in get_year_month_and_days(month_offset)[:2])
 
 
 def get_year_month_and_days(month_offset=0):
@@ -1673,7 +1673,7 @@ def get_year_month_and_days(month_offset=0):
 
 
 def add_zero(n):
-    return "%02d" % n
+    return f"{int(n):02d}"
 
 
 def get_month(month_offset=0):
@@ -1690,7 +1690,7 @@ def get_month(month_offset=0):
     arr = (y, m, d)
     if int(day) < int(d):
         arr = (y, m, day)
-    return "-".join("%s" % i for i in arr)
+    return "-".join(f"{i}" for i in arr)
 
 
 @run_safe_model("format_date")
@@ -1989,7 +1989,7 @@ def cut_string(text, length):
     ---------
     @result: 返回按指定长度拆分后形成的list
     """
-    text_list = re.findall(".{%d}" % length, text, re.S)
+    text_list = re.findall(f".{{{length:d}}}", text, re.S)
     leave_text = text[len(text_list) * length :]
     if leave_text:
         text_list.append(leave_text)
@@ -2142,10 +2142,7 @@ def make_insert_sql(
         if not isinstance(update_columns, (tuple, list)):
             update_columns = [update_columns]
         update_columns_ = ", ".join([f"{key}=values({key})" for key in update_columns])
-        sql = (
-            "insert%s into `{table}` {keys} values {values} on duplicate key update %s"
-            % (" ignore" if insert_ignore else "", update_columns_)
-        )
+        sql = f"insert{' ignore' if insert_ignore else ''} into `{{table}}` {{keys}} values {{values}} on duplicate key update {update_columns_}"
 
     elif auto_update:
         sql = "replace into `{table}` {keys} values {values}"
@@ -2174,7 +2171,7 @@ def make_update_sql(table, data, condition):
         if isinstance(value, str):
             key_values.append(f"`{key}`={value!r}")
         elif value is None:
-            key_values.append("`{}`={}".format(key, "null"))
+            key_values.append(f"`{key}`=null")
         else:
             key_values.append(f"`{key}`={value}")
 

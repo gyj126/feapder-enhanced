@@ -321,8 +321,7 @@ class BatchSpider(BatchParser, Scheduler):
                         requests = parser.start_requests(task)
                         if requests and not isinstance(requests, Iterable):
                             raise Exception(
-                                "%s.%s返回值必须可迭代"
-                                % (parser.name, "start_requests")
+                                f"{parser.name}.start_requests返回值必须可迭代"
                             )
 
                         result_type = 1
@@ -371,9 +370,7 @@ class BatchSpider(BatchParser, Scheduler):
                     )
                     requests = parser.start_requests(task)
                     if requests and not isinstance(requests, Iterable):
-                        raise Exception(
-                            "%s.%s返回值必须可迭代" % (parser.name, "start_requests")
-                        )
+                        raise Exception(f"{parser.name}.start_requests返回值必须可迭代")
 
                     result_type = 1
                     for request in requests or []:
@@ -462,14 +459,7 @@ class BatchSpider(BatchParser, Scheduler):
         # TODO 分批取数据 每批最大取 1000000个，防止内存占用过大
         # 查询任务
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
-        sql = "select %s from %s where %s = 0%s%s limit %s" % (
-            task_keys,
-            self._task_table,
-            self._task_state,
-            self._task_condition_prefix_and,
-            self._task_order_by,
-            self._task_limit,
-        )
+        sql = f"select {task_keys} from {self._task_table} where {self._task_state} = 0{self._task_condition_prefix_and}{self._task_order_by} limit {self._task_limit}"
         tasks = self._mysqldb.find(sql)
 
         if tasks:
@@ -478,11 +468,7 @@ class BatchSpider(BatchParser, Scheduler):
                 task_ids = str(
                     tuple([task[0] for task in tasks[i : i + 10000]])
                 ).replace(",)", ")")
-                sql = "update %s set %s = 2 where id in %s" % (
-                    self._task_table,
-                    self._task_state,
-                    task_ids,
-                )
+                sql = f"update {self._task_table} set {self._task_state} = 2 where id in {task_ids}"
                 self._mysqldb.update(sql)
 
         return tasks
@@ -495,14 +481,7 @@ class BatchSpider(BatchParser, Scheduler):
         """
         # 查询任务
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
-        sql = "select %s from %s where %s = 2%s%s limit %s" % (
-            task_keys,
-            self._task_table,
-            self._task_state,
-            self._task_condition_prefix_and,
-            self._task_order_by,
-            self._task_limit,
-        )
+        sql = f"select {task_keys} from {self._task_table} where {self._task_state} = 2{self._task_condition_prefix_and}{self._task_order_by} limit {self._task_limit}"
         tasks = self._mysqldb.find(sql)
 
         return tasks
@@ -804,26 +783,20 @@ class BatchSpider(BatchParser, Scheduler):
         @result:
         """
         # 查询总任务数
-        sql = "select count(1) from %s%s" % (
-            self._task_table,
-            self._task_condition_prefix_where,
-        )
+        sql = f"select count(1) from {self._task_table}{self._task_condition_prefix_where}"
         total_task_count = self._mysqldb.find(sql)[0][0]
 
         batch_date = tools.get_current_date(self._date_format)
 
-        sql = (
-            "insert into %s (batch_date, done_count, total_count, `interval`, interval_unit, create_time) values ('%s', %s, %s, %s, '%s', CURRENT_TIME)"
-            % (
-                self._batch_record_table,
-                batch_date,
-                0,
-                total_task_count,
-                self._batch_interval
-                if self._batch_interval >= 1
-                else self._batch_interval * 24,
-                "day" if self._batch_interval >= 1 else "hour",
-            )
+        sql = "insert into {} (batch_date, done_count, total_count, `interval`, interval_unit, create_time) values ('{}', {}, {}, {}, '{}', CURRENT_TIME)".format(
+            self._batch_record_table,
+            batch_date,
+            0,
+            total_task_count,
+            self._batch_interval
+            if self._batch_interval >= 1
+            else self._batch_interval * 24,
+            "day" if self._batch_interval >= 1 else "hour",
         )
 
         affect_count = self._mysqldb.add(sql)  # None / 0 / 1 (1 为成功)
@@ -883,12 +856,7 @@ class BatchSpider(BatchParser, Scheduler):
                 if lock.locked:
                     log.info("批次表标记已完成，正在检查任务表是否有未完成的任务")
 
-                    sql = "select 1 from %s where (%s = 0 or %s=2)%s limit 1" % (
-                        self._task_table,
-                        self._task_state,
-                        self._task_state,
-                        self._task_condition_prefix_and,
-                    )
+                    sql = f"select 1 from {self._task_table} where ({self._task_state} = 0 or {self._task_state}=2){self._task_condition_prefix_and} limit 1"
                     tasks = self._mysqldb.find(sql)  # [(1,)]  / []
                     if tasks:
                         log.info("检测到任务表中有未完成任务，等待任务下发")
@@ -1058,11 +1026,7 @@ class DebugBatchSpider(BatchSpider):
         """
         # 查询任务
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
-        sql = "select %s from %s where id=%s" % (
-            task_keys,
-            self._task_table,
-            self._task_id,
-        )
+        sql = f"select {task_keys} from {self._task_table} where id={self._task_id}"
         tasks = self._mysqldb.find(sql)
 
         return tasks

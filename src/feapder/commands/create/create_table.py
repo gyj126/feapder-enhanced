@@ -121,9 +121,8 @@ class CreateTable:
                     "，", ","
                 )
                 if unique:
-                    unique = "UNIQUE `idx` USING BTREE (`%s`) comment ''," % "`,`".join(
-                        unique.split(",")
-                    )
+                    columns = "`,`".join(unique.split(","))
+                    unique = f"UNIQUE `idx` USING BTREE (`{columns}`) comment '',"
                     break
             elif yes == "n":
                 unique = ""
@@ -139,7 +138,7 @@ class CreateTable:
         result = self._db.execute(sql)
         # 建立表成功。受影响的行数为 0，因此返回0
         if result == 0:
-            print("\n%s 创建成功" % table_name)
+            print(f"\n{table_name} 创建成功")
             print("注意手动检查下字段类型，确保无误！！！")
         else:
-            print("\n%s 创建失败" % table_name)
+            print(f"\n{table_name} 创建失败")

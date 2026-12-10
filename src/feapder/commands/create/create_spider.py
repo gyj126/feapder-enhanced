@@ -79,14 +79,14 @@ class CreateSpider:
 
     def save_spider_to_file(self, spider, spider_name, file_name):
         if os.path.exists(file_name):
-            confirm = input("%s 文件已存在 是否覆盖 (y/n).  " % file_name)
+            confirm = input(f"{file_name} 文件已存在 是否覆盖 (y/n).  ")
             if confirm != "y":
                 print("取消覆盖  退出")
                 return
 
         with open(file_name, "w", encoding="utf-8") as file:
             file.write(spider)
-            print("\n%s 生成成功" % spider_name)
+            print(f"\n{spider_name} 生成成功")
 
         if os.path.basename(os.path.dirname(os.path.abspath(file_name))) == "spiders":
             self._create_init.create()
