@@ -160,7 +160,8 @@ class CreateItem:
                     )
                     and eval(column_default)
                 )
-            except:
+            except (SyntaxError, NameError, TypeError, ValueError, AttributeError):
+                # 默认值不是 python 字面量（如 abc、2020-01-01）时按原文生成
                 value = (
                     f"kwargs.get('{column_name}')"
                     if support_dict

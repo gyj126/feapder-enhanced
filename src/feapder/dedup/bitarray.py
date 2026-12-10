@@ -88,10 +88,10 @@ class MemoryBitArray(BitArray):
         """
         try:
             import bitarray
-        except Exception:
+        except ImportError as e:
             raise Exception(
                 '需要安装feapder完整版\ncommand: pip install "feapder[all]"\n若安装出错，参考：https://feapder.com/#/question/%E5%AE%89%E8%A3%85%E9%97%AE%E9%A2%98'
-            )
+            ) from e
 
         self.num_bits = num_bits
         self.bitarray = bitarray.bitarray(num_bits, endian="little")

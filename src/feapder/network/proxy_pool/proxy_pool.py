@@ -85,8 +85,9 @@ class ProxyPool(BaseProxyPool):
 
             return self.format_proxy(proxy)
         except Exception as e:
+            # pull_proxies 失败时抛出的就是 Exception，无法再收窄
             tools.send_msg("获取代理失败", level="warning")
-            raise Exception("获取代理失败", e)
+            raise Exception("获取代理失败", e) from e
 
     def del_proxy(self, proxy: str) -> None:
         """删除代理。

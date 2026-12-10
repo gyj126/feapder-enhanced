@@ -7,7 +7,7 @@ Created on 2020/4/21 11:42 PM
 
 from __future__ import annotations
 
-from queue import PriorityQueue
+from queue import Empty, PriorityQueue
 from typing import Any
 
 from feapder import setting
@@ -38,11 +38,11 @@ class MemoryDB:
         """获取优先级最高的任务，最多等待 1 秒。
 
         Returns:
-            任务；超时或出错时返回 None。
+            任务；1 秒内没有任务时返回 None。
         """
         try:
             return self.priority_queue.get(timeout=1)
-        except:
+        except Empty:
             return None
 
     def empty(self) -> bool:

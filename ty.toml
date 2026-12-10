@@ -193,7 +193,6 @@ include = ["src/feapder/setting.py"]
 [overrides.rules]
 unresolved-reference = "ignore"
 
-
 [[overrides]]
 include = ["src/feapder/utils/email_sender.py"]
 [overrides.rules]

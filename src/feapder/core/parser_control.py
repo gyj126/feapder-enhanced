@@ -407,14 +407,14 @@ class ParserControl(threading.Thread):
                     if not isinstance(requests, Iterable):
                         raise Exception(
                             f"{parser.name}.exception_request返回值必须可迭代"
-                        )
+                        ) from e
                     for request in requests:
                         if callable(request):
                             self._request_buffer.put_request(request)
                             continue
 
                         if not isinstance(request, Request):
-                            raise Exception("exception_request 需 yield request")
+                            raise Exception("exception_request 需 yield request") from e
 
                         if (
                             request.retry_times + 1 > setting.SPIDER_MAX_RETRY_TIMES
@@ -893,10 +893,10 @@ class AirSpiderParserControl(ParserControl):
                     if not isinstance(requests, Iterable):
                         raise Exception(
                             f"{parser.name}.exception_request返回值必须可迭代"
-                        )
+                        ) from e
                     for request in requests:
                         if not isinstance(request, Request):
-                            raise Exception("exception_request 需 yield request")
+                            raise Exception("exception_request 需 yield request") from e
 
                         if (
                             request.retry_times + 1 > setting.SPIDER_MAX_RETRY_TIMES

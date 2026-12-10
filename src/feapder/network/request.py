@@ -223,7 +223,8 @@ class Request:
         """返回包含 url 的字符串。"""
         try:
             return f"<Request {self.url}>"
-        except:
+        except AttributeError:
+            # __init__ 中途出错时实例上还没有 url，此时打印实例不应再抛异常
             return f"<Request {str(self.to_dict)[:40]}>"
 
     def __setattr__(self, key: str, value: object) -> None:

@@ -1,3 +1,5 @@
+import queue
+
 import pytest
 
 import feapder.setting as setting
@@ -21,7 +23,7 @@ def test_get_returns_items_by_priority(memory_db):
 def test_get_on_empty_returns_none(memory_db, monkeypatch):
     def fake_get(timeout):
         assert timeout == 1
-        raise RuntimeError("empty")
+        raise queue.Empty
 
     monkeypatch.setattr(memory_db.priority_queue, "get", fake_get)
 
