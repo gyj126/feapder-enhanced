@@ -137,7 +137,8 @@ class MetricsEmitter:
                 new_points.append(point)
 
         for point in counters.values():
-            # 修改下counter类型的点的时间戳，补足19位, 伪装成纳秒级时间戳，防止influxdb对同一秒内的数据进行覆盖
+            # 修改下counter类型的点的时间戳，补足19位, 伪装成纳秒级时间戳，
+            # 防止influxdb对同一秒内的数据进行覆盖
             point["time"] = self._make_time_to_ns(point["time"])
             new_points.append(point)
         return new_points
@@ -379,7 +380,8 @@ def init(
     if _inited_pid == os.getpid():
         if _emitter.init_signature != init_signature:
             log.warning(
-                "metrics already initialized in current process, new init args will be ignored"
+                "metrics already initialized in current process, new init args "
+                "will be ignored"
             )
         return
 

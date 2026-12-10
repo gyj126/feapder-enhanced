@@ -51,7 +51,8 @@ class ItemBuffer(threading.Thread):
             }
 
             self._item_pipelines = {
-                # 'table_name': ['pipeline1', 'pipeline2'] # 缓存table_name与pipelines的关系
+                # 缓存 table_name 与 pipelines 的关系，
+                # 如 'table_name': ['pipeline1', 'pipeline2']
             }
 
             self._pipelines = self.load_pipelines()
@@ -399,9 +400,13 @@ class ItemBuffer(threading.Thread):
                     self.export_retry_times += 1
 
             if self.export_falied_times > setting.EXPORT_DATA_MAX_FAILED_TIMES:
-                msg = f"《{self._redis_key}》爬虫导出数据失败，失败次数：{self.export_falied_times}，请检查爬虫是否正常"
+                msg = (
+                    f"《{self._redis_key}》爬虫导出数据失败，失败次数："
+                    f"{self.export_falied_times}，请检查爬虫是否正常"
+                )
                 log.error(msg)
-                # 分布式爬虫由 Scheduler.check_task_status 统一告警，AirSpider 没有 Scheduler，在此告警
+                # 分布式爬虫由 Scheduler.check_task_status 统一告警，AirSpider 没有
+                # Scheduler，在此告警
                 if self._redis_key == "air_spider":
                     tools.send_msg(
                         msg=msg,

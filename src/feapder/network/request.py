@@ -308,7 +308,9 @@ class Request:
         # 设置stream
         # 默认情况下，当你进行网络请求后，响应体会立即被下载。
         # stream=True是，调用Response.content 才会下载响应体，默认只返回header。
-        # 缺点： stream 设为 True，Requests 无法将连接释放回连接池，除非消耗了所有的数据，或者调用了 Response.close。 这样会带来连接效率低下的问题。
+        # 缺点： stream 设为 True，Requests 无法将连接释放回连接池，
+        # 除非消耗了所有的数据，或者调用了 Response.close。
+        # 这样会带来连接效率低下的问题。
         self.requests_kwargs.setdefault("stream", True)
 
         # 关闭证书验证

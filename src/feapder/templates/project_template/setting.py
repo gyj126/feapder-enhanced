@@ -15,7 +15,7 @@
 # MONGO_DB = ""
 # MONGO_USER_NAME = ""
 # MONGO_USER_PASS = ""
-# MONGO_URL = "
+# MONGO_URL = ""
 #
 # # KAFKA
 # KAFKA_BOOTSTRAP_SERVERS = "localhost:9092"
@@ -23,7 +23,8 @@
 # KAFKA_FLUSH_TIMEOUT = 10  # flush超时时间（秒）
 #
 # # REDIS
-# # ip:port 多个可写为列表或者逗号隔开 如 ip1:port1,ip2:port2 或 ["ip1:port1", "ip2:port2"]
+# # ip:port 多个可写为列表或者逗号隔开
+# # 如 ip1:port1,ip2:port2 或 ["ip1:port1", "ip2:port2"]
 # REDISDB_IP_PORTS = "localhost:6379"
 # REDISDB_USER_PASS = ""
 # REDISDB_DB = 0
@@ -41,11 +42,14 @@
 #     # "feapder.pipelines.kafka_pipeline.KafkaPipeline",
 # ]
 # CSV_EXPORT_PATH = "data/csv"  # CSV文件保存路径，支持相对路径和绝对路径
-# EXPORT_DATA_MAX_FAILED_TIMES = 10  # 导出数据时最大的失败次数，包括保存和更新，超过这个次数报警
-# EXPORT_DATA_MAX_RETRY_TIMES = 10  # 导出数据时最大的重试次数，包括保存和更新，超过这个次数则放弃重试
+# # 导出数据时最大的失败次数，包括保存和更新，超过这个次数报警
+# EXPORT_DATA_MAX_FAILED_TIMES = 10
+# # 导出数据时最大的重试次数，包括保存和更新，超过这个次数则放弃重试
+# EXPORT_DATA_MAX_RETRY_TIMES = 10
 #
 # # 文件下载爬虫（FileSpider）
-# FILE_SAVE_DIR = "./downloads"  # FileSpider 下载根目录；构造参数 save_dir 优先级高于此项，未传时使用此值
+# # FileSpider 下载根目录；构造参数 save_dir 优先级高于此项，未传时使用此值
+# FILE_SAVE_DIR = "./downloads"
 #
 # # 爬虫相关
 # # COLLECTOR
@@ -53,7 +57,8 @@
 #
 # # SPIDER
 # SPIDER_THREAD_COUNT = 1  # 爬虫并发数，追求速度推荐32
-# # 下载时间间隔 单位秒。 支持随机 如 SPIDER_SLEEP_TIME = [2, 5] 则间隔为 2~5秒之间的随机数，包含2和5
+# # 下载时间间隔 单位秒。支持随机，如 SPIDER_SLEEP_TIME = [2, 5]
+# # 则间隔为 2~5 秒之间的随机数，包含 2 和 5
 # SPIDER_SLEEP_TIME = 0
 # SPIDER_MAX_RETRY_TIMES = 10  # 每个请求最大重试次数
 # KEEP_ALIVE = False  # 爬虫是否常驻
@@ -97,12 +102,18 @@
 #     executable_path=None,  # 浏览器路径，默认为默认路径
 #     download_path=None,  # 下载文件的路径
 #     render_time=0,  # 渲染时长，即打开网页等待指定时间后再获取源码
-#     wait_until="networkidle",  # 等待页面加载完成的事件,可选值："commit", "domcontentloaded", "load", "networkidle"
+#     # 等待页面加载完成的事件
+#     # 可选值："commit", "domcontentloaded", "load", "networkidle"
+#     wait_until="networkidle",
 #     use_stealth_js=False,  # 使用stealth.min.js隐藏浏览器特征
-#     page_on_event_callback=None,  # page.on() 事件的回调 如 page_on_event_callback={"dialog": lambda dialog: dialog.accept()}
+#     # page.on() 事件的回调
+#     # 如 page_on_event_callback={"dialog": lambda dialog: dialog.accept()}
+#     page_on_event_callback=None,
 #     storage_state_path=None,  # 保存浏览器状态的路径
 #     url_regexes=None,  # 拦截接口，支持正则，数组类型
-#     save_all=False,  # 是否保存所有拦截的接口, 配合url_regexes使用，为False时只保存最后一次拦截的接口
+#     # 是否保存所有拦截的接口，配合 url_regexes 使用，
+#     # 为 False 时只保存最后一次拦截的接口
+#     save_all=False,
 # )
 #
 # # 爬虫启动时，重新抓取失败的requests
@@ -111,10 +122,11 @@
 # RETRY_FAILED_ITEMS = False
 # # 保存失败的request
 # SAVE_FAILED_REQUEST = True
-# # request防丢机制。（指定的REQUEST_LOST_TIMEOUT时间内request还没做完，会重新下发 重做）
+# # request 防丢机制：REQUEST_LOST_TIMEOUT 时间内 request 还没做完，会重新下发重做
 # REQUEST_LOST_TIMEOUT = 600  # 10分钟
 # # request网络请求超时时间
-# REQUEST_TIMEOUT = 22  # 等待服务器响应的超时时间，浮点数，或(connect timeout, read timeout)元组
+# # 等待服务器响应的超时时间，浮点数，或 (connect timeout, read timeout) 元组
+# REQUEST_TIMEOUT = 22
 # # item在内存队列中最大缓存数量
 # ITEM_MAX_CACHED_COUNT = 5000
 # # item每批入库的最大数量
@@ -124,8 +136,10 @@
 # # 内存任务队列最大缓存的任务数，默认不限制；仅对AirSpider有效。
 # TASK_MAX_CACHED_SIZE = 0
 #
-# # 下载缓存 利用redis缓存，但由于内存大小限制，所以建议仅供开发调试代码时使用，防止每次debug都需要网络请求
-# RESPONSE_CACHED_ENABLE = False  # 是否启用下载缓存 成本高的数据或容易变需求的数据，建议设置为True
+# # 下载缓存 利用 redis 缓存，但由于内存大小限制，所以建议仅供开发调试代码时使用，
+# # 防止每次 debug 都需要网络请求
+# # 是否启用下载缓存，成本高的数据或容易变需求的数据，建议设置为 True
+# RESPONSE_CACHED_ENABLE = False
 # RESPONSE_CACHED_EXPIRE_TIME = 3600  # 缓存时间 秒
 # RESPONSE_CACHED_USED = False  # 是否使用缓存 补采数据时可设置为True
 #
@@ -137,10 +151,14 @@
 #
 # # 随机headers
 # RANDOM_HEADERS = True
-# # UserAgent类型 支持 'chrome', 'opera', 'firefox', 'internetexplorer', 'safari'，'mobile' 若不指定则随机类型
+# # UserAgent 类型，支持 'chrome', 'opera', 'firefox', 'internetexplorer', 'safari',
+# # 'mobile'，若不指定则随机类型
 # USER_AGENT_TYPE = "chrome"
 # # 默认使用的浏览器头
-# DEFAULT_USERAGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14_2) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/73.0.3683.103 Safari/537.36"
+# DEFAULT_USERAGENT = (
+#     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14_2) AppleWebKit/537.36 "
+#     "(KHTML, like Gecko) Chrome/73.0.3683.103 Safari/537.36"
+# )
 # # requests 使用session
 # USE_SESSION = False
 #
@@ -148,10 +166,14 @@
 # ITEM_FILTER_ENABLE = False  # item 去重
 # REQUEST_FILTER_ENABLE = False  # request 去重
 # ITEM_FILTER_SETTING = dict(
-#     filter_type=1  # 永久去重（BloomFilter） = 1 、内存去重（MemoryFilter） = 2、 临时去重（ExpireFilter）= 3、轻量去重（LiteFilter）= 4
+#     # 永久去重 BloomFilter = 1、内存去重 MemoryFilter = 2、
+#     # 临时去重 ExpireFilter = 3、轻量去重 LiteFilter = 4
+#     filter_type=1
 # )
 # REQUEST_FILTER_SETTING = dict(
-#     filter_type=3,  # 永久去重（BloomFilter） = 1 、内存去重（MemoryFilter） = 2、 临时去重（ExpireFilter）= 3、 轻量去重（LiteFilter）= 4
+#     # 永久去重 BloomFilter = 1、内存去重 MemoryFilter = 2、
+#     # 临时去重 ExpireFilter = 3、轻量去重 LiteFilter = 4
+#     filter_type=3,
 #     expire_time=2592000,  # 过期时间1个月
 # )
 #
@@ -165,7 +187,9 @@
 # # 飞书报警
 # # https://open.feishu.cn/document/ukTMukTMukTM/ucTM5YjL3ETO24yNxkjN#e1cdee9f
 # FEISHU_WARNING_URL = ""  # 飞书机器人api
-# FEISHU_WARNING_USER = None  # 报警人 {"open_id":"ou_xxxxx"} 或 {"user_id":"u_xxxxx"}，支持列表，name为可选备注字段
+# # 报警人 {"open_id":"ou_xxxxx"} 或 {"user_id":"u_xxxxx"}，
+# # 支持列表，name 为可选备注字段
+# FEISHU_WARNING_USER = None
 # FEISHU_WARNING_ALL = False  # 是否提示所有人， 默认为False
 # # 邮件报警
 # EMAIL_SENDER = ""  # 发件人
@@ -178,11 +202,13 @@
 # WECHAT_WARNING_ALL = False  # 是否提示所有人， 默认为False
 # # QMSG报警
 # QMSG_WARNING_URL = ""  # qmsg机器人api
-# QMSG_WARNING_QQ = ""  # 指定要接收消息的QQ号或者QQ群。多个以英文逗号分割，例如：12345,12346,支持列表，可指定多人
+# # 接收消息的 QQ 号或 QQ 群，多个以英文逗号分隔，如 12345,12346；支持列表
+# QMSG_WARNING_QQ = ""
 # QMSG_WARNING_BOT = ""  # 机器人的QQ号
 # # 时间间隔
 # WARNING_INTERVAL = 3600  # 相同报警的报警时间间隔，防止刷屏; 0表示不去重
-# WARNING_LEVEL = "INFO"  # 报警级别阈值，INFO / WARNING / ERROR；优先级 >= 该阈值的告警才会发送
+# # 报警级别阈值，INFO / WARNING / ERROR；优先级 >= 该阈值的告警才会发送
+# WARNING_LEVEL = "INFO"
 # WARNING_FAILED_COUNT = 1000  # 失败请求数 超过WARNING_FAILED_COUNT则报警
 # WARNING_SUCCESS_RATE = 0.8  # 请求成功率低于WARNING_SUCCESS_RATE则报警
 # WARNING_SUCCESS_RATE_MIN_COUNT = 100  # 请求成功率报警最小统计样本数，低于此值不报警

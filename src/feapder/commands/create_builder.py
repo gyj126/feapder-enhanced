@@ -33,7 +33,10 @@ def main():
     spider.add_argument(
         "-i",
         "--item",
-        help="创建item 如 feapder create -i <table_name> 支持模糊匹配 如 feapder create -i %%table_name%%",
+        help=(
+            "创建item 如 feapder create -i <table_name> 支持模糊匹配 如 feapder create "
+            "-i %%table_name%%"
+        ),
         metavar="",
     )
     spider.add_argument(

@@ -199,7 +199,8 @@ class BatchSpider(BatchParser, Scheduler):
         is_first_check = True
         while True:
             try:
-                # 每轮检查前更新完成数，避免 redis 积压不取任务时 done_count 长期不更新导致批次超时误报
+                # 每轮检查前更新完成数，避免 redis 积压不取任务时 done_count
+                # 长期不更新导致批次超时误报
                 # 首轮时批次记录尚未初始化，跳过
                 if not is_first_check:
                     self.update_task_done_count()
@@ -225,21 +226,20 @@ class BatchSpider(BatchParser, Scheduler):
                         todo_task_count,
                     )
                     tasks = self.get_todo_task_from_mysql()
-                    if (
-                        not tasks
-                    ):  # 状态为0的任务已经做完，需要检查状态为2的任务是否丢失
-                        if (
-                            todo_task_count == 0
-                        ):  # redis 中无待做任务，此时mysql中状态为2的任务为丢失任务。需重新做
+                    # 状态为0的任务已经做完，需要检查状态为2的任务是否丢失
+                    if not tasks:
+                        # redis 中无待做任务，此时mysql中状态为2的任务为丢失任务，
+                        # 需重新做
+                        if todo_task_count == 0:
                             lose_task_count = self.get_lose_task_count()
 
                             if not lose_task_count:
                                 time.sleep(self._check_task_interval)
                                 continue
 
-                            if (
-                                lose_task_count > self._task_limit * 5
-                            ):  # 丢失任务太多，直接重置，否则每次等redis任务消耗完再取下一批丢失任务，速度过慢
+                            # 丢失任务太多，直接重置，
+                            # 否则每次等redis任务消耗完再取下一批丢失任务，速度过慢
+                            if lose_task_count > self._task_limit * 5:
                                 log.info(
                                     "正在重置丢失任务为待做 共 %s 条", lose_task_count
                                 )
@@ -295,9 +295,12 @@ class BatchSpider(BatchParser, Scheduler):
                   `done_count` int(11) DEFAULT NULL COMMENT '完成数 (1,-1)',
                   `fail_count` int(11) DEFAULT NULL COMMENT '失败任务数 (-1)',
                   `interval` float(11) DEFAULT NULL COMMENT '批次间隔',
-                  `interval_unit` varchar(20) DEFAULT NULL COMMENT '批次间隔单位 day, hour',
-                  `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '批次开始时间',
-                  `update_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '本条记录更新时间',
+                  `interval_unit` varchar(20) DEFAULT NULL
+                    COMMENT '批次间隔单位 day, hour',
+                  `create_time` datetime DEFAULT CURRENT_TIMESTAMP
+                    COMMENT '批次开始时间',
+                  `update_time` datetime DEFAULT CURRENT_TIMESTAMP
+                    COMMENT '本条记录更新时间',
                   `is_done` int(11) DEFAULT '0' COMMENT '批次是否完成 0 未完成  1 完成',
                   PRIMARY KEY (`id`)
                 ) ENGINE=InnoDB AUTO_INCREMENT=1 DEFAULT CHARSET=utf8;
@@ -357,7 +360,9 @@ class BatchSpider(BatchParser, Scheduler):
 
                             else:
                                 raise TypeError(
-                                    f"start_requests yield result type error, expect Request、Item、callback func, bug get type: {type(requests)}"
+                                    "start_requests yield result type error, "
+                                    "expect Request、Item、callback func, bug get "
+                                    f"type: {type(requests)}"
                                 )
 
                         break
@@ -407,7 +412,11 @@ class BatchSpider(BatchParser, Scheduler):
         self._item_buffer.flush()
 
     def __get_task_state_count(self):
-        sql = f"select {self._task_state}, count(1) from {self._task_table}{self._task_condition_prefix_where} group by {self._task_state}"
+        sql = (
+            f"select {self._task_state}, count(1) from "
+            f"{self._task_table}{self._task_condition_prefix_where} group by "
+            f"{self._task_state}"
+        )
         task_state_count = self._mysqldb.find(sql)
 
         return {
@@ -428,10 +437,12 @@ class BatchSpider(BatchParser, Scheduler):
         """
         task_count = self.__get_task_state_count()
 
-        # log.info('《%s》 批次进度 %s/%s' % (self._batch_name, done_task_count, total_task_count))
-
         # 更新批次表
-        sql = "update {} set done_count = {}, total_count = {}, fail_count = {}, update_time = CURRENT_TIME, is_done=0, `interval` = {}, interval_unit = '{}' where batch_date = '{}'".format(
+        sql = (
+            "update {} set done_count = {}, total_count = {}, fail_count = {}, "
+            "update_time = CURRENT_TIME, is_done=0, `interval` = {}, interval_unit = "
+            "'{}' where batch_date = '{}'"
+        ).format(
             self._batch_record_table,
             task_count.get("done_count"),
             task_count.get("total_count"),
@@ -445,7 +456,10 @@ class BatchSpider(BatchParser, Scheduler):
         self._mysqldb.update(sql)
 
     def update_is_done(self):
-        sql = f"update {self._batch_record_table} set is_done = 1, update_time = CURRENT_TIME where batch_date = '{self.batch_date}' and is_done = 0"
+        sql = (
+            f"update {self._batch_record_table} set is_done = 1, update_time = "
+            f"CURRENT_TIME where batch_date = '{self.batch_date}' and is_done = 0"
+        )
         self._mysqldb.update(sql)
 
     def get_todo_task_from_mysql(self):
@@ -457,7 +471,11 @@ class BatchSpider(BatchParser, Scheduler):
         # TODO 分批取数据 每批最大取 1000000个，防止内存占用过大
         # 查询任务
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
-        sql = f"select {task_keys} from {self._task_table} where {self._task_state} = 0{self._task_condition_prefix_and}{self._task_order_by} limit {self._task_limit}"
+        sql = (
+            f"select {task_keys} from {self._task_table} where {self._task_state} = "
+            f"0{self._task_condition_prefix_and}{self._task_order_by} limit "
+            f"{self._task_limit}"
+        )
         tasks = self._mysqldb.find(sql)
 
         if tasks:
@@ -466,7 +484,10 @@ class BatchSpider(BatchParser, Scheduler):
                 task_ids = str(
                     tuple([task[0] for task in tasks[i : i + 10000]])
                 ).replace(",)", ")")
-                sql = f"update {self._task_table} set {self._task_state} = 2 where id in {task_ids}"
+                sql = (
+                    f"update {self._task_table} set {self._task_state} = 2 where id in "
+                    f"{task_ids}"
+                )
                 self._mysqldb.update(sql)
 
         return tasks
@@ -479,11 +500,18 @@ class BatchSpider(BatchParser, Scheduler):
         """
         # 查询任务
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
-        sql = f"select {task_keys} from {self._task_table} where {self._task_state} = 2{self._task_condition_prefix_and}{self._task_order_by} limit {self._task_limit}"
+        sql = (
+            f"select {task_keys} from {self._task_table} where {self._task_state} = "
+            f"2{self._task_condition_prefix_and}{self._task_order_by} limit "
+            f"{self._task_limit}"
+        )
         return self._mysqldb.find(sql)
 
     def get_lose_task_count(self):
-        sql = 'select date_format(batch_date, "{date_format}"), total_count, done_count from {batch_record_table} order by id desc limit 1'.format(
+        sql = (
+            'select date_format(batch_date, "{date_format}"), total_count, done_count '
+            "from {batch_record_table} order by id desc limit 1"
+        ).format(
             date_format=self._date_format.replace(":%M", ":%i"),
             batch_record_table=self._batch_record_table,
         )
@@ -497,7 +525,10 @@ class BatchSpider(BatchParser, Scheduler):
         ---------
         @result:
         """
-        sql = f"update {self._task_table} set {self._task_state} = 0 where {self._task_state} = 2{self._task_condition_prefix_and}"
+        sql = (
+            f"update {self._task_table} set {self._task_state} = 0 where "
+            f"{self._task_state} = 2{self._task_condition_prefix_and}"
+        )
         return self._mysqldb.update(sql)
 
     def get_deal_speed(self, total_count, done_count, last_batch_date):
@@ -551,7 +582,10 @@ class BatchSpider(BatchParser, Scheduler):
         ---------
         @result:
         """
-        sql = f"update {self._task_table} set {self._task_state} = 0{self._task_condition_prefix_where}"
+        sql = (
+            f"update {self._task_table} set {self._task_state} = "
+            f"0{self._task_condition_prefix_where}"
+        )
         return self._mysqldb.update(sql)
 
     def check_batch(self, is_first_check=False):
@@ -561,7 +595,10 @@ class BatchSpider(BatchParser, Scheduler):
         ---------
         @result: 完成返回True 否则False
         """
-        sql = 'select date_format(batch_date, "{date_format}"), total_count, done_count, is_done from {batch_record_table} order by id desc limit 1'.format(
+        sql = (
+            'select date_format(batch_date, "{date_format}"), total_count, done_count, '
+            "is_done from {batch_record_table} order by id desc limit 1"
+        ).format(
             date_format=self._date_format.replace(":%M", ":%i"),
             batch_record_table=self._batch_record_table,
         )
@@ -579,7 +616,8 @@ class BatchSpider(BatchParser, Scheduler):
             if total_count == done_count and time_difference < datetime.timedelta(
                 days=self._batch_interval
             ):  # 若在本批次内，再次检查任务表是否有新增任务
-                # # 改成查询任务表 看是否真的没任务了，因为batch_record表里边的数量可能没来得及更新
+                # # 改成查询任务表 看是否真的没任务了，因为batch_record表里边的数量可能
+                # 没来得及更新
                 task_count = self.__get_task_state_count()
 
                 total_count = task_count.get("total_count")
@@ -590,7 +628,14 @@ class BatchSpider(BatchParser, Scheduler):
                     # 检查相关联的爬虫是否完成
                     related_spider_is_done = self.related_spider_is_done()
                     if related_spider_is_done is False:
-                        msg = f"《{self._batch_name}》本批次未完成, 正在等待依赖爬虫 {self._related_batch_record or self._related_task_tables} 结束. 批次时间 {batch_date} 批次进度 {done_count}/{total_count}"
+                        related = (
+                            self._related_batch_record or self._related_task_tables
+                        )
+                        msg = (
+                            f"《{self._batch_name}》本批次未完成, 正在等待依赖爬虫 "
+                            f"{related} 结束. 批次时间 {batch_date} 批次进度 "
+                            f"{done_count}/{total_count}"
+                        )
                         log.info(msg)
                         # 检查是否超时 超时发出报警
                         if time_difference >= datetime.timedelta(
@@ -599,10 +644,9 @@ class BatchSpider(BatchParser, Scheduler):
                             self.send_msg(
                                 msg,
                                 level="warning",
-                                message_prefix="《{}》本批次未完成, 正在等待依赖爬虫 {} 结束".format(
-                                    self._batch_name,
-                                    self._related_batch_record
-                                    or self._related_task_tables,
+                                message_prefix=(
+                                    f"《{self._batch_name}》本批次未完成, "
+                                    f"正在等待依赖爬虫 {related} 结束"
                                 ),
                             )
                             self._batch_timeout = True
@@ -611,7 +655,10 @@ class BatchSpider(BatchParser, Scheduler):
 
                     self.update_is_done()
 
-                msg = f"《{self._batch_name}》本批次完成 批次时间 {batch_date} 共处理 {done_count} 条任务"
+                msg = (
+                    f"《{self._batch_name}》本批次完成 批次时间 {batch_date} 共处理 "
+                    f"{done_count} 条任务"
+                )
                 log.info(msg)
                 if not is_first_check:
                     if (
@@ -636,12 +683,19 @@ class BatchSpider(BatchParser, Scheduler):
                         # 初始化属性
                         self.init_batch_property()
 
-                        is_success = self.record_batch()  # 有可能插入不成功，但是任务表已经重置了，不过由于当前时间为下一批次的时间，检查批次是否结束时不会检查任务表，所以下次执行时仍然会重置
+                        # 有可能插入不成功，但是任务表已经重置了，
+                        # 不过由于当前时间为下一批次的时间，
+                        # 检查批次是否结束时不会检查任务表，所以下次执行时仍然会重置
+                        is_success = self.record_batch()
                         if is_success:
-                            # 看是否有等待任务的worker，若有则需要等会再下发任务，防止work批次时间没来得及更新
+                            # 看是否有等待任务的worker，若有则需要等会再下发任务，
+                            # 防止work批次时间没来得及更新
                             if self.have_alive_spider():
                                 log.info(
-                                    "插入新批次记录成功，检测到有爬虫进程在等待任务，本批任务1分钟后开始下发, 防止爬虫端缓存的批次时间没来得及更新"
+                                    "插入新批次记录成功，"
+                                    "检测到有爬虫进程在等待任务，"
+                                    "本批任务1分钟后开始下发, "
+                                    "防止爬虫端缓存的批次时间没来得及更新"
                                 )
                                 tools.delay_time(60)
                             else:
@@ -649,7 +703,9 @@ class BatchSpider(BatchParser, Scheduler):
 
                             return False  # 下一批次开始
 
-                        return True  # 下一批次不开始。先不派发任务，因为批次表新批次插入失败了，需要插入成功后再派发任务
+                        # 下一批次不开始。先不派发任务，因为批次表新批次插入失败了，
+                        # 需要插入成功后再派发任务
+                        return True
 
                 else:
                     log.info("《%s》下次批次时间未到", self._batch_name)
@@ -668,7 +724,10 @@ class BatchSpider(BatchParser, Scheduler):
                     )
                     time_out_pretty = tools.format_seconds(time_out.total_seconds())
 
-                    msg = f"《{self._batch_name}》本批次已超时{time_out_pretty} 批次时间 {batch_date}, 批次进度 {done_count}/{total_count}"
+                    msg = (
+                        f"《{self._batch_name}》本批次已超时{time_out_pretty} 批次时间 "
+                        f"{batch_date}, 批次进度 {done_count}/{total_count}"
+                    )
                     if self._batch_interval >= 1:
                         msg += f", 期望时间{self._batch_interval}天"
                     else:
@@ -686,10 +745,17 @@ class BatchSpider(BatchParser, Scheduler):
                             overflow_time,
                             calculate_speed_time,
                         ) = result
-                        msg += f", 任务处理速度于{calculate_speed_time}统计, 约 {deal_speed}条/小时, 预计还需 {tools.format_seconds(need_time)}"
+                        msg += (
+                            f", 任务处理速度于{calculate_speed_time}统计, 约 "
+                            f"{deal_speed}条/小时, 预计还需 "
+                            f"{tools.format_seconds(need_time)}"
+                        )
 
                         if overflow_time > 0:
-                            msg += f", 该批次预计总超时 {tools.format_seconds(overflow_time)}, 请及时处理"
+                            msg += (
+                                ", 该批次预计总超时 "
+                                f"{tools.format_seconds(overflow_time)}, 请及时处理"
+                            )
 
                     log.info(msg)
                     self.send_msg(
@@ -708,9 +774,19 @@ class BatchSpider(BatchParser, Scheduler):
                     )
 
                     if self._batch_interval >= 1:
-                        msg = f"《{self._batch_name}》本批次正在进行, 批次时间 {batch_date}, 批次进度 {done_count}/{total_count}, 期望时间{self._batch_interval}天, 剩余{remaining_time_pretty}"
+                        msg = (
+                            f"《{self._batch_name}》本批次正在进行, 批次时间 "
+                            f"{batch_date}, 批次进度 {done_count}/{total_count}, "
+                            f"期望时间{self._batch_interval}天, "
+                            f"剩余{remaining_time_pretty}"
+                        )
                     else:
-                        msg = f"《{self._batch_name}》本批次正在进行, 批次时间 {batch_date}, 批次进度 {done_count}/{total_count}, 期望时间{self._batch_interval * 24}小时, 剩余{remaining_time_pretty}"
+                        msg = (
+                            f"《{self._batch_name}》本批次正在进行, 批次时间 "
+                            f"{batch_date}, 批次进度 {done_count}/{total_count}, "
+                            f"期望时间{self._batch_interval * 24}小时, "
+                            f"剩余{remaining_time_pretty}"
+                        )
 
                     result = self.get_deal_speed(
                         total_count=total_count,
@@ -724,10 +800,17 @@ class BatchSpider(BatchParser, Scheduler):
                             overflow_time,
                             calculate_speed_time,
                         ) = result
-                        msg += f", 任务处理速度于{calculate_speed_time}统计, 约 {deal_speed}条/小时, 预计还需 {tools.format_seconds(need_time)}"
+                        msg += (
+                            f", 任务处理速度于{calculate_speed_time}统计, 约 "
+                            f"{deal_speed}条/小时, 预计还需 "
+                            f"{tools.format_seconds(need_time)}"
+                        )
 
                         if overflow_time > 0:
-                            msg += f", 该批次可能会超时 {tools.format_seconds(overflow_time)}, 请及时处理"
+                            msg += (
+                                ", 该批次可能会超时 "
+                                f"{tools.format_seconds(overflow_time)}, 请及时处理"
+                            )
                             # 发送警报
                             self.send_msg(
                                 msg,
@@ -737,7 +820,10 @@ class BatchSpider(BatchParser, Scheduler):
                             self._batch_timeout = True
 
                         elif overflow_time < 0:
-                            msg += f", 该批次预计提前 {tools.format_seconds(-overflow_time)} 完成"
+                            msg += (
+                                ", 该批次预计提前 "
+                                f"{tools.format_seconds(-overflow_time)} 完成"
+                            )
 
                     log.info(msg)
 
@@ -760,7 +846,10 @@ class BatchSpider(BatchParser, Scheduler):
                 return False
 
         if self._related_batch_record:
-            sql = f"select is_done from {self._related_batch_record} order by id desc limit 1"
+            sql = (
+                f"select is_done from {self._related_batch_record} order by id desc "
+                "limit 1"
+            )
             is_done = self._mysqldb.find(sql)
             is_done = is_done[0][0] if is_done else None
 
@@ -780,12 +869,18 @@ class BatchSpider(BatchParser, Scheduler):
         @result:
         """
         # 查询总任务数
-        sql = f"select count(1) from {self._task_table}{self._task_condition_prefix_where}"
+        sql = (
+            "select count(1) from "
+            f"{self._task_table}{self._task_condition_prefix_where}"
+        )
         total_task_count = self._mysqldb.find(sql)[0][0]
 
         batch_date = tools.get_current_date(self._date_format)
 
-        sql = "insert into {} (batch_date, done_count, total_count, `interval`, interval_unit, create_time) values ('{}', {}, {}, {}, '{}', CURRENT_TIME)".format(
+        sql = (
+            "insert into {} (batch_date, done_count, total_count, `interval`, "
+            "interval_unit, create_time) values ('{}', {}, {}, {}, '{}', CURRENT_TIME)"
+        ).format(
             self._batch_record_table,
             batch_date,
             0,
@@ -800,7 +895,8 @@ class BatchSpider(BatchParser, Scheduler):
         if affect_count:
             # 重置批次日期
             self._batch_date_cache = batch_date
-            # 重新刷下self.batch_date 中的 os.environ.get('batch_date') 否则日期还停留在上一个批次
+            # 重新刷下self.batch_date 中的 os.environ.get('batch_date')
+            # 否则日期还停留在上一个批次
             os.environ["batch_date"] = self._batch_date_cache
 
             # 爬虫开始
@@ -821,7 +917,10 @@ class BatchSpider(BatchParser, Scheduler):
         is_done = False
 
         # 查看批次记录表任务状态
-        sql = 'select date_format(batch_date, "{date_format}"), total_count, done_count, is_done from {batch_record_table} order by id desc limit 1'.format(
+        sql = (
+            'select date_format(batch_date, "{date_format}"), total_count, done_count, '
+            "is_done from {batch_record_table} order by id desc limit 1"
+        ).format(
             date_format=self._date_format.replace(":%M", ":%i"),
             batch_record_table=self._batch_record_table,
         )
@@ -831,9 +930,9 @@ class BatchSpider(BatchParser, Scheduler):
             raise Exception("查询批次信息失败")
 
         if batch_info:
-            self._batch_date_cache, total_count, done_count, is_done = batch_info[
-                0
-            ]  # 更新self._batch_date_cache, 防止新批次已经开始了，但self._batch_date_cache还是原来的批次时间
+            # 更新 self._batch_date_cache，
+            # 防止新批次已经开始了，但 self._batch_date_cache 还是原来的批次时间
+            self._batch_date_cache, total_count, done_count, is_done = batch_info[0]
 
             log.info(
                 "《%s》 批次时间%s 批次进度 %s/%s 完成状态 %d",
@@ -853,14 +952,21 @@ class BatchSpider(BatchParser, Scheduler):
                 if lock.locked:
                     log.info("批次表标记已完成，正在检查任务表是否有未完成的任务")
 
-                    sql = f"select 1 from {self._task_table} where ({self._task_state} = 0 or {self._task_state}=2){self._task_condition_prefix_and} limit 1"
+                    sql = (
+                        f"select 1 from {self._task_table} where ({self._task_state} = "
+                        f"0 or {self._task_state}=2){self._task_condition_prefix_and} "
+                        "limit 1"
+                    )
                     tasks = self._mysqldb.find(sql)  # [(1,)]  / []
                     if tasks:
                         log.info("检测到任务表中有未完成任务，等待任务下发")
                         is_done = False
 
                         # 更新batch_record 表的is_done 状态，减少查询任务表的次数
-                        sql = f'update {self._batch_record_table} set is_done = 0 where batch_date = "{self._batch_date_cache}"'
+                        sql = (
+                            f"update {self._batch_record_table} set is_done = 0 where "
+                            f'batch_date = "{self._batch_date_cache}"'
+                        )
                         self._mysqldb.update(sql)
 
                     else:
@@ -890,10 +996,12 @@ class BatchSpider(BatchParser, Scheduler):
 
             while True:
                 try:
-                    if (
-                        self._stop_spider
-                        or (self.task_is_done() and self.all_thread_is_done())
-                    ):  # redis全部的任务已经做完 并且mysql中的任务已经做完（检查各个线程all_thread_is_done，防止任务没做完，就更新任务状态，导致程序结束的情况）
+                    # redis全部的任务已经做完 并且mysql中的任务已经做完
+                    # （检查各个线程all_thread_is_done，防止任务没做完，就更新任务状态，
+                    # 导致程序结束的情况）
+                    if self._stop_spider or (
+                        self.task_is_done() and self.all_thread_is_done()
+                    ):
                         if not self._is_notify_end:
                             self.spider_end()
                             self._is_notify_end = True

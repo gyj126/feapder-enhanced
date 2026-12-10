@@ -233,9 +233,9 @@ def func_timeout(timeout):
     """
 
     def wapper(func):
-        def handle(
-            signum, frame
-        ):  # 收到信号 SIGALRM 后的回调函数，第一个参数是信号的数字，第二个参数是the interrupted stack frame.
+        # 收到信号 SIGALRM 后的回调函数，
+        # 第一个参数是信号的数字，第二个参数是 the interrupted stack frame
+        def handle(signum, frame):
             raise TimeoutError
 
         def new_method(*args, **kwargs):
@@ -892,7 +892,10 @@ def is_valid_proxy(proxy, check_url=None):
     if check_url:
         proxies = {"http": f"http://{proxy}", "https": f"https://{proxy}"}
         headers = {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36"
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, "
+                "like Gecko) Chrome/69.0.3497.100 Safari/537.36"
+            )
         }
         response = None
         try:
@@ -2131,7 +2134,10 @@ def make_insert_sql(
         if not isinstance(update_columns, (tuple, list)):
             update_columns = [update_columns]
         update_columns_ = ", ".join([f"{key}=values({key})" for key in update_columns])
-        sql = f"insert{' ignore' if insert_ignore else ''} into `{{table}}` {{keys}} values {{values}} on duplicate key update {update_columns_}"
+        sql = (
+            f"insert{' ignore' if insert_ignore else ''} into `{{table}}` {{keys}} "
+            f"values {{values}} on duplicate key update {update_columns_}"
+        )
 
     elif auto_update:
         sql = "replace into `{table}` {keys} values {values}"
@@ -2218,7 +2224,10 @@ def make_batch_sql(
             update_columns_ = ", ".join(
                 [f"`{key}`=values(`{key}`)" for key in update_columns]
             )
-        sql = f"insert into `{table}` {keys} values {values_placeholder} on duplicate key update {update_columns_}"
+        sql = (
+            f"insert into `{table}` {keys} values {values_placeholder} "
+            f"on duplicate key update {update_columns_}"
+        )
     elif auto_update:
         sql = f"replace into `{table}` {keys} values {values_placeholder}"
     else:

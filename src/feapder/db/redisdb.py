@@ -103,7 +103,10 @@ class RedisDB:
         if self._url:
             return f"<Redisdb url:{self._url}>"
 
-        return f"<Redisdb ip_ports: {self._ip_ports} db:{self._db} user_pass:{self._user_pass}>"
+        return (
+            f"<Redisdb ip_ports: {self._ip_ports} db:{self._db} user_pass:"
+            f"{self._user_pass}>"
+        )
 
     @property
     def _redis(self):
@@ -277,7 +280,8 @@ class RedisDB:
         ---------
         @result:
         """
-        # 当 SCAN 命令的游标参数被设置为 0 时， 服务器将开始一次新的迭代， 而当服务器向用户返回值为 0 的游标时， 表示迭代已结束
+        # 当 SCAN 命令的游标参数被设置为 0 时， 服务器将开始一次新的迭代，
+        # 而当服务器向用户返回值为 0 的游标时， 表示迭代已结束
         cursor = "0"
         while cursor != 0:
             cursor, data = self._redis.sscan(table, cursor=cursor, count=500)
@@ -335,7 +339,8 @@ class RedisDB:
         pipe = self._redis.pipeline()
 
         if not self._is_redis_cluster:
-            pipe.multi()  # 标记事务的开始 参考 http://www.runoob.com/redis/redis-transactions.html
+            # 标记事务的开始 参考 http://www.runoob.com/redis/redis-transactions.html
+            pipe.multi()
         pipe.zrange(table, start_pos, end_pos)  # 取值
         if is_pop:
             pipe.zremrangebyrank(table, start_pos, end_pos)  # 删除
@@ -373,7 +378,9 @@ class RedisDB:
             -- 取值
             local datas = nil
             if count then
-                datas = redis.call('zrangebyscore', KEYS[1], min_score, max_score, 'limit', 0, count)
+                datas = redis.call(
+                    'zrangebyscore', KEYS[1], min_score, max_score, 'limit', 0, count
+                )
             else
                 datas = redis.call('zrangebyscore', KEYS[1], min_score, max_score)
             end
@@ -423,7 +430,9 @@ class RedisDB:
             -- 取值
             local datas = nil
             if count then
-                datas = redis.call('zrangebyscore', KEYS[1], min_score, max_score, 'limit', 0, count)
+                datas = redis.call(
+                    'zrangebyscore', KEYS[1], min_score, max_score, 'limit', 0, count
+                )
             else
                 datas = redis.call('zrangebyscore', KEYS[1], min_score, max_score)
             end
@@ -470,9 +479,14 @@ class RedisDB:
             -- 取值
             local datas = nil
             if count then
-                datas = redis.call('zrangebyscore', KEYS[1], min_score, max_score, 'withscores','limit', 0, count)
+                datas = redis.call(
+                    'zrangebyscore', KEYS[1], min_score, max_score,
+                    'withscores', 'limit', 0, count
+                )
             else
-                datas = redis.call('zrangebyscore', KEYS[1], min_score, max_score, 'withscores')
+                datas = redis.call(
+                    'zrangebyscore', KEYS[1], min_score, max_score, 'withscores'
+                )
             end
 
             local real_datas = {} -- 数据
@@ -716,7 +730,9 @@ class RedisDB:
                             local offsets = ARGV
                             local results = {}
                             for i, offset in ipairs(offsets) do
-                                results[i] = redis.call('SETBIT', KEYS[1], offset, value)
+                                results[i] = redis.call(
+                                    'SETBIT', KEYS[1], offset, value
+                                )
                             end
                             return results
                         """

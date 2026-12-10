@@ -69,7 +69,9 @@ class PlaywrightDriver(WebDriver):
 
         if self._save_all and self._url_regexes:
             log.warning(
-                "获取完拦截的数据后, 请主动调用PlaywrightDriver的clear_cache()方法清空拦截的数据，否则数据会一直累加，导致内存溢出"
+                "获取完拦截的数据后, "
+                "请主动调用PlaywrightDriver的clear_cache()方法清空拦截的数据，"
+                "否则数据会一直累加，导致内存溢出"
             )
             self._cache_data = defaultdict(list)
         else:

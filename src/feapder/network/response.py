@@ -28,7 +28,8 @@ FAIL_ENCODING = "ISO-8859-1"
 
 # html 源码中的特殊字符，需要删掉，否则会影响etree的构建
 SPECIAL_CHARACTERS = [
-    # 移除控制字符 全部字符列表 https://zh.wikipedia.org/wiki/%E6%8E%A7%E5%88%B6%E5%AD%97%E7%AC%A6
+    # 移除控制字符，全部字符列表见
+    # https://zh.wikipedia.org/wiki/%E6%8E%A7%E5%88%B6%E5%AD%97%E7%AC%A6
     "[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]"
 ]
 
@@ -160,7 +161,8 @@ class Response(res):
         converted = UnicodeDammit(html, is_html=True)
         if not converted.unicode_markup:
             raise Exception(
-                f"Failed to detect encoding of article HTML, tried: {', '.join(converted.tried_encodings)}"
+                "Failed to detect encoding of article HTML, tried: "
+                f"{', '.join(converted.tried_encodings)}"
             )
 
         return converted.unicode_markup
@@ -208,7 +210,7 @@ class Response(res):
                 link = text.group(2)
                 absolute_link = self._make_absolute(link)
 
-                # return re.sub(regex, r'\1{}\3'.format(absolute_link), html) # 使用正则替换，个别字符不支持。如该网址源代码http://permit.mep.gov.cn/permitExt/syssb/xxgk/xxgk!showImage.action?dataid=0b092f8115ff45c5a50947cdea537726
+                # 不用 re.sub 替换：absolute_link 中的个别字符会被当作替换模板解析
                 return text.group(1) + absolute_link + text.group(3)
 
             text = re.sub(regex, replace_href, text, flags=re.S | re.I)

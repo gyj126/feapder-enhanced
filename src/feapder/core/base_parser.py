@@ -192,7 +192,10 @@ class BatchParser(TaskParser):
         """
         batch_date = os.environ.get("batch_date")
         if not batch_date:
-            sql = 'select date_format(batch_date, "{date_format}") from {batch_record_table} order by id desc limit 1'.format(
+            sql = (
+                'select date_format(batch_date, "{date_format}") from '
+                "{batch_record_table} order by id desc limit 1"
+            ).format(
                 date_format=self._date_format.replace(":%M", ":%i"),
                 batch_record_table=self._batch_record_table,
             )

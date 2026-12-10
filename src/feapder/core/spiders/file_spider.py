@@ -228,7 +228,8 @@ class FileSpider(TaskSpider):
         """
         if "callback" in kwargs and kwargs["callback"] is not self.save_file:
             log.warning(
-                "download_request 的 callback 将被强制设为 save_file，用户传入的回调被忽略"
+                "download_request 的 callback 将被强制设为 save_file，"
+                "用户传入的回调被忽略"
             )
         kwargs["callback"] = self.save_file
         kwargs["stream"] = True
@@ -423,7 +424,8 @@ class FileSpider(TaskSpider):
 
     # Lua 脚本: 原子操作 - 轮次校验 + 幂等写入结果 + 递增计数 + 设置TTL + 检查完成
     # KEYS[1]=progress_key  KEYS[2]=result_key
-    # ARGV[1]=field("success"/"fail")  ARGV[2]=file_index  ARGV[3]=result_value  ARGV[4]=run_id
+    # ARGV[1]=field("success"/"fail")  ARGV[2]=file_index  ARGV[3]=result_value
+    # ARGV[4]=run_id
     # 返回值: {status, total, success, fail, skipped, dup}
     #   status: -1=key不存在或run_id不匹配(过期回调), 0=未完成, 1=首次完成
     _LUA_RECORD_AND_CHECK = """
@@ -696,7 +698,8 @@ return {0, total, success, fail, skipped, dup}
         if cached_count > 0:
             log.info("任务%s 去重缓存命中%s/%s个文件", task_id, cached_count, total)
 
-        # 先派发用户在 start_requests 中产出的非请求项（如 Item / update_task_batch / lambda）
+        # 先派发用户在 start_requests 中产出的非请求项（如 Item / update_task_batch /
+        # lambda）
         for non_slot in non_slot_items:
             self._dispatch_non_download(non_slot)
 
@@ -748,7 +751,8 @@ return {0, total, success, fail, skipped, dup}
                 self._item_buffer.flush()
         else:
             raise TypeError(
-                f"start_requests yield result type error, expect Request、Item、callback func, got: {type(produced)}"
+                "start_requests yield result type error, expect Request、Item、"
+                f"callback func, got: {type(produced)}"
             )
 
     def _on_slot_response(self, request, response):
@@ -779,14 +783,17 @@ return {0, total, success, fail, skipped, dup}
 
         if len(download_requests) != 1:
             raise Exception(
-                f"任务{task_id} {request.slot_callback} 需 yield 恰好1个 download_request，"
-                f"实际{len(download_requests)}个 index={request.index} url={request.url}"
+                f"任务{task_id} {request.slot_callback} "
+                "需 yield 恰好1个 download_request，"
+                f"实际{len(download_requests)}个 "
+                f"index={request.index} url={request.url}"
             )
 
         download_request = download_requests[0]
         if self._file_dedup and getattr(download_request, "dedup_key", None):
             raise ValueError(
-                f"任务{task_id} 接口模式下 download_request 不可再传 dedup_key index={request.index}。"
+                f"任务{task_id} 接口模式下 download_request 不可再传 dedup_key "
+                f"index={request.index}。"
                 f"去重键在派发期就要用于查缓存，须声明在 start_requests 的槽位请求上，"
                 f"否则缓存的写入键与查询键不一致，永远无法命中"
             )

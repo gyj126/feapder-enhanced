@@ -46,7 +46,8 @@ KAFKA_PRODUCER_CONFIG = {}  # confluent-kafka Producer 额外配置，如 {"acks
 KAFKA_FLUSH_TIMEOUT = int(os.getenv("KAFKA_FLUSH_TIMEOUT", 10))  # flush超时时间（秒）
 
 # REDIS
-# ip:port 多个可写为列表或者逗号隔开 如 ip1:port1,ip2:port2 或 ["ip1:port1", "ip2:port2"]
+# ip:port 多个可写为列表或者逗号隔开
+# 如 ip1:port1,ip2:port2 或 ["ip1:port1", "ip2:port2"]
 REDISDB_IP_PORTS = os.getenv("REDISDB_IP_PORTS")
 REDISDB_USER_PASS = os.getenv("REDISDB_USER_PASS")
 REDISDB_DB = int(os.getenv("REDISDB_DB", 0))
@@ -77,7 +78,8 @@ COLLECTOR_TASK_COUNT = 32  # 每次获取任务数量，追求速度推荐32
 
 # SPIDER
 SPIDER_THREAD_COUNT = 1  # 爬虫并发数，追求速度推荐32
-# 下载时间间隔 单位秒。 支持随机 如 SPIDER_SLEEP_TIME = [2, 5] 则间隔为 2~5秒之间的随机数，包含2和5
+# 下载时间间隔 单位秒。支持随机，如 SPIDER_SLEEP_TIME = [2, 5]
+# 则间隔为 2~5 秒之间的随机数，包含 2 和 5
 SPIDER_SLEEP_TIME = 0
 SPIDER_MAX_RETRY_TIMES = 10  # 每个请求最大重试次数
 # 是否主动执行添加 设置为False 需要手动调用start_monitor_task，适用于多进程情况下
@@ -116,12 +118,18 @@ PLAYWRIGHT = {
     "executable_path": None,  # 浏览器路径，默认为默认路径
     "download_path": None,  # 下载文件的路径
     "render_time": 0,  # 渲染时长，即打开网页等待指定时间后再获取源码
-    "wait_until": "networkidle",  # 等待页面加载完成的事件,可选值："commit", "domcontentloaded", "load", "networkidle"
+    # 等待页面加载完成的事件
+    # 可选值："commit", "domcontentloaded", "load", "networkidle"
+    "wait_until": "networkidle",
     "use_stealth_js": False,  # 使用stealth.min.js隐藏浏览器特征
-    "page_on_event_callback": None,  # page.on() 事件的回调 如 page_on_event_callback={"dialog": lambda dialog: dialog.accept()}
+    # page.on() 事件的回调
+    # 如 page_on_event_callback={"dialog": lambda dialog: dialog.accept()}
+    "page_on_event_callback": None,
     "storage_state_path": None,  # 保存浏览器状态的路径
     "url_regexes": None,  # 拦截接口，支持正则，数组类型
-    "save_all": False,  # 是否保存所有拦截的接口, 配合url_regexes使用，为False时只保存最后一次拦截的接口
+    # 是否保存所有拦截的接口，配合 url_regexes 使用，
+    # 为 False 时只保存最后一次拦截的接口
+    "save_all": False,
 }
 
 # 爬虫启动时，重新抓取失败的requests
@@ -145,7 +153,8 @@ ITEM_UPLOAD_INTERVAL = 1
 # 内存任务队列最大缓存的任务数，默认不限制；仅对AirSpider有效。
 TASK_MAX_CACHED_SIZE = 0
 
-# 下载缓存 利用redis缓存，但由于内存大小限制，所以建议仅供开发调试代码时使用，防止每次debug都需要网络请求
+# 下载缓存 利用 redis 缓存，但由于内存大小限制，所以建议仅供开发调试代码时使用，
+# 防止每次 debug 都需要网络请求
 RESPONSE_CACHED_ENABLE = (
     False  # 是否启用下载缓存 成本高的数据或容易变需求的数据，建议设置为True
 )
@@ -154,7 +163,8 @@ RESPONSE_CACHED_USED = False  # 是否使用缓存 补采数据时可设置为Tr
 
 # redis 存放item与request的根目录
 REDIS_KEY = ""
-# 爬虫启动时删除的key，类型: 元组/bool/string。 支持正则; 常用于清空任务队列，否则重启时会断点续爬
+# 爬虫启动时删除的 key，类型: 元组/bool/string。支持正则；
+# 常用于清空任务队列，否则重启时会断点续爬
 DELETE_KEYS = []
 
 # 设置代理
@@ -165,10 +175,14 @@ PROXY_POOL = "feapder.network.proxy_pool.ProxyPool"  # 代理池
 
 # 随机headers
 RANDOM_HEADERS = True
-# UserAgent类型 支持 'chrome', 'opera', 'firefox', 'internetexplorer', 'safari'，'mobile' 若不指定则随机类型
+# UserAgent 类型，支持 'chrome', 'opera', 'firefox', 'internetexplorer', 'safari',
+# 'mobile'，若不指定则随机类型
 USER_AGENT_TYPE = "chrome"
 # 默认使用的浏览器头
-DEFAULT_USERAGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14_2) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/73.0.3683.103 Safari/537.36"
+DEFAULT_USERAGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14_2) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/73.0.3683.103 Safari/537.36"
+)
 # requests 使用session
 USE_SESSION = False
 
@@ -182,11 +196,15 @@ MAKE_ABSOLUTE_LINKS = True  # 自动转成绝对连接
 # 去重
 ITEM_FILTER_ENABLE = False  # item 去重
 ITEM_FILTER_SETTING = {
-    "filter_type": 1  # 永久去重（BloomFilter） = 1 、内存去重（MemoryFilter） = 2、 临时去重（ExpireFilter）= 3、轻量去重（LiteFilter）= 4
+    # 永久去重 BloomFilter = 1、内存去重 MemoryFilter = 2、
+    # 临时去重 ExpireFilter = 3、轻量去重 LiteFilter = 4
+    "filter_type": 1
 }
 REQUEST_FILTER_ENABLE = False  # request 去重
 REQUEST_FILTER_SETTING = {
-    "filter_type": 3,  # 永久去重（BloomFilter） = 1 、内存去重（MemoryFilter） = 2、 临时去重（ExpireFilter）= 3、 轻量去重（LiteFilter）= 4
+    # 永久去重 BloomFilter = 1、内存去重 MemoryFilter = 2、
+    # 临时去重 ExpireFilter = 3、轻量去重 LiteFilter = 4
+    "filter_type": 3,
     "expire_time": 2592000,  # 过期时间1个月
 }
 
@@ -200,7 +218,8 @@ DINGDING_WARNING_SECRET = None  # 加签密钥
 # 飞书报警
 # https://open.feishu.cn/document/ukTMukTMukTM/ucTM5YjL3ETO24yNxkjN#e1cdee9f
 FEISHU_WARNING_URL = ""  # 飞书机器人api
-FEISHU_WARNING_USER = None  # 报警人 {"open_id":"ou_xxxxx"} 或 {"user_id":"u_xxxxx"}，支持列表，name为可选备注字段
+# 报警人 {"open_id":"ou_xxxxx"} 或 {"user_id":"u_xxxxx"}，支持列表，name 为可选备注字段
+FEISHU_WARNING_USER = None
 FEISHU_WARNING_ALL = False  # 是否提示所有人， 默认为False
 # 邮件报警
 EMAIL_SENDER = ""  # 发件人
@@ -213,7 +232,8 @@ WECHAT_WARNING_PHONE = ""  # 报警人 将会在群内@此人, 支持列表，�
 WECHAT_WARNING_ALL = False  # 是否提示所有人， 默认为False
 # QMSG报警
 QMSG_WARNING_URL = ""  # qmsg机器人api
-QMSG_WARNING_QQ = ""  # 指定要接收消息的QQ号或者QQ群。多个以英文逗号分割，例如：12345,12346,支持列表，可指定多人
+# 接收消息的 QQ 号或 QQ 群，多个以英文逗号分隔，如 12345,12346；支持列表
+QMSG_WARNING_QQ = ""
 QMSG_WARNING_BOT = ""  # 机器人的QQ号
 # 时间间隔
 WARNING_INTERVAL = 3600  # 相同报警的报警时间间隔，防止刷屏; 0表示不去重
@@ -247,16 +267,21 @@ LOG_ENCODING = "utf8"  # 日志文件编码
 # 是否详细的打印异常
 PRINT_EXCEPTION_DETAILS = True
 # 设置不带颜色的日志格式
-LOG_FORMAT = "%(threadName)s|%(asctime)s|%(filename)s|%(funcName)s|line:%(lineno)d|%(levelname)s| %(message)s"
+LOG_FORMAT = (
+    "%(threadName)s|%(asctime)s|%(filename)s|%(funcName)s|line:%(lineno)d|"
+    "%(levelname)s| %(message)s"
+)
 # 设置带有颜色的日志格式
 os.environ["LOGURU_FORMAT"] = (
     "<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | "
     "<level>{level: <8}</level> | "
-    "<cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>line:{line}</cyan> | <level>{message}</level>"
+    "<cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>line:{line}</cyan> | "
+    "<level>{message}</level>"
 )
 OTHERS_LOG_LEVAL = "ERROR"  # 第三方库的log等级
 
-# 站点/项目名，作为监控打点的 project tag。未配置时在导入用户 setting 后取其所在目录名（见文件末尾）
+# 站点/项目名，作为监控打点的 project tag。
+# 未配置时在导入用户 setting 后取其所在目录名（见文件末尾）
 PROJECT_NAME = os.getenv("PROJECT_NAME")
 
 # 打点监控 influxdb 2.x 配置

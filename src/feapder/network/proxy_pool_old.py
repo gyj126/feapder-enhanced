@@ -172,7 +172,8 @@ def check_proxy(
         logger = log
     ok = 0
     if type == 0 and ip and port:
-        # socket检测成功 不代表代理一定可用 Connection closed by foreign host. 这种情况就不行
+        # socket检测成功 不代表代理一定可用 Connection closed by foreign host.
+        # 这种情况就不行
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sk:
             sk.settimeout(timeout)
             try:
@@ -504,7 +505,8 @@ class ProxyPool(ProxyPoolBase):
             except Exception as e:
                 self.logger.exception(e)
         if self.no_valid_proxy_times >= 5:
-            # 解决bug: 当爬虫仅剩一个任务时 由于只有一个线程检测代理 而不可用代理又刚好很多（时间越长越多） 可能出现一直获取不到代理的情况
+            # 解决bug: 当爬虫仅剩一个任务时 由于只有一个线程检测代理
+            # 而不可用代理又刚好很多（时间越长越多） 可能出现一直获取不到代理的情况
             # 导致爬虫烂尾
             try:
                 self.reset_proxy_pool()
@@ -575,7 +577,8 @@ class ProxyPool(ProxyPoolBase):
         :return:
         """
         if not self.reset_lock:
-            # 必须用时调用 否则 可能存在 gevent patch前 threading就已经被导入 导致的Rlock patch失效
+            # 必须用时调用 否则 可能存在 gevent patch前 threading就已经被导入
+            # 导致的Rlock patch失效
             import threading
 
             self.reset_lock = threading.RLock()

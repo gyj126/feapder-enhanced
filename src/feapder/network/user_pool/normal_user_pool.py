@@ -83,8 +83,10 @@ class NormalUserPool(UserPoolInterface):
               `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
               `{self._username_key}` varchar(50) DEFAULT NULL COMMENT '用户名',
               `{self._password_key}` varchar(255) DEFAULT NULL COMMENT '密码',
-              `{self._login_state_key}` int(11) DEFAULT '0' COMMENT '登录状态（0未登录 1已登录）',
-              `{self._lock_state_key}` int(11) DEFAULT '0' COMMENT '账号是否被封（0 未封 1 被封）',
+              `{self._login_state_key}` int(11) DEFAULT '0'
+                COMMENT '登录状态（0未登录 1已登录）',
+              `{self._lock_state_key}` int(11) DEFAULT '0'
+                COMMENT '账号是否被封（0 未封 1 被封）',
               PRIMARY KEY (`id`),
               UNIQUE KEY `username` (`username`) USING BTREE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -95,7 +97,11 @@ class NormalUserPool(UserPoolInterface):
         """返回用户信息
         @return: yield username, password
         """
-        sql = f"select id, {self._username_key}, {self._password_key} from {self._table_userbase} where {self._lock_state_key} != 1 and {self._login_state_key} != 1"
+        sql = (
+            f"select id, {self._username_key}, {self._password_key} from "
+            f"{self._table_userbase} where {self._lock_state_key} != 1 and "
+            f"{self._login_state_key} != 1"
+        )
 
         for id, username, password in self._mysqldb.find(sql):
             yield NormalUser(user_id=id, username=username, password=password)
@@ -120,7 +126,10 @@ class NormalUserPool(UserPoolInterface):
         log.debug("add %s", user)
         self._redisdb.hset(self._tab_user_pool, user.user_id, user.to_dict())
 
-        sql = f"update {self._table_userbase} set {self._login_state_key} = 1 where id = {user.user_id}"
+        sql = (
+            f"update {self._table_userbase} set {self._login_state_key} = 1 where id = "
+            f"{user.user_id}"
+        )
         self._mysqldb.update(sql)
 
     def get_user(self, block=True) -> NormalUser | None:
@@ -130,7 +139,8 @@ class NormalUserPool(UserPoolInterface):
                 user_str = None
                 if user_id:
                     user_str = self._redisdb.hget(self._tab_user_pool, user_id)
-                    # 如果没取到user，可能是其他爬虫将此用户删除了，需要重刷新本地缓存的用户id
+                    # 如果没取到user，可能是其他爬虫将此用户删除了，
+                    # 需要重刷新本地缓存的用户id
                     if not user_str:
                         self._load_users_id()
                         continue
@@ -152,13 +162,19 @@ class NormalUserPool(UserPoolInterface):
         self._redisdb.hdel(self._tab_user_pool, user_id)
         self._load_users_id()
 
-        sql = f"update {self._table_userbase} set {self._login_state_key} = 0 where id = {user_id}"
+        sql = (
+            f"update {self._table_userbase} set {self._login_state_key} = 0 where id = "
+            f"{user_id}"
+        )
 
         self._mysqldb.update(sql)
 
     def tag_user_locked(self, user_id: int):
         """标记用户被封堵"""
-        sql = f"update {self._table_userbase} set {self._lock_state_key} = 1 where id = {user_id}"
+        sql = (
+            f"update {self._table_userbase} set {self._lock_state_key} = 1 where id = "
+            f"{user_id}"
+        )
 
         self._mysqldb.update(sql)
 

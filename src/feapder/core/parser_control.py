@@ -64,7 +64,8 @@ def fetch(request, parser):
 
         if not isinstance(request_temp, Request):
             raise Exception(
-                f"download_midware need return a request, but received type: {type(request_temp)}"
+                "download_midware need return a request, but received type: "
+                f"{type(request_temp)}"
             )
         if response is None:
             response = (
@@ -223,8 +224,9 @@ class ParserControl(threading.Thread):
                         results = parser.parse(request, response)
 
                     if results and not isinstance(results, Iterable):
+                        callback_name = request.callback or "parse"
                         raise Exception(
-                            f"{parser.name}.{request.callback or 'parse'}返回值必须可迭代"
+                            f"{parser.name}.{callback_name}返回值必须可迭代"
                         )
 
                     # 标识上一个result是什么
@@ -262,7 +264,10 @@ class ParserControl(threading.Thread):
                                 self._item_buffer.put_item(result)
                                 del_request_redis_after_item_to_db = True
 
-                            else:  # result_type == 1: # request 的 callback，buffer里的request均入库后再执行。可能有的parser直接返回callback
+                            # result_type == 1: # request 的 callback，
+                            # buffer里的request均入库后再执行。
+                            # 可能有的parser直接返回callback
+                            else:
                                 self._request_buffer.put_request(result)
                                 del_request_redis_after_request_to_db = True
 
@@ -280,7 +285,8 @@ class ParserControl(threading.Thread):
                                 or "parse",
                             )
                             raise TypeError(
-                                f"{function_name} result expect Request、Item or callback, bug get type: {type(result)}"
+                                f"{function_name} result expect Request、Item or "
+                                f"callback, bug get type: {type(result)}"
                             )
 
                 except Exception as e:
@@ -609,7 +615,8 @@ class AirSpiderParserControl(ParserControl):
                 self._item_buffer.put_item(result)
             elif result is not None:
                 raise TypeError(
-                    f"{parser.name}.failed_request 只能返回 Request、Item 或 callback，实际返回: {type(result)}"
+                    f"{parser.name}.failed_request 只能返回 Request、Item 或 "
+                    f"callback，实际返回: {type(result)}"
                 )
 
     def deal_request(self, request):
@@ -655,8 +662,9 @@ class AirSpiderParserControl(ParserControl):
                         results = parser.parse(request, response)
 
                     if results and not isinstance(results, Iterable):
+                        callback_name = request.callback or "parse"
                         raise Exception(
-                            f"{parser.name}.{request.callback or 'parse'}返回值必须可迭代"
+                            f"{parser.name}.{callback_name}返回值必须可迭代"
                         )
 
                     # 此处判断是request 还是 item
@@ -688,7 +696,8 @@ class AirSpiderParserControl(ParserControl):
                                 or "parse",
                             )
                             raise TypeError(
-                                f"{function_name} result expect Request or Item, bug get type: {type(result)}"
+                                f"{function_name} result expect Request or Item, "
+                                f"bug get type: {type(result)}"
                             )
 
                 except Exception as e:

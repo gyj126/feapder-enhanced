@@ -98,7 +98,8 @@ class MysqlFileDedup(FileDedup):
         sql = (
             f"CREATE TABLE IF NOT EXISTS `{self._table}` ("
             f"  `id` int(11) NOT NULL AUTO_INCREMENT,"
-            f"  `url` text NOT NULL COMMENT '去重键（默认为URL，签名URL时为归一化后的稳定键）',"
+            f"  `url` text NOT NULL "
+            f"COMMENT '去重键（默认为URL，签名URL时为归一化后的稳定键）',"
             f"  `url_hash` char(32) NOT NULL COMMENT '去重键的MD5哈希',"
             f"  `result_url` text COMMENT '文件存储位置',"
             f"  `create_time` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,"
@@ -122,7 +123,8 @@ class MysqlFileDedup(FileDedup):
     def set(self, url, result_url):
         url_hash = self.hash_url(url)
         sql = (
-            f"INSERT INTO `{self._table}` (`url`, `url_hash`, `result_url`) VALUES (%s, %s, %s) "
+            f"INSERT INTO `{self._table}` (`url`, `url_hash`, `result_url`) "
+            f"VALUES (%s, %s, %s) "
             f"ON DUPLICATE KEY UPDATE `result_url` = VALUES(`result_url`)"
         )
         self._mysqldb.execute(sql, params=(url, url_hash, result_url))
