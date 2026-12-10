@@ -32,8 +32,7 @@ class MemoryDB:
         :return:
         """
         try:
-            item = self.priority_queue.get(timeout=1)
-            return item
+            return self.priority_queue.get(timeout=1)
         except:
             return None
 

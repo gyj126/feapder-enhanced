@@ -17,9 +17,7 @@ from .create_init import CreateInit
 
 def deal_file_info(file):
     file = file.replace("{DATE}", tools.get_current_date())
-    file = file.replace("{USER}", os.getenv("FEAPDER_USER") or getpass.getuser())
-
-    return file
+    return file.replace("{USER}", os.getenv("FEAPDER_USER") or getpass.getuser())
 
 
 class CreateSpider:
@@ -67,15 +65,12 @@ class CreateSpider:
             os.path.join(__file__, "../../../templates", template_path)
         )
         with open(template_path, encoding="utf-8") as file:
-            spider_template = file.read()
-
-        return spider_template
+            return file.read()
 
     def create_spider(self, spider_template, spider_name, file_name):
         spider_template = spider_template.replace("${spider_name}", spider_name)
         spider_template = spider_template.replace("${file_name}", file_name)
-        spider_template = deal_file_info(spider_template)
-        return spider_template
+        return deal_file_info(spider_template)
 
     def save_spider_to_file(self, spider, spider_name, file_name):
         if os.path.exists(file_name):

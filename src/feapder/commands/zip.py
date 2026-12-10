@@ -15,10 +15,7 @@ import zipfile
 
 
 def is_ignore_file(ignore_files: list, filename):
-    for ignore_file in ignore_files:
-        if re.search(ignore_file, filename):
-            return True
-    return False
+    return any(re.search(ignore_file, filename) for ignore_file in ignore_files)
 
 
 def zip(
@@ -62,8 +59,7 @@ def parse_args():
     parser.add_argument("-I", help="忽略文件夹，逗号分隔，支持正则 ", metavar="")
     parser.add_argument("-o", help="输出路径，默认为当前目录", metavar="")
 
-    args = parser.parse_args()
-    return args
+    return parser.parse_args()
 
 
 def main():

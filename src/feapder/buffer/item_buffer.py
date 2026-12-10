@@ -354,9 +354,8 @@ class ItemBuffer(threading.Thread):
                 self.redis_db.zrem(self._table_request, requests)
 
             # 去重入库
-            if setting.ITEM_FILTER_ENABLE:
-                if items_fingerprints:
-                    self.__class__.dedup.add(items_fingerprints, skip_check=True)
+            if setting.ITEM_FILTER_ENABLE and items_fingerprints:
+                self.__class__.dedup.add(items_fingerprints, skip_check=True)
         else:
             failed_items["requests"] = requests
 
@@ -382,7 +381,7 @@ class ItemBuffer(threading.Thread):
                 if requests:
                     tip.append("不删除任务")
                     exists = self.redis_db.zexists(self._table_request, requests)
-                    for exist, request in zip(exists, requests):
+                    for exist, _request in zip(exists, requests):
                         if exist:
                             self.redis_db.zadd(self._table_request, requests, 300)
 

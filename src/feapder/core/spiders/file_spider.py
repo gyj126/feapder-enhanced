@@ -361,6 +361,7 @@ class FileSpider(TaskSpider):
 
         if response.status_code >= 400:
             raise Exception(f"文件下载HTTP {response.status_code} url={request.url}")
+        return None
 
     def on_file_downloaded(self, request):
         """单个文件下载成功的回调，用户可重写
@@ -980,8 +981,7 @@ return {0, total, success, fail, skipped, dup}
             stats = FileTaskStats(
                 success=success, fail=fail, skipped=skipped, dup=dup, total=total
             )
-            for item in self.on_task_all_done(task, result, stats) or []:
-                yield item
+            yield from self.on_task_all_done(task, result, stats) or []
         except Exception as e:
             log.error("任务%s on_task_all_done异常 error=%s", task_id, e)
             log.warning("任务%s 状态未更新, 请检查on_task_all_done实现", task_id)
@@ -1068,20 +1068,20 @@ return {0, total, success, fail, skipped, dup}
 class DebugFileSpider(FileSpider):
     """Debug 文件下载爬虫"""
 
-    __debug_custom_setting__ = dict(
-        COLLECTOR_TASK_COUNT=1,
-        SPIDER_THREAD_COUNT=1,
-        SPIDER_SLEEP_TIME=0,
-        SPIDER_MAX_RETRY_TIMES=10,
-        REQUEST_LOST_TIMEOUT=600,
-        PROXY_ENABLE=False,
-        RETRY_FAILED_REQUESTS=False,
-        SAVE_FAILED_REQUEST=False,
-        ITEM_FILTER_ENABLE=False,
-        REQUEST_FILTER_ENABLE=False,
-        OSS_UPLOAD_TABLES=(),
-        DELETE_KEYS=True,
-    )
+    __debug_custom_setting__ = {
+        "COLLECTOR_TASK_COUNT": 1,
+        "SPIDER_THREAD_COUNT": 1,
+        "SPIDER_SLEEP_TIME": 0,
+        "SPIDER_MAX_RETRY_TIMES": 10,
+        "REQUEST_LOST_TIMEOUT": 600,
+        "PROXY_ENABLE": False,
+        "RETRY_FAILED_REQUESTS": False,
+        "SAVE_FAILED_REQUEST": False,
+        "ITEM_FILTER_ENABLE": False,
+        "REQUEST_FILTER_ENABLE": False,
+        "OSS_UPLOAD_TABLES": (),
+        "DELETE_KEYS": True,
+    }
 
     def __init__(
         self,
@@ -1143,8 +1143,7 @@ class DebugFileSpider(FileSpider):
     def get_todo_task_from_mysql(self):
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
         sql = f"select {task_keys} from {self._task_table} where id={self._task_id}"
-        tasks = self._mysqldb.find(sql)
-        return tasks
+        return self._mysqldb.find(sql)
 
     def save_cached(self, request, response, table):
         pass
@@ -1163,6 +1162,7 @@ class DebugFileSpider(FileSpider):
             update_item.name_underline = self._task_table + "_item"
 
             return update_item
+        return None
 
     def run(self):
         self.start_monitor_task()

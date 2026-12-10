@@ -18,8 +18,7 @@ class RequestsDownloader(Downloader):
         response = requests.request(
             request.method, request.url, **request.requests_kwargs
         )
-        response = Response(response)
-        return response
+        return Response(response)
 
 
 class RequestsSessionDownloader(Downloader):
@@ -40,5 +39,4 @@ class RequestsSessionDownloader(Downloader):
         response = self._session.request(
             request.method, request.url, **request.requests_kwargs
         )
-        response = Response(response)
-        return response
+        return Response(response)

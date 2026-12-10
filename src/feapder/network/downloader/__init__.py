@@ -1,11 +1,9 @@
+import contextlib
+
 from ._requests import RequestsDownloader, RequestsSessionDownloader
 
 # 下面是非必要依赖
-try:
+with contextlib.suppress(ModuleNotFoundError):
     from ._selenium import SeleniumDownloader
-except ModuleNotFoundError:
-    pass
-try:
+with contextlib.suppress(ModuleNotFoundError):
     from ._playwright import PlaywrightDownloader
-except ModuleNotFoundError:
-    pass

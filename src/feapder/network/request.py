@@ -61,25 +61,25 @@ class Request:
         "json",
     }
 
-    _DEFAULT_KEY_VALUE_ = dict(
-        url="",
-        method=None,
-        retry_times=0,
-        priority=300,
-        parser_name=None,
-        callback=None,
-        validate=None,
-        filter_repeat=True,
-        auto_request=True,
-        request_sync=False,
-        use_session=None,
-        random_user_agent=True,
-        download_midware=None,
-        is_abandoned=False,
-        render=False,
-        render_time=0,
-        make_absolute_links=None,
-    )
+    _DEFAULT_KEY_VALUE_ = {
+        "url": "",
+        "method": None,
+        "retry_times": 0,
+        "priority": 300,
+        "parser_name": None,
+        "callback": None,
+        "validate": None,
+        "filter_repeat": True,
+        "auto_request": True,
+        "request_sync": False,
+        "use_session": None,
+        "random_user_agent": True,
+        "download_midware": None,
+        "is_abandoned": False,
+        "render": False,
+        "render_time": 0,
+        "make_absolute_links": None,
+    }
 
     _CUSTOM_PROPERTIES_ = {
         "requests_kwargs",
@@ -422,6 +422,7 @@ class Request:
             return re.sub(
                 "http.*?//", "", proxies.get("http", "") or proxies.get("https", "")
             )
+        return None
 
     def del_proxy(self):
         proxy = self.get_proxy()

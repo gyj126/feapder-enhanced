@@ -51,7 +51,7 @@ REDISDB_IP_PORTS = os.getenv("REDISDB_IP_PORTS")
 REDISDB_USER_PASS = os.getenv("REDISDB_USER_PASS")
 REDISDB_DB = int(os.getenv("REDISDB_DB", 0))
 # 连接redis时携带的其他参数，如ssl=True
-REDISDB_KWARGS = dict()
+REDISDB_KWARGS = {}
 # 适用于redis哨兵模式
 REDISDB_SERVICE_NAME = os.getenv("REDISDB_SERVICE_NAME")
 
@@ -85,44 +85,44 @@ SPIDER_AUTO_START_REQUESTS = True
 KEEP_ALIVE = False  # 爬虫是否常驻
 
 # 浏览器渲染
-WEBDRIVER = dict(
-    pool_size=1,  # 浏览器的数量
-    load_images=True,  # 是否加载图片
-    user_agent=None,  # 字符串 或 无参函数，返回值为user_agent
-    proxy=None,  # xxx.xxx.xxx.xxx:xxxx 或 无参函数，返回值为代理地址
-    headless=False,  # 是否为无头浏览器
-    driver_type="CHROME",  # CHROME、EDGE、PHANTOMJS、FIREFOX
-    timeout=30,  # 请求超时时间
-    window_size=(1024, 800),  # 窗口大小
-    executable_path=None,  # 浏览器路径，默认为默认路径
-    render_time=0,  # 渲染时长，即打开网页等待指定时间后再获取源码
-    custom_argument=[
+WEBDRIVER = {
+    "pool_size": 1,  # 浏览器的数量
+    "load_images": True,  # 是否加载图片
+    "user_agent": None,  # 字符串 或 无参函数，返回值为user_agent
+    "proxy": None,  # xxx.xxx.xxx.xxx:xxxx 或 无参函数，返回值为代理地址
+    "headless": False,  # 是否为无头浏览器
+    "driver_type": "CHROME",  # CHROME、EDGE、PHANTOMJS、FIREFOX
+    "timeout": 30,  # 请求超时时间
+    "window_size": (1024, 800),  # 窗口大小
+    "executable_path": None,  # 浏览器路径，默认为默认路径
+    "render_time": 0,  # 渲染时长，即打开网页等待指定时间后再获取源码
+    "custom_argument": [
         "--ignore-certificate-errors",
         "--disable-blink-features=AutomationControlled",
     ],  # 自定义浏览器渲染参数
-    xhr_url_regexes=None,  # 拦截xhr接口，支持正则，数组类型
-    auto_install_driver=True,  # 自动下载浏览器驱动 支持chrome 和 firefox
-    download_path=None,  # 下载文件的路径
-    use_stealth_js=False,  # 使用stealth.min.js隐藏浏览器特征
-)
+    "xhr_url_regexes": None,  # 拦截xhr接口，支持正则，数组类型
+    "auto_install_driver": True,  # 自动下载浏览器驱动 支持chrome 和 firefox
+    "download_path": None,  # 下载文件的路径
+    "use_stealth_js": False,  # 使用stealth.min.js隐藏浏览器特征
+}
 
-PLAYWRIGHT = dict(
-    user_agent=None,  # 字符串 或 无参函数，返回值为user_agent
-    proxy=None,  # xxx.xxx.xxx.xxx:xxxx 或 无参函数，返回值为代理地址
-    headless=False,  # 是否为无头浏览器
-    driver_type="chromium",  # chromium、firefox、webkit
-    timeout=30,  # 请求超时时间
-    window_size=(1024, 800),  # 窗口大小
-    executable_path=None,  # 浏览器路径，默认为默认路径
-    download_path=None,  # 下载文件的路径
-    render_time=0,  # 渲染时长，即打开网页等待指定时间后再获取源码
-    wait_until="networkidle",  # 等待页面加载完成的事件,可选值："commit", "domcontentloaded", "load", "networkidle"
-    use_stealth_js=False,  # 使用stealth.min.js隐藏浏览器特征
-    page_on_event_callback=None,  # page.on() 事件的回调 如 page_on_event_callback={"dialog": lambda dialog: dialog.accept()}
-    storage_state_path=None,  # 保存浏览器状态的路径
-    url_regexes=None,  # 拦截接口，支持正则，数组类型
-    save_all=False,  # 是否保存所有拦截的接口, 配合url_regexes使用，为False时只保存最后一次拦截的接口
-)
+PLAYWRIGHT = {
+    "user_agent": None,  # 字符串 或 无参函数，返回值为user_agent
+    "proxy": None,  # xxx.xxx.xxx.xxx:xxxx 或 无参函数，返回值为代理地址
+    "headless": False,  # 是否为无头浏览器
+    "driver_type": "chromium",  # chromium、firefox、webkit
+    "timeout": 30,  # 请求超时时间
+    "window_size": (1024, 800),  # 窗口大小
+    "executable_path": None,  # 浏览器路径，默认为默认路径
+    "download_path": None,  # 下载文件的路径
+    "render_time": 0,  # 渲染时长，即打开网页等待指定时间后再获取源码
+    "wait_until": "networkidle",  # 等待页面加载完成的事件,可选值："commit", "domcontentloaded", "load", "networkidle"
+    "use_stealth_js": False,  # 使用stealth.min.js隐藏浏览器特征
+    "page_on_event_callback": None,  # page.on() 事件的回调 如 page_on_event_callback={"dialog": lambda dialog: dialog.accept()}
+    "storage_state_path": None,  # 保存浏览器状态的路径
+    "url_regexes": None,  # 拦截接口，支持正则，数组类型
+    "save_all": False,  # 是否保存所有拦截的接口, 配合url_regexes使用，为False时只保存最后一次拦截的接口
+}
 
 # 爬虫启动时，重新抓取失败的requests
 RETRY_FAILED_REQUESTS = False
@@ -181,14 +181,14 @@ MAKE_ABSOLUTE_LINKS = True  # 自动转成绝对连接
 
 # 去重
 ITEM_FILTER_ENABLE = False  # item 去重
-ITEM_FILTER_SETTING = dict(
-    filter_type=1  # 永久去重（BloomFilter） = 1 、内存去重（MemoryFilter） = 2、 临时去重（ExpireFilter）= 3、轻量去重（LiteFilter）= 4
-)
+ITEM_FILTER_SETTING = {
+    "filter_type": 1  # 永久去重（BloomFilter） = 1 、内存去重（MemoryFilter） = 2、 临时去重（ExpireFilter）= 3、轻量去重（LiteFilter）= 4
+}
 REQUEST_FILTER_ENABLE = False  # request 去重
-REQUEST_FILTER_SETTING = dict(
-    filter_type=3,  # 永久去重（BloomFilter） = 1 、内存去重（MemoryFilter） = 2、 临时去重（ExpireFilter）= 3、 轻量去重（LiteFilter）= 4
-    expire_time=2592000,  # 过期时间1个月
-)
+REQUEST_FILTER_SETTING = {
+    "filter_type": 3,  # 永久去重（BloomFilter） = 1 、内存去重（MemoryFilter） = 2、 临时去重（ExpireFilter）= 3、 轻量去重（LiteFilter）= 4
+    "expire_time": 2592000,  # 过期时间1个月
+}
 
 # 报警 支持钉钉、飞书、企业微信、邮件
 # 钉钉报警
@@ -267,7 +267,7 @@ INFLUXDB_BUCKET = os.getenv("INFLUXDB_BUCKET", "crawler")
 # 监控数据存储的表名（measurement），所有爬虫共用，通过 project/spider tag 区分
 INFLUXDB_MEASUREMENT = os.getenv("INFLUXDB_MEASUREMENT", "crawler")
 # 打点监控其他参数，若这里也配置了influxdb的参数, 则会覆盖外面的配置
-METRICS_OTHER_ARGS = dict(bucket_retention_duration="180d", emit_interval=10)
+METRICS_OTHER_ARGS = {"bucket_retention_duration": "180d", "emit_interval": 10}
 # 运行状态打点（在线/运行时长/内存）上报间隔，单位秒
 METRICS_RUNTIME_INTERVAL = int(os.getenv("METRICS_RUNTIME_INTERVAL", 10))
 

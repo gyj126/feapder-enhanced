@@ -75,6 +75,7 @@ class NormalUserPool(UserPoolInterface):
 
         if self._users_id:
             return self._users_id.pop()
+        return None
 
     def _create_userbase(self):
         sql = f"""

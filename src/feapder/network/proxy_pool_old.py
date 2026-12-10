@@ -27,11 +27,10 @@ def get_proxies_by_host(host, port):
 
 
 def get_proxies_by_id(proxy_id):
-    proxies = {
+    return {
         "http": f"http://{proxy_id}",
         "https": f"http://{proxy_id}",
     }
-    return proxies
 
 
 def get_proxy_from_url(**kwargs):
@@ -182,7 +181,7 @@ def check_proxy(
                 ok = 1
             except Exception as e:
                 if show_error_log:
-                    logger.debug(f"check proxy failed: {e} {ip}:{port}")
+                    logger.debug("check proxy failed: %s %s:%s", e, ip, port)
             sk.close()
     else:
         if not proxies:
@@ -198,7 +197,7 @@ def check_proxy(
             r.close()
         except Exception as e:
             if show_error_log:
-                logger.debug(f"check proxy failed: {e} {ip}:{port} {proxies}")
+                logger.debug("check proxy failed: %s %s:%s %s", e, ip, port, proxies)
     return ok
 
 
@@ -280,23 +279,21 @@ class ProxyItem:
         :return:
         """
         if self.use_num > self.max_proxy_use_num > 0:
-            self.logger.debug(f"代理达到最大使用次数: {self.use_num} {self.proxies}")
+            self.logger.debug("代理达到最大使用次数: %s %s", self.use_num, self.proxies)
             return 0
         if self.flag == -1:
-            self.logger.debug(f"代理被标记 -1 丢弃 {self.proxies}")
+            self.logger.debug("代理被标记 -1 丢弃 %s", self.proxies)
             return 0
         if self.delay > 0 and self.flag == 1:
             if time.time() - self.flag_ts < self.delay:
-                self.logger.debug(f"代理被标记 1 延迟 {self.proxies}")
+                self.logger.debug("代理被标记 1 延迟 %s", self.proxies)
                 return 2
             self.flag = 0
-            self.logger.debug(f"延迟代理释放: {self.proxies}")
-        if self.use_interval:
-            if time.time() - self.use_ts < self.use_interval:
-                return 2
-        if not force:
-            if time.time() - self.update_ts < self.check_interval:
-                return 1
+            self.logger.debug("延迟代理释放: %s", self.proxies)
+        if self.use_interval and time.time() - self.use_ts < self.use_interval:
+            return 2
+        if not force and time.time() - self.update_ts < self.check_interval:
+            return 1
         if self.valid_timeout > 0:
             ok = check_proxy(
                 proxies=self.proxies,
@@ -600,7 +597,7 @@ class ProxyPool(ProxyPoolBase):
                     self.reset_fast_count += 1
                     if self.reset_fast_count % 10 == 0:
                         self.logger.debug(
-                            f"代理池重置的太快了:) {self.reset_fast_count}"
+                            "代理池重置的太快了:) %s", self.reset_fast_count
                         )
                         time.sleep(1)
                 else:
@@ -618,7 +615,11 @@ class ProxyPool(ProxyPoolBase):
                     self.last_reset_time = time.time()
                     self.no_valid_proxy_times = 0
                     self.logger.debug(
-                        f"重置代理池成功: 获取{len(proxies_list)}, 成功添加{_valid_count}, 失效{len(self.invalid_proxy_dict)},  当前代理数{len(self.proxy_dict)},"
+                        "重置代理池成功: 获取%s, 成功添加%s, 失效%s,  当前代理数%s,",
+                        len(proxies_list),
+                        _valid_count,
+                        len(self.invalid_proxy_dict),
+                        len(self.proxy_dict),
                     )
         return
 

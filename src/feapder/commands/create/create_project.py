@@ -15,9 +15,7 @@ import feapder.utils.tools as tools
 
 def deal_file_info(file):
     file = file.replace("{DATE}", tools.get_current_date())
-    file = file.replace("{USER}", os.getenv("FEAPDER_USER") or getpass.getuser())
-
-    return file
+    return file.replace("{USER}", os.getenv("FEAPDER_USER") or getpass.getuser())
 
 
 class CreateProject:

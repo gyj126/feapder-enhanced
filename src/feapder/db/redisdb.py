@@ -215,6 +215,7 @@ class RedisDB:
 
         else:
             return self._redis.sadd(table, values)
+        return None
 
     def sget(self, table, count=1, is_pop=True):
         """返回 list 如 ['1'] 或 []
@@ -563,6 +564,7 @@ class RedisDB:
 
         else:
             return self._redis.lpush(table, values)
+        return None
 
     def lpop(self, table, count=1):
         """@summary:
@@ -672,9 +674,7 @@ class RedisDB:
 
                     """
         cmd = self._redis.register_script(lua)
-        res = cmd(keys=[table], args=[key])
-
-        return res
+        return cmd(keys=[table], args=[key])
 
     def hgetall(self, table):
         return self._redis.hgetall(table)

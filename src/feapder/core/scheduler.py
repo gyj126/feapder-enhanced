@@ -265,7 +265,7 @@ class Scheduler(TailThread):
         self._collector.start()
 
         # 启动parser control
-        for i in range(self._thread_count):
+        for _i in range(self._thread_count):
             parser_control = self._parser_control_obj(
                 self._collector,
                 self._redis_key,
@@ -297,7 +297,7 @@ class Scheduler(TailThread):
 
     def all_thread_is_done(self):
         # 降低偶然性, 因为各个环节不是并发的，很有可能当时状态为假，但检测下一条时该状态为真。一次检测很有可能遇到这种偶然性
-        for i in range(3):
+        for _i in range(3):
             # 检测 collector 状态
             if (
                 self._collector.is_collector_task()

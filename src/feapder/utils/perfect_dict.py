@@ -15,10 +15,7 @@ def ensure_value(value):
         for v in value:
             _value.append(ensure_value(v))
 
-        if isinstance(value, tuple):
-            value = tuple(_value)
-        else:
-            value = _value
+        value = tuple(_value) if isinstance(value, tuple) else _value
 
     if isinstance(value, dict):
         return PerfectDict(value)
@@ -69,10 +66,7 @@ class PerfectDict(dict):
         self.__values__ = _values or list(self.__dict__.values())
 
     def __getitem__(self, key):
-        if isinstance(key, int):
-            value = self.__values__[key]
-        else:
-            value = self.__dict__[key]
+        value = self.__values__[key] if isinstance(key, int) else self.__dict__[key]
 
         return ensure_value(value)
 

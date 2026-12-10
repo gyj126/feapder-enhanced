@@ -76,18 +76,12 @@ class WebDriverPool:
                     driver = self.create_driver(user_agent, proxy)
                     self.queue.put(driver)
                     self.driver_count += 1
-        elif self.thread_safe:
-            if not self.driver:
-                driver = self.create_driver(user_agent, proxy)
-                self.driver = driver
-                self.driver_count += 1
+        elif self.thread_safe and not self.driver:
+            driver = self.create_driver(user_agent, proxy)
+            self.driver = driver
+            self.driver_count += 1
 
-        if self.thread_safe:
-            driver = self.driver
-        else:
-            driver = self.queue.get()
-
-        return driver
+        return self.driver if self.thread_safe else self.queue.get()
 
     def put(self, driver):
         if not self.thread_safe:

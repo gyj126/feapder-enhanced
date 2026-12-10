@@ -167,10 +167,7 @@ class MongoDB:
                 # 更新指定的列
                 if update_columns_value:
                     # 使用指定的值更新
-                    doc = {
-                        key: value
-                        for key, value in zip(update_columns, update_columns_value)
-                    }
+                    doc = dict(zip(update_columns, update_columns_value))
                 else:
                     # 使用数据本身的值更新
                     doc = {key: data[key] for key in update_columns}
@@ -250,12 +247,7 @@ class MongoDB:
                         # 更新指定的列
                         if update_columns_value:
                             # 使用指定的值更新
-                            doc = {
-                                key: value
-                                for key, value in zip(
-                                    update_columns, update_columns_value
-                                )
-                            }
+                            doc = dict(zip(update_columns, update_columns_value))
                         else:
                             # 使用数据本身的值更新
                             doc = {key: data.get(key) for key in update_columns}
@@ -466,8 +458,7 @@ class MongoDB:
         index_name = re.search(r"index: (\w+)", duplicate_errmsg).group(1)
         index_keys = self.get_index_key(coll_name, index_name)
 
-        condition = {key: data.get(key) for key in index_keys}
-        return condition
+        return {key: data.get(key) for key in index_keys}
 
     def __getattr__(self, name):
         return getattr(self.db, name)

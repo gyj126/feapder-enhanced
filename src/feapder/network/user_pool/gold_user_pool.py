@@ -101,16 +101,17 @@ class GoldUserPool(UserPoolInterface):
 
         if self._users_id:
             return self._users_id.pop()
+        return None
 
     def login(self, user: GoldUser) -> GoldUser:
         """登录 生产cookie"""
         raise NotImplementedError
 
-    def get_user_by_id(self, user_id: str) -> GoldUser:
+    def get_user_by_id(self, user_id: str) -> GoldUser | None:
         user_str = self._redisdb.hget(self._tab_user_pool, user_id)
         if user_str:
-            user = GoldUser(**eval(user_str))
-            return user
+            return GoldUser(**eval(user_str))
+        return None
 
     def get_user(
         self,

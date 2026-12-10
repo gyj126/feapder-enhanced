@@ -40,8 +40,7 @@ def parse_args():
         help="重试失败的item 如 feapder retry --item <redis_key>",
         metavar="",
     )
-    args = parser.parse_args()
-    return args
+    return parser.parse_args()
 
 
 def main():

@@ -111,9 +111,7 @@ class Dedup:
         @return: list / 单个值 (如果数据已存在 返回 0 否则返回 1, 可以理解为是否添加成功)
         """
         keys = self._deal_datas(datas)
-        is_added = self.dedup.add(keys, skip_check)
-
-        return is_added
+        return self.dedup.add(keys, skip_check)
 
     def get(self, datas: list[Any] | Any) -> list[Any] | Any:
         """检查数据是否存在
@@ -121,9 +119,7 @@ class Dedup:
         @return: list / 单个值 （存在返回1 不存在返回0)
         """
         keys = self._deal_datas(datas)
-        is_exists = self.dedup.get(keys)
-
-        return is_exists
+        return self.dedup.get(keys)
 
     def filter_exist_data(
         self,

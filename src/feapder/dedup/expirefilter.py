@@ -49,8 +49,7 @@ class ExpireFilter(BaseFilter):
         if self.current_timestamp - self.del_expire_key_time > self.expire_time:
             self.del_expire_key()
 
-        is_added = self.redis_db.zadd(self.name, keys, self.current_timestamp)
-        return is_added
+        return self.redis_db.zadd(self.name, keys, self.current_timestamp)
 
     def get(self, keys):
         is_exist = self.redis_db.zexists(self.name, keys)
