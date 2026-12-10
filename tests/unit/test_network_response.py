@@ -117,6 +117,16 @@ def test_encoding_setter_clears_cache():
     assert response.text != "<p>中文</p>"
 
 
+# 部分 Python 版本会把 gbk 归一化为其超集 gb18030
+GBK_FAMILY = {"gbk", "gb18030"}
+
+
+def same_encoding(actual, expected):
+    if expected in GBK_FAMILY:
+        return actual in GBK_FAMILY
+    return actual == expected
+
+
 @pytest.mark.parametrize(
     ("headers", "expected"),
     [
@@ -129,7 +139,7 @@ def test_encoding_setter_clears_cache():
 def test_headers_encoding(headers, expected):
     response = Response.from_text("x", headers=headers)
 
-    assert response._headers_encoding() == expected
+    assert same_encoding(response._headers_encoding(), expected)
 
 
 def test_encoding_falls_back_to_body_declaration():
@@ -137,7 +147,7 @@ def test_encoding_falls_back_to_body_declaration():
     response = Response.from_text(body, encoding="gbk")
     response._encoding = None
 
-    assert response.encoding == "gbk"
+    assert same_encoding(response.encoding, "gbk")
     assert "中文" in response.text
 
 
