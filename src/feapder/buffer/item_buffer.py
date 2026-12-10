@@ -360,19 +360,38 @@ class ItemBuffer(threading.Thread):
         callbacks: list[Callable[[], object]],
         items_fingerprints: list[str | None],
     ) -> None:
-        export_success = True
         self._is_adding_to_db = True
 
-        # 去重
         if setting.ITEM_FILTER_ENABLE:
             items, items_fingerprints = self.__dedup_items(items, items_fingerprints)
 
-        # 分捡（返回值包含 pipelines_dict）
         items_dict = self.__pick_items(items)
         update_items_dict = self.__pick_items(update_items, is_update_item=True)
+        failed_items = self._export_items(items_dict, update_items_dict)
 
-        # item批量入库
-        failed_items = {"add": [], "update": [], "requests": []}
+        if failed_items["add"] or failed_items["update"]:
+            failed_items["requests"] = requests
+            self._handle_export_failure(failed_items, callbacks, requests)
+        else:
+            self._finish_export(callbacks, requests, items_fingerprints)
+
+        self._is_adding_to_db = False
+
+    def _export_items(
+        self,
+        items_dict: dict[str, list[dict[str, Any]]],
+        update_items_dict: dict[str, list[dict[str, Any]]],
+    ) -> dict[str, list[Any]]:
+        """按表批量入库与更新，导出后两个字典均被清空。
+
+        Args:
+            items_dict: 表名与待入库数据。
+            update_items_dict: 表名与待更新数据。
+
+        Returns:
+            导出失败的数据，键为 add、update、requests，requests 由调用方填充。
+        """
+        failed_items: dict[str, list[Any]] = {"add": [], "update": [], "requests": []}
         while items_dict:
             table, datas = items_dict.popitem()
             used_pipelines = self._item_pipelines.get(table)
@@ -384,7 +403,6 @@ class ItemBuffer(threading.Thread):
             )
 
             if not self.__export_to_db(table, datas, used_pipelines=used_pipelines):
-                export_success = False
                 failed_items["add"].append({"table": table, "datas": datas})
 
         # 执行批量update
@@ -406,85 +424,101 @@ class ItemBuffer(threading.Thread):
                 update_keys=update_keys,
                 used_pipelines=used_pipelines,
             ):
-                export_success = False
                 failed_items["update"].append(
                     {"table": table, "datas": datas, "update_keys": update_keys}
                 )
 
-        if export_success:
-            # 执行回调
-            while callbacks:
-                try:
-                    callback = callbacks.pop(0)
-                    callback()
-                except Exception as e:
-                    log.exception(e)
+        return failed_items
 
-            # 删除做过的request
+    def _finish_export(
+        self,
+        callbacks: list[Callable[[], object]],
+        requests: list[str],
+        items_fingerprints: list[str | None],
+    ) -> None:
+        """导出成功后执行回调、删除已完成的 request 并写入去重库。"""
+        while callbacks:
+            try:
+                callback = callbacks.pop(0)
+                callback()
+            except Exception as e:
+                log.exception(e)
+
+        if requests:
+            self.redis_db.zrem(self._table_request, requests)
+
+        if setting.ITEM_FILTER_ENABLE and items_fingerprints:
+            self.__class__.dedup.add(items_fingerprints, skip_check=True)
+
+    def _handle_export_failure(
+        self,
+        failed_items: dict[str, list[Any]],
+        callbacks: list[Callable[[], object]],
+        requests: list[str],
+    ) -> None:
+        """导出失败时安排重试，超过重试次数则放弃并记录失败数据。"""
+        if self.export_retry_times > setting.EXPORT_DATA_MAX_RETRY_TIMES:
+            self._give_up_export(failed_items, requests)
+        else:
+            self._schedule_export_retry(callbacks, requests)
+
+        if self.export_falied_times > setting.EXPORT_DATA_MAX_FAILED_TIMES:
+            self._warn_export_failed()
+
+    def _give_up_export(
+        self, failed_items: dict[str, list[Any]], requests: list[str]
+    ) -> None:
+        """不再重试：分布式爬虫把失败数据记录到 Redis 并删除对应 request。"""
+        if self._redis_key != "air_spider":
+            self.redis_db.sadd(self._table_failed_items, failed_items)
             if requests:
                 self.redis_db.zrem(self._table_request, requests)
+            log.error(
+                "入库超过最大重试次数，不再重试，数据记录到redis %s",
+                self._table_failed_items,
+            )
+        self.export_retry_times = 0
 
-            # 去重入库
-            if setting.ITEM_FILTER_ENABLE and items_fingerprints:
-                self.__class__.dedup.add(items_fingerprints, skip_check=True)
-        else:
-            failed_items["requests"] = requests
+    def _schedule_export_retry(
+        self, callbacks: list[Callable[[], object]], requests: list[str]
+    ) -> None:
+        """保留回调与 request 等待重试，并累计失败次数。"""
+        tip = ["入库不成功"]
+        if callbacks:
+            tip.append("不执行回调")
+        if requests:
+            tip.append("不删除任务")
+            exists = self.redis_db.zexists(self._table_request, requests)
+            for exist, _request in zip(exists, requests):
+                if exist:
+                    self.redis_db.zadd(self._table_request, requests, 300)
 
-            if self.export_retry_times > setting.EXPORT_DATA_MAX_RETRY_TIMES:
-                if self._redis_key != "air_spider":
-                    # 失败的item记录到redis
-                    self.redis_db.sadd(self._table_failed_items, failed_items)
+        if setting.ITEM_FILTER_ENABLE:
+            tip.append("数据不入去重库")
 
-                    # 删除做过的request
-                    if requests:
-                        self.redis_db.zrem(self._table_request, requests)
+        if self._redis_key != "air_spider":
+            tip.append("将自动重试")
 
-                    log.error(
-                        "入库超过最大重试次数，不再重试，数据记录到redis %s",
-                        self._table_failed_items,
-                    )
-                self.export_retry_times = 0
+        log.error("，".join(tip))
 
-            else:
-                tip = ["入库不成功"]
-                if callbacks:
-                    tip.append("不执行回调")
-                if requests:
-                    tip.append("不删除任务")
-                    exists = self.redis_db.zexists(self._table_request, requests)
-                    for exist, _request in zip(exists, requests):
-                        if exist:
-                            self.redis_db.zadd(self._table_request, requests, 300)
+        self.export_falied_times += 1
+        if self._redis_key != "air_spider":
+            self.export_retry_times += 1
 
-                if setting.ITEM_FILTER_ENABLE:
-                    tip.append("数据不入去重库")
-
-                if self._redis_key != "air_spider":
-                    tip.append("将自动重试")
-
-                log.error("，".join(tip))
-
-                self.export_falied_times += 1
-
-                if self._redis_key != "air_spider":
-                    self.export_retry_times += 1
-
-            if self.export_falied_times > setting.EXPORT_DATA_MAX_FAILED_TIMES:
-                msg = (
-                    f"《{self._redis_key}》爬虫导出数据失败，失败次数："
-                    f"{self.export_falied_times}，请检查爬虫是否正常"
-                )
-                log.error(msg)
-                # 分布式爬虫由 Scheduler.check_task_status 统一告警，AirSpider 没有
-                # Scheduler，在此告警
-                if self._redis_key == "air_spider":
-                    tools.send_msg(
-                        msg=msg,
-                        level="warning",
-                        message_prefix=f"《{self._redis_key}》爬虫导出数据失败",
-                    )
-
-        self._is_adding_to_db = False
+    def _warn_export_failed(self) -> None:
+        """失败次数超限时记录错误；AirSpider 没有 Scheduler，在此直接告警。"""
+        msg = (
+            f"《{self._redis_key}》爬虫导出数据失败，失败次数："
+            f"{self.export_falied_times}，请检查爬虫是否正常"
+        )
+        log.error(msg)
+        # 分布式爬虫由 Scheduler.check_task_status 统一告警
+        if self._redis_key == "air_spider":
+            tools.send_msg(
+                msg=msg,
+                level="warning",
+                message_prefix=f"《{self._redis_key}》爬虫导出数据失败",
+            )
 
     def metric_datas(self, table: str, datas: list[dict[str, Any]]) -> None:
         """打点，记录总条数及每个 key 是否有值。

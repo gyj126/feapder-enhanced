@@ -16,6 +16,8 @@ import feapder.utils.tools as tools
 from feapder.db.mysqldb import MysqlDB
 from feapder.utils.tools import key2underline
 
+_COLUMN_TEMPLATE = "`{key}` {key_type} COMMENT '{comment}',\n                "
+
 
 class CreateTable:
     """读取剪切板中的 json，交互式生成 MySQL 建表语句并执行。"""
@@ -82,6 +84,43 @@ class CreateTable:
 
         return tools.get_json(text)
 
+    def _column_definitions(self, data: dict[str, object]) -> str:
+        """把 json 的每个字段转为建表语句中的列定义。
+
+        字段名转为下划线格式，名为 id 的字段改名为 data_id。
+        """
+        other_key = ""
+        for key, value in data.items():
+            column = key2underline(key)
+            comment = ""
+            if column == "id":
+                column = "data_id"
+                comment = "原始数据id"
+            other_key += _COLUMN_TEMPLATE.format(
+                key=column, key_type=self.get_key_type(value), comment=comment
+            )
+        return other_key
+
+    @staticmethod
+    def _ask_yes_no(prompt: str) -> bool:
+        """反复询问直到用户输入 y 或 n。"""
+        while True:
+            answer = input(prompt)
+            if answer in ("y", "n"):
+                return answer == "y"
+
+    def _ask_unique_index(self) -> str:
+        """交互式设置唯一索引，返回索引定义，不设置时返回空字符串。"""
+        while True:
+            if not self._ask_yes_no("是否设置唯一索引（y/n）:"):
+                return ""
+            unique = input("请设置唯一索引, 多个逗号间隔\n等待输入：\n").replace(
+                "，", ","
+            )
+            if unique:
+                columns = "`,`".join(unique.split(","))
+                return f"UNIQUE `idx` USING BTREE (`{columns}`) comment '',"
+
     def create(self, table_name: str) -> None:
         """生成并执行建表语句。
 
@@ -111,50 +150,14 @@ class CreateTable:
             ) COMMENT='';
         """
 
-        # print("请设置注释 回车跳过")
-        other_key = ""
-        for key, value in data.items():
-            key = key2underline(key)
-            comment = ""
-            if key == "id":
-                key = "data_id"
-                comment = "原始数据id"
-
-            key_type = self.get_key_type(value)
-
-            # comment = input("%s : %s  -> comment：" % (key, key_type))
-
-            other_key += f"`{key}` {key_type} COMMENT '{comment}',\n                "
-
+        other_key = self._column_definitions(data)
         print("\n")
-
-        while True:
-            yes = input("是否添加批次字段 batch_date（y/n）:")
-            if yes == "y":
-                other_key += (
-                    "`{key}` {key_type} COMMENT '{comment}',\n                ".format(
-                        key="batch_date", key_type="date", comment="批次时间"
-                    )
-                )
-                break
-            if yes == "n":
-                break
-
+        if self._ask_yes_no("是否添加批次字段 batch_date（y/n）:"):
+            other_key += _COLUMN_TEMPLATE.format(
+                key="batch_date", key_type="date", comment="批次时间"
+            )
         print("\n")
-
-        while True:
-            yes = input("是否设置唯一索引（y/n）:")
-            if yes == "y":
-                unique = input("请设置唯一索引, 多个逗号间隔\n等待输入：\n").replace(
-                    "，", ","
-                )
-                if unique:
-                    columns = "`,`".join(unique.split(","))
-                    unique = f"UNIQUE `idx` USING BTREE (`{columns}`) comment '',"
-                    break
-            elif yes == "n":
-                unique = ""
-                break
+        unique = self._ask_unique_index()
 
         sql = sql.format(
             db=setting.MYSQL_DB,

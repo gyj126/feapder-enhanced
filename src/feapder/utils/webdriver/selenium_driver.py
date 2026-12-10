@@ -280,35 +280,31 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
 
         return driver
 
-    def chrome_driver(self) -> RemoteWebDriver:
-        """创建 Chrome 浏览器驱动。"""
-        chrome_options = self.get_options(
-            webdriver.ChromeOptions(), "options", "chrome_options"
-        )
+    def _configure_chromium_options(self, options: Any) -> None:  # noqa: ANN401 Chrome 与 Edge 的 Options 类型不同
+        """按实例配置设置 Chrome/Edge 共用的启动参数。"""
         # 此步骤很重要，设置为开发者模式，防止被各大网站识别出来使用了Selenium
-        chrome_options.add_experimental_option("excludeSwitches", ["enable-automation"])
-        chrome_options.add_experimental_option("useAutomationExtension", False)
+        options.add_experimental_option("excludeSwitches", ["enable-automation"])
+        options.add_experimental_option("useAutomationExtension", False)
         # docker 里运行需要
-        chrome_options.add_argument("--no-sandbox")
-        from selenium.webdriver.chrome.service import Service
+        options.add_argument("--no-sandbox")
 
-        self.apply_capabilities(chrome_options, "desired_capabilities")
+        self.apply_capabilities(options, "desired_capabilities")
 
         if self._proxy:
-            chrome_options.add_argument(f"--proxy-server={self.get_proxy()}")
+            options.add_argument(f"--proxy-server={self.get_proxy()}")
         if self._user_agent:
-            chrome_options.add_argument(f"user-agent={self.get_user_agent()}")
+            options.add_argument(f"user-agent={self.get_user_agent()}")
         if not self._load_images:
-            chrome_options.add_experimental_option(
+            options.add_experimental_option(
                 "prefs", {"profile.managed_default_content_settings.images": 2}
             )
 
         if self._headless:
-            chrome_options.add_argument("--headless")
-            chrome_options.add_argument("--disable-gpu")
+            options.add_argument("--headless")
+            options.add_argument("--disable-gpu")
 
         if self._window_size:
-            chrome_options.add_argument(
+            options.add_argument(
                 f"--window-size={self._window_size[0]},{self._window_size[1]}"
             )
 
@@ -318,16 +314,15 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
                 "download.prompt_for_download": False,
                 "download.default_directory": self._download_path,
             }
-            chrome_options.add_experimental_option("prefs", prefs)
+            options.add_experimental_option("prefs", prefs)
 
         # 添加自定义的配置参数
         if self._custom_argument:
             for arg in self._custom_argument:
-                chrome_options.add_argument(arg)
+                options.add_argument(arg)
 
-        service = self.build_service(Service, ChromeDriverManager)
-        driver = self.create_driver(webdriver.Chrome, chrome_options, service)
-
+    def _setup_chromium_driver(self, driver: RemoteWebDriver) -> None:
+        """通过 CDP 为 Chrome/Edge 注入隐藏特征、XHR 拦截脚本并设置下载目录。"""
         # 隐藏浏览器特征
         if self._use_stealth_js:
             with open(
@@ -358,86 +353,30 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
                 {"behavior": "allow", "downloadPath": self._download_path},
             )
 
+    def chrome_driver(self) -> RemoteWebDriver:
+        """创建 Chrome 浏览器驱动。"""
+        from selenium.webdriver.chrome.service import Service
+
+        chrome_options = self.get_options(
+            webdriver.ChromeOptions(), "options", "chrome_options"
+        )
+        self._configure_chromium_options(chrome_options)
+        service = self.build_service(Service, ChromeDriverManager)
+        driver = self.create_driver(webdriver.Chrome, chrome_options, service)
+        self._setup_chromium_driver(driver)
         return driver
 
     def edge_driver(self) -> RemoteWebDriver:
         """创建 Edge 浏览器驱动。"""
+        from selenium.webdriver.edge.service import Service
+
         edge_options = self.get_options(
             webdriver.EdgeOptions(), "options", "edge_options"
         )
-        # 此步骤很重要，设置为开发者模式，防止被各大网站识别出来使用了Selenium
-        edge_options.add_experimental_option("excludeSwitches", ["enable-automation"])
-        edge_options.add_experimental_option("useAutomationExtension", False)
-        # docker 里运行需要
-        edge_options.add_argument("--no-sandbox")
-        from selenium.webdriver.edge.service import Service
-
-        self.apply_capabilities(edge_options, "desired_capabilities")
-
-        if self._proxy:
-            edge_options.add_argument(f"--proxy-server={self.get_proxy()}")
-        if self._user_agent:
-            edge_options.add_argument(f"user-agent={self.get_user_agent()}")
-        if not self._load_images:
-            edge_options.add_experimental_option(
-                "prefs", {"profile.managed_default_content_settings.images": 2}
-            )
-
-        if self._headless:
-            edge_options.add_argument("--headless")
-            edge_options.add_argument("--disable-gpu")
-
-        if self._window_size:
-            edge_options.add_argument(
-                f"--window-size={self._window_size[0]},{self._window_size[1]}"
-            )
-
-        if self._download_path:
-            os.makedirs(self._download_path, exist_ok=True)
-            prefs = {
-                "download.prompt_for_download": False,
-                "download.default_directory": self._download_path,
-            }
-            edge_options.add_experimental_option("prefs", prefs)
-
-        # 添加自定义的配置参数
-        if self._custom_argument:
-            for arg in self._custom_argument:
-                edge_options.add_argument(arg)
-
+        self._configure_chromium_options(edge_options)
         service = self.build_service(Service)
         driver = self.create_driver(webdriver.Edge, edge_options, service)
-
-        # 隐藏浏览器特征
-        if self._use_stealth_js:
-            with open(
-                os.path.join(os.path.dirname(__file__), "../js/stealth.min.js")
-            ) as f:
-                js = f.read()
-                driver.execute_cdp_cmd(
-                    "Page.addScriptToEvaluateOnNewDocument", {"source": js}
-                )
-
-        if self._xhr_url_regexes:
-            assert isinstance(self._xhr_url_regexes, list)
-            with open(
-                os.path.join(os.path.dirname(__file__), "../js/intercept.js")
-            ) as f:
-                js = f.read()
-            driver.execute_cdp_cmd(
-                "Page.addScriptToEvaluateOnNewDocument", {"source": js}
-            )
-            js = f"window.__urlRegexes = {self._xhr_url_regexes}"
-            driver.execute_cdp_cmd(
-                "Page.addScriptToEvaluateOnNewDocument", {"source": js}
-            )
-
-        if self._download_path:
-            driver.execute_cdp_cmd(
-                "Page.setDownloadBehavior",
-                {"behavior": "allow", "downloadPath": self._download_path},
-            )
-
+        self._setup_chromium_driver(driver)
         return driver
 
     def phantomjs_driver(self) -> RemoteWebDriver:

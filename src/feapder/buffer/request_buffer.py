@@ -210,23 +210,28 @@ class RequestBuffer(AirSpiderRequestBuffer, threading.Thread):
         if request_list:
             self._db.zadd(self._table_request, request_list, prioritys)
 
-        # 执行回调
         for callback in callbacks:
             try:
                 callback()
             except Exception as e:
                 log.exception(e)
 
-        # 删除已做任务
-        if self._del_requests_deque:
-            request_done_list = []
-            while self._del_requests_deque:
-                request_done_list.append(self._del_requests_deque.popleft())
-
-            # 去掉request_list中的requests， 否则可能会将刚添加的request删除
-            request_done_list = list(set(request_done_list) - set(request_list))
-
-            if request_done_list:
-                self._db.zrem(self._table_request, request_done_list)
-
+        self._delete_done_requests(request_list)
         self._is_adding_to_db = False
+
+    def _delete_done_requests(self, just_added: list[str]) -> None:
+        """从 Redis 中删除已完成的 request。
+
+        Args:
+            just_added: 本轮最后一批刚写入的 request，避免把它们误删。
+        """
+        if not self._del_requests_deque:
+            return
+
+        request_done_list = []
+        while self._del_requests_deque:
+            request_done_list.append(self._del_requests_deque.popleft())
+
+        request_done_list = list(set(request_done_list) - set(just_added))
+        if request_done_list:
+            self._db.zrem(self._table_request, request_done_list)

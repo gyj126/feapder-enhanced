@@ -2442,6 +2442,54 @@ def transform_lower_num(data_str: str) -> str:
     return data_str.replace("零", "0")
 
 
+def _format_time_ago(release_time: str) -> str | None:
+    """解析「x 年前/月前/周前/天前/小时前/分钟前」，无法匹配时返回 None。"""
+    now = datetime.datetime.now()
+    # (关键词, 正则, timedelta 关键字, 数量乘数)
+    patterns: tuple[tuple[str, str, str, int], ...] = (
+        ("年前", r"(\d+)\s*年前", "days", 365),
+        ("月前", r"(\d+)[\s个]*月前", "days", 30),
+        ("周前", r"(\d+)\s*周前", "days", 7),
+        ("天前", r"(\d+)\s*天前", "days", 1),
+        ("小时前", r"(\d+)\s*小时前", "hours", 1),
+        ("分钟前", r"(\d+)\s*分钟前", "minutes", 1),
+    )
+    for keyword, pattern, unit, factor in patterns:
+        if keyword not in release_time:
+            continue
+        count = int(re.compile(pattern).findall(release_time)[0]) * factor
+        delta = datetime.timedelta(**{unit: count})
+        return (now - delta).strftime("%Y-%m-%d %H:%M:%S")
+    return None
+
+
+def _format_time_day_keyword(release_time: str) -> str | None:
+    """解析前天/昨天/今天/刚刚，无法匹配时返回 None。"""
+    if "前天" in release_time:
+        day = datetime.date.today() - datetime.timedelta(days=2)
+        return release_time.replace("前天", str(day))
+    if "昨天" in release_time:
+        day = datetime.date.today() - datetime.timedelta(days=1)
+        return release_time.replace("昨天", str(day))
+    if "今天" in release_time:
+        return release_time.replace("今天", get_current_date("%Y-%m-%d"))
+    if "刚刚" in release_time:
+        return get_current_date()
+    return None
+
+
+def _format_time_incomplete(release_time: str) -> str:
+    """补全仅有时刻或缺少年份的时间文本。"""
+    if re.search(r"^\d\d:\d\d", release_time):
+        return get_current_date("%Y-%m-%d") + " " + release_time
+    if re.compile(r"\d{4}").findall(release_time):
+        return release_time
+    month = re.compile(r"\d{1,2}").findall(release_time)
+    if month and int(month[0]) <= int(get_current_date("%m")):
+        return get_current_date("%Y") + "-" + release_time
+    return str(int(get_current_date("%Y")) - 1) + "-" + release_time
+
+
 @run_safe_model("format_time")
 def format_time(release_time: str, date_format: str = "%Y-%m-%d %H:%M:%S") -> str:
     """将相对时间或不完整的时间转为标准日期。
@@ -2465,72 +2513,16 @@ def format_time(release_time: str, date_format: str = "%Y-%m-%d %H:%M:%S") -> st
     release_time = transform_lower_num(release_time)
     release_time = release_time.replace("日", "天").replace("/", "-")
 
-    if "年前" in release_time:
-        years = re.compile(r"(\d+)\s*年前").findall(release_time)
-        years_ago = datetime.datetime.now() - datetime.timedelta(
-            days=int(years[0]) * 365
-        )
-        release_time = years_ago.strftime("%Y-%m-%d %H:%M:%S")
-
-    elif "月前" in release_time:
-        months = re.compile(r"(\d+)[\s个]*月前").findall(release_time)
-        months_ago = datetime.datetime.now() - datetime.timedelta(
-            days=int(months[0]) * 30
-        )
-        release_time = months_ago.strftime("%Y-%m-%d %H:%M:%S")
-
-    elif "周前" in release_time:
-        weeks = re.compile(r"(\d+)\s*周前").findall(release_time)
-        weeks_ago = datetime.datetime.now() - datetime.timedelta(days=int(weeks[0]) * 7)
-        release_time = weeks_ago.strftime("%Y-%m-%d %H:%M:%S")
-
-    elif "天前" in release_time:
-        ndays = re.compile(r"(\d+)\s*天前").findall(release_time)
-        days_ago = datetime.datetime.now() - datetime.timedelta(days=int(ndays[0]))
-        release_time = days_ago.strftime("%Y-%m-%d %H:%M:%S")
-
-    elif "小时前" in release_time:
-        nhours = re.compile(r"(\d+)\s*小时前").findall(release_time)
-        hours_ago = datetime.datetime.now() - datetime.timedelta(hours=int(nhours[0]))
-        release_time = hours_ago.strftime("%Y-%m-%d %H:%M:%S")
-
-    elif "分钟前" in release_time:
-        nminutes = re.compile(r"(\d+)\s*分钟前").findall(release_time)
-        minutes_ago = datetime.datetime.now() - datetime.timedelta(
-            minutes=int(nminutes[0])
-        )
-        release_time = minutes_ago.strftime("%Y-%m-%d %H:%M:%S")
-
-    elif "前天" in release_time:
-        today = datetime.date.today()
-        yesterday = today - datetime.timedelta(days=2)
-        release_time = release_time.replace("前天", str(yesterday))
-
-    elif "昨天" in release_time:
-        today = datetime.date.today()
-        yesterday = today - datetime.timedelta(days=1)
-        release_time = release_time.replace("昨天", str(yesterday))
-
-    elif "今天" in release_time:
-        release_time = release_time.replace("今天", get_current_date("%Y-%m-%d"))
-
-    elif "刚刚" in release_time:
-        release_time = get_current_date()
-
-    elif re.search(r"^\d\d:\d\d", release_time):
-        release_time = get_current_date("%Y-%m-%d") + " " + release_time
-
-    elif not re.compile(r"\d{4}").findall(release_time):
-        month = re.compile(r"\d{1,2}").findall(release_time)
-        if month and int(month[0]) <= int(get_current_date("%m")):
-            release_time = get_current_date("%Y") + "-" + release_time
-        else:
-            release_time = str(int(get_current_date("%Y")) - 1) + "-" + release_time
+    resolved = _format_time_ago(release_time)
+    if resolved is None:
+        resolved = _format_time_day_keyword(release_time)
+    if resolved is None:
+        resolved = _format_time_incomplete(release_time)
 
     # 把日和小时粘在一起的拆开
     template = re.compile(r"(\d{4}-\d{1,2}-\d{2})(\d{1,2})")
-    release_time = re.sub(template, r"\1 \2", release_time)
-    return format_date(release_time, new_format=date_format)
+    resolved = re.sub(template, r"\1 \2", resolved)
+    return format_date(resolved, new_format=date_format)
 
 
 def to_date(date_str: str, date_format: str = "%Y-%m-%d %H:%M:%S") -> datetime.datetime:

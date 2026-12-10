@@ -3,6 +3,7 @@ import os
 import queue
 import time
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -360,6 +361,26 @@ def test_proxy_pool_get_valid_records_update_ts(make_pool, monkeypatch):
     assert item.use_num == 1
     assert item.use_ts > 0
     assert item.proxy_id in pool.proxy_item_update_ts_dict
+
+
+def test_proxy_pool_get_keeps_proxy_not_ready_for_use(make_pool, monkeypatch):
+    monkeypatch.setattr(ProxyItem, "is_valid", lambda self, **kwargs: 2)
+    pool = make_pool(reset_interval=1000)
+
+    assert pool.get() is None
+    assert set(pool.proxy_dict) == {"1.1.1.1:80", "2.2.2.2:81"}
+    assert set(pool.proxy_item_update_ts_dict) == {"1.1.1.1:80", "2.2.2.2:81"}
+    assert pool.invalid_proxy_dict == {}
+    assert pool.no_valid_proxy_times == 1
+
+
+def test_proxy_pool_get_logs_reset_failure(make_pool, silent_logger, monkeypatch):
+    pool = make_pool(check_valid=False)
+    error = RuntimeError("reset failed")
+    monkeypatch.setattr(pool, "reset_proxy_pool", Mock(side_effect=error))
+
+    assert pool.get() is None
+    assert (error,) in silent_logger.records
 
 
 def test_proxy_pool_append_proxies_skips_duplicates_and_invalid(make_pool):

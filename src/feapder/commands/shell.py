@@ -20,21 +20,8 @@ from feapder import Request
 from feapder.utils import tools
 
 
-def parse_curl(curl_str: str) -> dict[str, object]:
-    """将 cURL (bash) 命令解析为 Request 的参数。
-
-    命令中只有用户名没有密码时，会交互式提示输入密码。
-
-    Args:
-        curl_str: 浏览器“复制为 cURL (bash)”得到的命令。
-
-    Returns:
-        Request 参数字典，包含 url、method、cookies、headers、params、data、
-        insecure、username、password、auth。
-
-    Raises:
-        ValueError: 无法解析命令参数。
-    """
+def _build_curl_parser() -> argparse.ArgumentParser:
+    """构建解析 cURL 命令的 ArgumentParser。"""
     parser = argparse.ArgumentParser(description="")
     parser.add_argument("target_url", type=str, nargs="?")
     parser.add_argument("-X", "--request", type=str, nargs=1, default="")
@@ -59,24 +46,11 @@ def parse_curl(curl_str: str) -> dict[str, object]:
     parser.add_argument("--url", type=str)
     parser.add_argument("-A", "--user-agent", type=str)
     parser.add_argument("--compressed", action="store_true", default=False)
+    return parser
 
-    curl_split = shlex.split(curl_str)
-    try:
-        args = parser.parse_known_args(curl_split[1:])[0]
-    except SystemExit as e:
-        # argparse 解析失败时打印用法并抛出 SystemExit，这里转为 ValueError 交给调用方
-        raise ValueError("Could not parse arguments.") from e
 
-    # 请求地址
-    url = args.target_url
-
-    # # 请求方法
-    # try:
-    #     method = args.request.lower()
-    # except AttributeError:
-    #     method = args.request[0].lower()
-
-    # 请求头
+def _curl_headers(args: argparse.Namespace) -> dict[str, str]:
+    """从 argparse 结果组装请求头。"""
     headers = {
         h[0].split(":", 1)[0]: ("".join(h[0].split(":", 1)[1]).strip())
         for h in args.header
@@ -87,53 +61,46 @@ def parse_curl(curl_str: str) -> dict[str, object]:
         headers["Referer"] = args.referer
     if args.range:
         headers["Range"] = args.range
+    return headers
 
-    # Cookie
-    cookie_str = headers.pop("Cookie", "") or headers.pop("cookie", "")
-    cookies = tools.get_cookies_from_str(cookie_str) if cookie_str else {}
 
-    # params
-    url, params = tools.parse_url_params(url)
-
-    # data
+def _curl_data(args: argparse.Namespace) -> str:
+    """合并各类 -d/--data/--form 参数。"""
     data = "".join(
-        [
-            "".join(d)
-            for d in args.data
-            + args.data_ascii
-            + args.data_binary
-            + args.data_raw
-            + args.form
-        ]
-    )
-    if data:
-        data = re.sub(r"^\$", "", data)
-
-    # method
-    if args.head:
-        method = "head"
-    elif args.get:
-        method = "get"
-        params.update(tools.get_all_params(data))
-    elif args.request:
-        method = (
-            args.request[0].lower()
-            if isinstance(args.request, list)
-            else args.request.lower()
+        "".join(d)
+        for d in (
+            args.data + args.data_ascii + args.data_binary + args.data_raw + args.form
         )
-    elif data:
-        method = "post"
-    else:
-        method = "get"
+    )
+    return re.sub(r"^\$", "", data) if data else data
 
+
+def _curl_method(args: argparse.Namespace, data: str) -> str:
+    """根据 flag 与是否有 body 推断 HTTP 方法。"""
+    if args.head:
+        return "head"
+    if args.get:
+        return "get"
+    if args.request:
+        if isinstance(args.request, list):
+            return args.request[0].lower()
+        return args.request.lower()
+    if data:
+        return "post"
+    return "get"
+
+
+def _curl_user_auth(
+    args: argparse.Namespace,
+) -> tuple[str | None, str | None, str | None]:
+    """解析 -u 与认证方式，返回 (username, password, auth)。"""
     username = None
     password = None
     if args.user:
-        u = args.user
-        if ":" in u:
-            username, password = u.split(":")
+        if ":" in args.user:
+            username, password = args.user.split(":")
         else:
-            username = u
+            username = args.user
             password = input(f"请输入用户{username}的密码")
 
     auth = None
@@ -143,8 +110,41 @@ def parse_curl(curl_str: str) -> dict[str, object]:
         auth = "ntlm"
     elif username:
         auth = "basic"
+    return username, password, auth
 
-    insecure = args.insecure
+
+def parse_curl(curl_str: str) -> dict[str, object]:
+    """将 cURL (bash) 命令解析为 Request 的参数。
+
+    命令中只有用户名没有密码时，会交互式提示输入密码。
+
+    Args:
+        curl_str: 浏览器“复制为 cURL (bash)”得到的命令。
+
+    Returns:
+        Request 参数字典，包含 url、method、cookies、headers、params、data、
+        insecure、username、password、auth。
+
+    Raises:
+        ValueError: 无法解析命令参数。
+    """
+    curl_split = shlex.split(curl_str)
+    try:
+        args = _build_curl_parser().parse_known_args(curl_split[1:])[0]
+    except SystemExit as e:
+        # argparse 解析失败时打印用法并抛出 SystemExit，这里转为 ValueError 交给调用方
+        raise ValueError("Could not parse arguments.") from e
+
+    headers = _curl_headers(args)
+    cookie_str = headers.pop("Cookie", "") or headers.pop("cookie", "")
+    cookies = tools.get_cookies_from_str(cookie_str) if cookie_str else {}
+    url, params = tools.parse_url_params(args.target_url)
+    data = _curl_data(args)
+    method = _curl_method(args, data)
+    if method == "get" and args.get:
+        # curl -G 把请求体作为查询参数发送
+        params.update(tools.get_all_params(data))
+    username, password, auth = _curl_user_auth(args)
 
     return {
         "url": url,
@@ -153,7 +153,7 @@ def parse_curl(curl_str: str) -> dict[str, object]:
         "headers": headers,
         "params": params,
         "data": data,
-        "insecure": insecure,
+        "insecure": args.insecure,
         "username": username,
         "password": password,
         "auth": auth,

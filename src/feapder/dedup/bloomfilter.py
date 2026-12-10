@@ -21,6 +21,28 @@ from feapder.utils.redis_lock import RedisLock
 from . import bitarray
 
 
+def _hash_chunk_format(num_bits: int) -> tuple[str, int]:
+    """按分片位数选择 struct 格式与块大小。"""
+    if num_bits >= (1 << 31):
+        return "Q", 8
+    if num_bits >= (1 << 15):
+        return "I", 4
+    return "H", 2
+
+
+def _hash_algorithm(total_hash_bits: int) -> Callable[..., Any]:
+    """按所需哈希位数选择 hashlib 算法。"""
+    if total_hash_bits > 384:
+        return hashlib.sha512
+    if total_hash_bits > 256:
+        return hashlib.sha384
+    if total_hash_bits > 160:
+        return hashlib.sha256
+    if total_hash_bits > 128:
+        return hashlib.sha1
+    return hashlib.md5
+
+
 def make_hashfuncs(num_slices: int, num_bits: int) -> Callable[[object], Iterator[int]]:
     """生成计算 key 在各个分片内偏移量的哈希函数。
 
@@ -32,23 +54,8 @@ def make_hashfuncs(num_slices: int, num_bits: int) -> Callable[[object], Iterato
         哈希函数，接收 key 并逐个产出 num_slices 个 [0, num_bits) 范围内的偏移量。
         非 str 的 key 会先转为 str。
     """
-    if num_bits >= (1 << 31):
-        fmt_code, chunk_size = "Q", 8
-    elif num_bits >= (1 << 15):
-        fmt_code, chunk_size = "I", 4
-    else:
-        fmt_code, chunk_size = "H", 2
-    total_hash_bits = 8 * num_slices * chunk_size
-    if total_hash_bits > 384:
-        hashfn = hashlib.sha512
-    elif total_hash_bits > 256:
-        hashfn = hashlib.sha384
-    elif total_hash_bits > 160:
-        hashfn = hashlib.sha256
-    elif total_hash_bits > 128:
-        hashfn = hashlib.sha1
-    else:
-        hashfn = hashlib.md5
+    fmt_code, chunk_size = _hash_chunk_format(num_bits)
+    hashfn = _hash_algorithm(8 * num_slices * chunk_size)
     fmt = fmt_code * (hashfn().digest_size // chunk_size)
     num_salts, extra = divmod(num_slices, len(fmt))
     if extra:

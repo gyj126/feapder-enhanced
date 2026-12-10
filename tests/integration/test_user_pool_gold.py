@@ -134,6 +134,21 @@ def test_get_user_exclusive_for_spider() -> None:
     assert taken.get_used_for_spider_name() == "spider_b"
 
 
+def test_get_user_off_work_without_block_returns_none() -> None:
+    pool = GoldPool([make_user(work_time=(0, 0))])
+    pool.run()
+
+    assert pool.get_user(block=False) is None
+
+
+def test_get_user_off_work_with_block_waits() -> None:
+    pool = GoldPool([make_user(work_time=(0, 0))])
+    pool.run()
+
+    with pytest.raises(LoopGuardError):
+        pool.get_user()
+
+
 def test_del_user_forces_relogin() -> None:
     pool = GoldPool([make_user()])
     pool.get_user()

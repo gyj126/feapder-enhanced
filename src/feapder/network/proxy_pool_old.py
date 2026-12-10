@@ -570,55 +570,58 @@ class ProxyPool(ProxyPoolBase):
             return None
         if time.time() - self.last_get_ts > 3 * 60:
             # 3分钟没有获取过 重置一下
-            try:
-                self.reset_proxy_pool()
-            except Exception as e:
-                self.logger.exception(e)
-        # 记录获取时间
+            self._reset_proxy_pool_logged()
         self.last_get_ts = time.time()
-        #
         self.warn()
+
         proxy_item = self.get_random_proxy()
         if proxy_item:
-            # 不检测
-            if not self.check_valid:
-                # 塞回去
-                proxies = proxy_item.get_proxies()
-                self.put_proxy_item(proxy_item)
+            proxies = self._take_proxy(proxy_item)
+            if proxies is not None:
                 return proxies
-            is_valid = proxy_item.is_valid()
-            if is_valid:
-                # 记录update_ts
-                self.proxy_item_update_ts_dict[proxy_item.proxy_id] = (
-                    proxy_item.update_ts
-                )
-                # 塞回去
-                proxies = proxy_item.get_proxies()
-                self.put_proxy_item(proxy_item)
-                if is_valid == 1:
-                    if proxy_item.use_interval:
-                        proxy_item.use_ts = time.time()
-                    return proxies
-            else:
-                # 处理失效代理
-                self.proxy_dict.pop(proxy_item.proxy_id, "")
-                self.invalid_proxy_dict[proxy_item.proxy_id] = datetime.datetime.now()
         else:
-            try:
-                self.reset_proxy_pool()
-            except Exception as e:
-                self.logger.exception(e)
+            self._reset_proxy_pool_logged()
+
         if self.no_valid_proxy_times >= 5:
             # 解决bug: 当爬虫仅剩一个任务时 由于只有一个线程检测代理
             # 而不可用代理又刚好很多（时间越长越多） 可能出现一直获取不到代理的情况
             # 导致爬虫烂尾
-            try:
-                self.reset_proxy_pool()
-            except Exception as e:
-                self.logger.exception(e)
+            self._reset_proxy_pool_logged()
         return self.get(retry)
 
     get_proxy = get
+
+    def _reset_proxy_pool_logged(self) -> None:
+        """重置代理池，失败时只记录日志，不影响本次获取。"""
+        try:
+            self.reset_proxy_pool()
+        except Exception as e:
+            self.logger.exception(e)
+
+    def _take_proxy(self, proxy_item: ProxyItem) -> dict[str, str] | None:
+        """检查代理并取用，代理暂不可用时返回 None。
+
+        可用或无需检测的代理会被放回代理池；失效代理移入失效集合。
+        """
+        if not self.check_valid:
+            proxies = proxy_item.get_proxies()
+            self.put_proxy_item(proxy_item)
+            return proxies
+
+        is_valid = proxy_item.is_valid()
+        if not is_valid:
+            self.proxy_dict.pop(proxy_item.proxy_id, "")
+            self.invalid_proxy_dict[proxy_item.proxy_id] = datetime.datetime.now()
+            return None
+
+        self.proxy_item_update_ts_dict[proxy_item.proxy_id] = proxy_item.update_ts
+        proxies = proxy_item.get_proxies()
+        self.put_proxy_item(proxy_item)
+        if is_valid != 1:
+            return None
+        if proxy_item.use_interval:
+            proxy_item.use_ts = time.time()
+        return proxies
 
     def get_random_proxy(self) -> ProxyItem | None:
         """随机获取代理。
