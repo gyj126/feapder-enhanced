@@ -206,11 +206,15 @@ class MetricsEmitter:
             if not points:
                 return
             try:
+                if self.bucket is None:
+                    raise ValueError("MetricsEmitter 未指定 bucket，无法写入 InfluxDB")
+                # influxdb-client 把 org 注解为 str = None、write_precision 默认值为
+                # 字符串 'ns'，与运行时行为不符
                 self.write_api.write(
                     bucket=self.bucket,
-                    org=self.org,
+                    org=self.org,  # ty: ignore[invalid-argument-type]
                     record=points,
-                    write_precision=WritePrecision.NS,
+                    write_precision=WritePrecision.NS,  # ty: ignore[invalid-argument-type]
                 )
             except Exception:
                 log.exception("error writing points")

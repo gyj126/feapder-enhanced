@@ -7,7 +7,7 @@ Created on 2022/9/7 4:05 PM
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
@@ -71,14 +71,18 @@ class PlaywrightDownloader(RenderDownloader):
         if request.get_params():
             url = tools.joint_url(url, request.get_params())
 
-        driver: PlaywrightDriver = self._webdriver_pool.get(
-            user_agent=user_agent, proxy=proxy
+        # 浏览器池按 driver=PlaywrightDriver 创建
+        driver = cast(
+            PlaywrightDriver,
+            self._webdriver_pool.get(user_agent=user_agent, proxy=proxy),
         )
         try:
             if cookies:
                 driver.url = url
                 driver.cookies = cookies
             http_response = driver.page.goto(url, wait_until=wait_until)
+            if http_response is None:
+                raise Exception(f"页面没有返回导航响应 url: {url}")
             status_code = http_response.status
 
             if render_time:

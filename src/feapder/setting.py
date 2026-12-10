@@ -172,7 +172,7 @@ REDIS_KEY = ""
 DELETE_KEYS = []
 
 # 设置代理
-PROXY_EXTRACT_API = None  # 代理提取API ，返回的代理分割符为\r\n
+PROXY_EXTRACT_API: str | None = None  # 代理提取API ，返回的代理分割符为\r\n
 PROXY_ENABLE = True
 PROXY_MAX_FAILED_TIMES = 5  # 代理最大失败次数，超过则不使用，自动删除
 PROXY_POOL = "feapder.network.proxy_pool.ProxyPool"  # 代理池
@@ -214,28 +214,28 @@ REQUEST_FILTER_SETTING = {
 
 # 报警 支持钉钉、飞书、企业微信、邮件
 # 钉钉报警
-DINGDING_WARNING_URL = ""  # 钉钉机器人api
+DINGDING_WARNING_URL: str = ""  # 钉钉机器人api
 DINGDING_WARNING_PHONE = ""  # 被@的群成员手机号，支持列表，可指定多个。
 DINGDING_WARNING_USER_ID = ""  # 被@的群成员userId，支持列表，可指定多个
 DINGDING_WARNING_ALL = False  # 是否提示所有人， 默认为False
 DINGDING_WARNING_SECRET = None  # 加签密钥
 # 飞书报警
 # https://open.feishu.cn/document/ukTMukTMukTM/ucTM5YjL3ETO24yNxkjN#e1cdee9f
-FEISHU_WARNING_URL = ""  # 飞书机器人api
+FEISHU_WARNING_URL: str = ""  # 飞书机器人api
 # 报警人 {"open_id":"ou_xxxxx"} 或 {"user_id":"u_xxxxx"}，支持列表，name 为可选备注字段
 FEISHU_WARNING_USER = None
 FEISHU_WARNING_ALL = False  # 是否提示所有人， 默认为False
 # 邮件报警
 EMAIL_SENDER = ""  # 发件人
 EMAIL_PASSWORD = ""  # 授权码
-EMAIL_RECEIVER = ""  # 收件人 支持列表，可指定多个
+EMAIL_RECEIVER: str | list[str] = ""  # 收件人 支持列表，可指定多个
 EMAIL_SMTPSERVER = "smtp.163.com"  # 邮件服务器 默认为163邮箱
 # 企业微信报警
-WECHAT_WARNING_URL = ""  # 企业微信机器人api
+WECHAT_WARNING_URL: str = ""  # 企业微信机器人api
 WECHAT_WARNING_PHONE = ""  # 报警人 将会在群内@此人, 支持列表，可指定多人
 WECHAT_WARNING_ALL = False  # 是否提示所有人， 默认为False
 # QMSG报警
-QMSG_WARNING_URL = ""  # qmsg机器人api
+QMSG_WARNING_URL: str = ""  # qmsg机器人api
 # 接收消息的 QQ 号或 QQ 群，多个以英文逗号分隔，如 12345,12346；支持列表
 QMSG_WARNING_QQ = ""
 QMSG_WARNING_BOT = ""  # 机器人的QQ号

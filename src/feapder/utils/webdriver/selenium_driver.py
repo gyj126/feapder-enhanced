@@ -98,15 +98,20 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
     def __exit__(
         self,
         exc_type: type[BaseException] | None,
-        exc_val: BaseException | None,
-        exc_tb: TracebackType | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
     ) -> bool:
         """记录异常并关闭浏览器；返回 True，with 块中的异常不会向外抛出。"""
-        if exc_val:
-            log.error(exc_val)
+        # 参数名与 selenium WebDriver.__exit__ 保持一致
+        if exc:
+            log.error(exc)
 
         self.quit()
         return True
+
+    def quit(self) -> None:
+        """关闭底层 selenium 浏览器。"""
+        self.driver.quit()
 
     def filter_kwargs(self, kwargs: dict, driver_attrs: set[str]) -> dict:
         """只保留 driver_attrs 中列出的参数。"""
@@ -453,8 +458,10 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
         return response.content
 
     def xhr_json(self, xhr_url_regex: str) -> dict | None:
-        """返回拦截到的 xhr 响应解析后的 JSON。"""
+        """返回拦截到的 xhr 响应解析后的 JSON，没有拦截到时返回 None。"""
         text = self.xhr_text(xhr_url_regex)
+        if text is None:
+            return None
         return json.loads(text)
 
     def __getattr__(self, name: str) -> Any:  # noqa: ANN401 动态代理到 selenium WebDriver

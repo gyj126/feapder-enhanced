@@ -125,3 +125,19 @@ def test_chrome_uses_driver_manager_but_edge_does_not(tmp_path):
 
     assert chrome.build_service.call_args.args[1] is ChromeDriverManager
     assert len(edge.build_service.call_args.args) == 1
+
+
+def test_quit_closes_underlying_browser(tmp_path):
+    driver = make_driver(tmp_path)
+    driver.driver = Mock()
+
+    driver.quit()
+
+    driver.driver.quit.assert_called_once_with()
+
+
+def test_xhr_json_returns_none_when_not_intercepted(tmp_path):
+    driver = make_driver(tmp_path)
+    driver.xhr_response = Mock(return_value=None)
+
+    assert driver.xhr_json("/api/") is None

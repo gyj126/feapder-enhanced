@@ -77,7 +77,8 @@ class Encoder(_Encoder):
         return value
 
 
-redis.connection.Encoder = Encoder
+# 替换 redis 的编码器，让 list/dict/tuple 按 str() 写入
+redis.connection.Encoder = Encoder  # ty: ignore[invalid-assignment] 有意的猴子补丁
 
 
 class RedisDB:
@@ -130,7 +131,6 @@ class RedisDB:
 
         self._is_redis_cluster = False
 
-        self.__redis = None
         self._url = url
         self._ip_ports = ip_ports
         self._db = db
@@ -232,7 +232,7 @@ class RedisDB:
                     ip, port = ip_ports[0].split(":")
                     self._redis = redis.Redis(
                         host=ip,
-                        port=port,
+                        port=int(port),
                         db=self._db,
                         password=self._user_pass,
                         decode_responses=self._decode_responses,
@@ -451,7 +451,7 @@ class RedisDB:
         pipe.zrange(table, start_pos, end_pos)  # 取值
         if is_pop:
             pipe.zremrangebyrank(table, start_pos, end_pos)  # 删除
-        results, *count = pipe.execute()
+        results, *_ = pipe.execute()
         return results
 
     def zremrangebyscore(
@@ -1239,8 +1239,9 @@ class RedisDB:
         Raises:
             TypeError: 存在尚不支持统计的 key 类型。
         """
-        from prettytable import PrettyTable
-        from tqdm import tqdm
+        # 诊断工具的可选依赖，不随 feapder 安装，调用前需自行安装
+        from prettytable import PrettyTable  # ty: ignore[import-not-found]
+        from tqdm import tqdm  # ty: ignore[import-not-found]
 
         status_msg = ""
 

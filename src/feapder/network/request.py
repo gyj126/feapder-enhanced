@@ -13,9 +13,9 @@ import os
 import re
 from typing import TYPE_CHECKING, Any, ClassVar
 
-import requests
+import urllib3
 from requests.cookies import RequestsCookieJar
-from requests.packages.urllib3.exceptions import InsecureRequestWarning
+from urllib3.exceptions import InsecureRequestWarning
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 
 
 # 屏蔽warning信息
-requests.packages.urllib3.disable_warnings(InsecureRequestWarning)
+urllib3.disable_warnings(InsecureRequestWarning)
 
 
 class Request:

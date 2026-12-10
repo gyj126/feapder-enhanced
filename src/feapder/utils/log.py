@@ -12,6 +12,7 @@ import os
 import sys
 from collections.abc import Callable
 from logging.handlers import BaseRotatingHandler
+from types import TracebackType
 from typing import Any
 
 import loguru
@@ -160,7 +161,15 @@ def get_logger(
 
     formatter = logging.Formatter(setting.LOG_FORMAT)
     if setting.PRINT_EXCEPTION_DETAILS:
-        formatter.formatException = lambda exc_info: format_exception(*exc_info)
+
+        def _format_exception(
+            exc_info: tuple[type[BaseException], BaseException, TracebackType | None]
+            | tuple[None, None, None],
+        ) -> str:
+            return str(format_exception(*exc_info))
+
+        # 参数名与 Formatter.formatException 的 ei 不同，ty 因此认为不可赋值
+        formatter.formatException = _format_exception  # ty: ignore[invalid-assignment]
 
     # 定义一个RotatingFileHandler，最多备份5个日志文件，每个日志文件最大10M
     if is_write_to_file:
@@ -279,15 +288,22 @@ class Log:
             self.__class__.log = get_logger()
         return getattr(self.__class__.log, name)
 
+    def _level(self, name: str) -> Callable[..., None]:
+        """返回指定级别的日志函数；logger 未创建时走 __getattr__ 完成初始化。"""
+        logger = self.__class__.log
+        if logger is None:
+            return self.__getattr__(name)
+        return getattr(logger, name)
+
     @property
     def debug(self) -> Callable[..., None]:
         """DEBUG 级别的日志函数。"""
-        return self.__class__.log.debug
+        return self._level("debug")
 
     @property
     def info(self) -> Callable[..., None]:
         """INFO 级别的日志函数。"""
-        return self.__class__.log.info
+        return self._level("info")
 
     @property
     def success(self) -> Callable[..., None]:
@@ -299,22 +315,22 @@ class Log:
     @property
     def warning(self) -> Callable[..., None]:
         """WARNING 级别的日志函数。"""
-        return self.__class__.log.warning
+        return self._level("warning")
 
     @property
     def exception(self) -> Callable[..., None]:
         """EXCEPTION 级别的日志函数。"""
-        return self.__class__.log.exception
+        return self._level("exception")
 
     @property
     def error(self) -> Callable[..., None]:
         """ERROR 级别的日志函数。"""
-        return self.__class__.log.error
+        return self._level("error")
 
     @property
     def critical(self) -> Callable[..., None]:
         """CRITICAL 级别的日志函数。"""
-        return self.__class__.log.critical
+        return self._level("critical")
 
 
 log = Log()

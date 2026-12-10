@@ -229,3 +229,16 @@ def test_open_writes_file_with_base_tag(monkeypatch, tmp_path):
     assert target.read_bytes() == (
         b'<html><head><base href="https://example.com/"><title>t</title></head></html>'
     )
+
+
+def test_undetectable_encoding_lists_tried_encodings(monkeypatch):
+    class FakeDammit:
+        def __init__(self, markup, is_html):
+            self.unicode_markup = None
+            self.tried_encodings = [("utf-8", "strict"), ("gbk", "strict")]
+
+    monkeypatch.setattr(response_module, "UnicodeDammit", FakeDammit)
+    response = Response.from_text("", url="https://example.com")
+
+    with pytest.raises(Exception, match=r"tried: utf-8, gbk$"):
+        response._get_unicode_html(b"\xff\xfe")

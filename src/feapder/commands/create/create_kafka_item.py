@@ -19,7 +19,7 @@ class CreateKafkaItem(CreateItem):
         # KafkaItem 的字段在 message 中，无需像 CreateItem 一样连接 MySQL 读取表结构
         self._create_init = CreateInit()
 
-    def create(self, topic_name: str) -> None:
+    def create(self, topic_name: str) -> None:  # ty: ignore[incompatible-method-override] KafkaItem 只需 topic 名，不读表结构
         """生成 ``<topic_name>_item.py``。
 
         Args:

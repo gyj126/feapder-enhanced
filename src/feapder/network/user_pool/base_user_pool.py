@@ -101,8 +101,8 @@ class GoldUser(NormalUser):
     注入为类属性。
     """
 
-    redisdb: RedisDB = None
-    redis_key: str = None
+    redisdb: RedisDB | None = None
+    redis_key: str | None = None
 
     def __init__(
         self,
@@ -156,8 +156,16 @@ class GoldUser(NormalUser):
         self.__dict__.update(ohter.to_dict())
 
     def sycn_to_redis(self) -> None:
-        """把当前用户信息写入 redis。"""
-        self.redisdb.hset(self.redis_key, self.user_id, self.to_dict())
+        """把当前用户信息写入 redis。
+
+        Raises:
+            RuntimeError: GoldUserPool 尚未把 redis 连接注入到类上。
+        """
+        redisdb = self.redisdb
+        redis_key = self.redis_key
+        if redisdb is None or redis_key is None:
+            raise RuntimeError("GoldUser 尚未绑定 redis")
+        redisdb.hset(redis_key, self.user_id, self.to_dict())
 
     def set_delay_use(self, seconds: float) -> None:
         """设置延时使用并同步到 redis。

@@ -22,6 +22,18 @@ import feapder.setting as setting
 from feapder.utils.log import log
 
 
+def _duplicate_errmsg(error: DuplicateKeyError) -> str:
+    """返回索引冲突异常中的报错信息。
+
+    Raises:
+        DuplicateKeyError: 异常中没有报错信息，无法定位冲突的索引。
+    """
+    errmsg = (error.details or {}).get("errmsg")
+    if not isinstance(errmsg, str):
+        raise error
+    return errmsg
+
+
 class MongoDB:
     """mongo 的封装。"""
 
@@ -204,7 +216,7 @@ class MongoDB:
                     update_columns = [update_columns]
 
                 condition = self.__get_update_condition(
-                    coll_name, data, e.details.get("errmsg")
+                    coll_name, data, _duplicate_errmsg(e)
                 )
 
                 # 更新指定的列
@@ -220,7 +232,7 @@ class MongoDB:
             # 覆盖更新
             elif replace:
                 condition = self.__get_update_condition(
-                    coll_name, data, e.details.get("errmsg")
+                    coll_name, data, _duplicate_errmsg(e)
                 )
                 # 替换已存在的数据
                 collection.replace_one(condition, data)
@@ -266,7 +278,7 @@ class MongoDB:
             add_count = len(datas)
             collection.insert_many(datas, ordered=False)
         except BulkWriteError as e:
-            write_errors = e.details.get("writeErrors")
+            write_errors = (e.details or {}).get("writeErrors") or []
             for error in write_errors:
                 if error.get("code") != 11000:
                     continue
@@ -562,7 +574,10 @@ class MongoDB:
         Returns:
             由索引字段组成的条件，如 {"a": 1, "b": "你好"}。
         """
-        index_name = re.search(r"index: (\w+)", duplicate_errmsg).group(1)
+        match = re.search(r"index: (\w+)", duplicate_errmsg)
+        if match is None:
+            raise ValueError(f"无法从索引冲突信息中解析索引名: {duplicate_errmsg}")
+        index_name = match.group(1)
         index_keys = self.get_index_key(coll_name, index_name)
 
         return {key: data.get(key) for key in index_keys}

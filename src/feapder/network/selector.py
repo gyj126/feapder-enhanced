@@ -102,14 +102,17 @@ def create_root_node(
     """
     body = text.strip().replace("\x00", "").encode("utf8") or b"<html/>"
     parser = parser_cls(recover=True, encoding="utf8", huge_tree=True)
-    root = etree.fromstring(body, parser=parser, base_url=base_url)
+    # lxml 的 base_url 默认就是 None，存根只接受字符串，没有时不传
+    url_kwargs = {"base_url": base_url} if base_url is not None else {}
+    root = etree.fromstring(body, parser=parser, **url_kwargs)
     if root is None:
-        root = etree.fromstring(b"<html/>", parser=parser, base_url=base_url)
+        root = etree.fromstring(b"<html/>", parser=parser, **url_kwargs)
     return root
 
 
 if version.parse(parsel.__version__) < version.parse("1.7.0"):
-    selector.create_root_node = create_root_node
+    # parsel 1.7 之前 create_root_node 没有 huge_tree 等参数，这里替换为兼容实现
+    selector.create_root_node = create_root_node  # ty: ignore[invalid-assignment]
 
 
 class SelectorList(ParselSelectorList):

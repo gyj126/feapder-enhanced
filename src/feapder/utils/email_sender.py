@@ -89,13 +89,15 @@ class EmailSender:
             [formataddr((receiver, receiver)) for receiver in receivers]
         )
 
-        message["Subject"] = Header(title, "utf-8")
+        # typeshed 只接受 str，运行时 Header 会按 RFC 2047 编码中文标题
+        message["Subject"] = Header(title, "utf-8")  # ty: ignore[invalid-assignment]
 
         message.attach(MIMEText(content, content_type, "utf-8"))
 
         if filepath:
             with open(filepath, "rb") as file:
-                attach = MIMEText(file.read(), "base64", "utf-8")
+                # typeshed 只接受 str，运行时也支持以 bytes 作为附件内容
+                attach = MIMEText(file.read(), "base64", "utf-8")  # ty: ignore[invalid-argument-type]
             attach.add_header(
                 "content-disposition",
                 "attachment",

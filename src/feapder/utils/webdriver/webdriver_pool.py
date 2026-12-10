@@ -9,15 +9,15 @@ from __future__ import annotations
 
 import queue
 import threading
-from typing import Any
+from typing import Any, cast
 
 from feapder.utils.log import log
-from feapder.utils.tools import Singleton
+from feapder.utils.tools import singleton
 from feapder.utils.webdriver.selenium_driver import SeleniumDriver
 from feapder.utils.webdriver.webdirver import WebDriver
 
 
-@Singleton
+@singleton
 class WebDriverPool:
     """浏览器驱动池（单例），按需创建驱动并在线程间复用。"""
 
@@ -82,9 +82,7 @@ class WebDriverPool:
             kwargs["proxy"] = proxy
         return self.driver_cls(**kwargs)
 
-    def get(
-        self, user_agent: str | None = None, proxy: str | None = None
-    ) -> WebDriver | None:
+    def get(self, user_agent: str | None = None, proxy: str | None = None) -> WebDriver:
         """获取驱动，池未满时先创建新驱动。
 
         Args:
@@ -105,7 +103,10 @@ class WebDriverPool:
             self.driver = driver
             self.driver_count += 1
 
-        return self.driver if self.thread_safe else self.queue.get()
+        if not self.thread_safe:
+            return self.queue.get()
+        # 上面的分支保证线程安全模式下驱动已经创建
+        return cast(WebDriver, self.driver)
 
     def put(self, driver: WebDriver) -> None:
         """归还驱动；线程安全模式下驱动归线程所有，无需归还。"""

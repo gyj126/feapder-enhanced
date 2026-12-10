@@ -11,7 +11,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import calendar
-import codecs
 import configparser  # 读配置文件的
 import contextlib
 import datetime
@@ -51,7 +50,7 @@ from functools import partial, wraps
 from hashlib import md5
 from pprint import pformat, pprint
 from types import FrameType, FunctionType
-from typing import TYPE_CHECKING, Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn, TypeVar, cast
 from urllib import request
 from urllib.parse import urljoin
 
@@ -77,7 +76,7 @@ with contextlib.suppress(ImportError):
 os.environ["EXECJS_RUNTIME"] = "Node"  # 设置使用node执行js
 
 # 全局取消ssl证书验证
-ssl._create_default_https_context = ssl._create_unverified_context
+ssl._create_default_https_context = ssl._create_unverified_context  # ty: ignore[invalid-assignment] 有意替换默认的 https 上下文
 
 TIME_OUT = 30
 TIMER_TIME = 5
@@ -123,6 +122,23 @@ class Singleton:
         if self._cls not in self._instance:
             self._instance[self._cls] = self._cls(*args, **kwargs)
         return self._instance[self._cls]
+
+
+_T = TypeVar("_T")
+
+
+def singleton(cls: type[_T]) -> type[_T]:
+    """单例类装饰器，被装饰的类只会实例化一次。
+
+    运行时与 ``Singleton`` 相同；静态类型仍是被装饰的类，因此可以继续用在类型注解里。
+
+    Args:
+        cls: 被装饰的类。
+
+    Returns:
+        调用时返回唯一实例的可调用对象。
+    """
+    return cast("type[_T]", Singleton(cls))
 
 
 class LazyProperty:
@@ -524,14 +540,11 @@ def cookiesjar2str(cookies: RequestsCookieJar) -> str:
         cookies: cookie jar。
 
     Returns:
-        形如 ``key=value; key2=value2; `` 的字符串。
+        形如 ``key=value; key2=value2; `` 的字符串，没有值的 cookie 只写名字。
     """
     str_cookie = ""
     for k, v in requests.utils.dict_from_cookiejar(cookies).items():
-        str_cookie += k
-        str_cookie += "="
-        str_cookie += v
-        str_cookie += "; "
+        str_cookie += (k if v is None else f"{k}={v}") + "; "
     return str_cookie
 
 
@@ -632,9 +645,9 @@ def joint_url(url: str, params: Mapping[str, Any] | None) -> str:
     if not params:
         return url
 
-    params = urlencode(params)
+    query = urlencode(params)
     separator = "?" if "?" not in url else "&"
-    return url + separator + params
+    return url + separator + query
 
 
 def canonicalize_url(url: str) -> str:
@@ -1449,8 +1462,10 @@ def get_json(json_str: str | None) -> Any:  # noqa: ANN401 返回任意 JSON 值
     Returns:
         解析后的对象，json_str 为空或解析失败时为空字典。
     """
+    if not json_str:
+        return {}
     try:
-        return json.loads(json_str) if json_str else {}
+        return json.loads(json_str)
     except Exception as e1:
         try:
             json_str = json_str.strip()
@@ -1646,7 +1661,7 @@ def get_conf_value(config_file: str, section: str, key: str) -> str:
         配置值。
     """
     cp = configparser.ConfigParser(allow_no_value=True)
-    with codecs.open(config_file, "r", encoding="utf-8") as f:
+    with open(config_file, encoding="utf-8") as f:
         cp.read_file(f)
     return cp.get(section, key)
 
@@ -2906,9 +2921,10 @@ def make_insert_sql(
     values = list2str(values)
 
     if update_columns:
-        if not isinstance(update_columns, (tuple, list)):
-            update_columns = [update_columns]
-        update_columns_ = ", ".join([f"{key}=values({key})" for key in update_columns])
+        columns = (
+            [update_columns] if isinstance(update_columns, str) else update_columns
+        )
+        update_columns_ = ", ".join([f"{key}=values({key})" for key in columns])
         sql = (
             f"insert{' ignore' if insert_ignore else ''} into `{{table}}` {{keys}} "
             f"values {{values}} on duplicate key update {update_columns_}"
@@ -3296,7 +3312,7 @@ def reach_freq_limit(rate_limit: int, *key: object) -> bool:
             freq_limit_record[limit_key] = time.time()
             return False
 
-        if time.time() - freq_limit_record.get(limit_key) < rate_limit:
+        if time.time() - freq_limit_record[limit_key] < rate_limit:
             return True
         freq_limit_record[limit_key] = time.time()
 
