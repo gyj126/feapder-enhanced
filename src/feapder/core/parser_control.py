@@ -12,6 +12,7 @@ import random
 import threading
 import time
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import feapder.setting as setting
@@ -120,6 +121,17 @@ def validate_response(
     return parser.validate(request, response)
 
 
+@dataclass
+class _DealState:
+    """单个请求处理过程中的共享状态。
+
+    解析结果分发到一半抛出异常时，已入库的 item 仍要求 request 跟随 item 删除，
+    因此用可变对象在各处理步骤间传递，而不是依赖返回值。
+    """
+
+    delete_after_item: bool = False
+
+
 class ParserControl(threading.Thread):
     """分布式爬虫的 parser 控制线程，从 Collector 取请求并下载、解析。"""
 
@@ -222,304 +234,359 @@ class ParserControl(threading.Thread):
         Args:
             request: Collector 取出的请求及其在任务表中的原始字符串。
         """
-        response = None
         request_redis = request["request_redis"]
         request = request["request_obj"]
 
-        del_request_redis_after_item_to_db = False
-        del_request_redis_after_request_to_db = False
+        delete_after_item = False
+        parser = self._find_parser(request.parser_name)
+        if parser is not None:
+            delete_after_item = self._process_request(parser, request, request_redis)
 
+        # 删除正在做的request：有 item 入库时跟随 item 删除，保证数据先落库
+        if request_redis:
+            if delete_after_item:
+                self._item_buffer.put_item(request_redis)
+            else:
+                self._request_buffer.put_del_request(request_redis)
+
+        self._spider_sleep()
+
+    def _process_request(
+        self, parser: BaseParser, request: Request, request_redis: str | None
+    ) -> bool:
+        """下载、校验并解析请求，处理异常与重试。
+
+        Args:
+            parser: 请求所属 parser。
+            request: 待处理的请求。
+            request_redis: 请求在任务表中的原始字符串。
+
+        Returns:
+            是否有 item 入库，有则 request_redis 需跟随 item 删除。
+        """
+        state = _DealState()
+        response = None
+        used_download_midware = False
+        try:
+            self._record_task_start(parser)
+            if request.auto_request:
+                request_temp, response = fetch(request, parser)
+                used_download_midware = request_temp is not None
+                if response is None:
+                    raise Exception(
+                        "连接超时 url: %s" % (request.url or request_temp.url)
+                    )
+
+                # 早于 validate 记录，避免被 validate 拒绝的响应丢失
+                self.record_response_metrics(response, parser.name)
+                if tools.is_false_like(validate_response(request, parser, response)):
+                    self.__class__.incr_task_status_count(failed=1)
+                    e = self.abandon_invalid_request(request, response)
+                    self._put_failed(
+                        parser,
+                        request,
+                        response,
+                        e,
+                        request_redis,
+                        used_download_midware=used_download_midware,
+                        state=state,
+                    )
+                    return state.delete_after_item
+
+            results = self._call_parser(parser, request, response)
+            self._dispatch_results(parser, request, results, state)
+
+        except Exception as e:
+            self._record_exception(parser, request, response, e)
+            for exception_request in self._exception_requests(
+                parser, request, response, e
+            ):
+                self._handle_exception_request(
+                    parser,
+                    exception_request,
+                    response,
+                    e,
+                    request_redis,
+                    used_download_midware=used_download_midware,
+                    state=state,
+                )
+        else:
+            self._record_success(parser, request, response)
+        finally:
+            self._release_response(request, response)
+
+        return state.delete_after_item
+
+    def _dispatch_results(
+        self,
+        parser: BaseParser,
+        request: Request,
+        results: Iterable[object] | None,
+        state: _DealState,
+    ) -> None:
+        """把解析结果分发到 request 缓冲或 item 缓冲。
+
+        回调函数跟随上一个结果：上一个是 item 时，等 item 入库后再执行。
+
+        Raises:
+            TypeError: 结果类型不是 Request、Item 或回调函数。
+        """
+        last_is_item = False
+        for result in results or []:
+            if isinstance(result, Request):
+                last_is_item = False
+                result.parser_name = result.parser_name or parser.name
+                if result.request_sync:
+                    self.deal_request({"request_obj": result, "request_redis": None})
+                else:
+                    self._request_buffer.put_request(result)
+
+            elif isinstance(result, Item):
+                last_is_item = True
+                self._item_buffer.put_item(result)
+                state.delete_after_item = True
+
+            elif callable(result):
+                if last_is_item:
+                    self._item_buffer.put_item(result)
+                    state.delete_after_item = True
+                else:
+                    self._request_buffer.put_request(result)
+
+            elif result is not None:
+                raise TypeError(
+                    f"{parser.name}.{self._callback_name(request)} result expect "
+                    f"Request、Item or callback, bug get type: {type(result)}"
+                )
+
+    def _handle_exception_request(
+        self,
+        parser: BaseParser,
+        request: Request | Callable[[], object],
+        response: Response | None,
+        e: Exception,
+        request_redis: str | None,
+        *,
+        used_download_midware: bool,
+        state: _DealState,
+    ) -> None:
+        """处理 exception_request 返回的单个请求：超过重试次数则失败，否则重试。
+
+        Raises:
+            Exception: 返回值既不是 Request 也不是回调函数。
+        """
+        if callable(request):
+            self._request_buffer.put_request(request)
+            return
+
+        if not isinstance(request, Request):
+            raise Exception("exception_request 需 yield request") from e
+
+        if request.retry_times + 1 > setting.SPIDER_MAX_RETRY_TIMES or (
+            request.is_abandoned
+        ):
+            self.__class__.incr_task_status_count(failed=1)
+            self._put_failed(
+                parser,
+                request,
+                response,
+                e,
+                request_redis,
+                used_download_midware=used_download_midware,
+                state=state,
+            )
+            return
+
+        self._prepare_retry(request, "入库 等待重试")
+        if used_download_midware:
+            # 去掉download_midware 添加的属性 使用原来的requests
+            original_request = (
+                Request.from_dict(eval(request_redis)) if request_redis else request
+            )
+            if hasattr(request, "error_msg"):
+                original_request.error_msg = request.error_msg
+            if hasattr(request, "response"):
+                original_request.response = request.response
+            original_request.retry_times = request.retry_times
+            original_request.filter_repeat = request.filter_repeat
+            self._request_buffer.put_request(original_request)
+        else:
+            self._request_buffer.put_request(request)
+
+    def _put_failed(
+        self,
+        parser: BaseParser,
+        request: Request,
+        response: Response | None,
+        e: Exception,
+        request_redis: str | None,
+        *,
+        used_download_midware: bool,
+        state: _DealState,
+    ) -> None:
+        """调用 failed_request 并处理其返回值，默认把请求存入失败表。"""
+        results = parser.failed_request(request, response, e) or [request]
+        if self.put_failed_results(
+            parser, request, results, request_redis, used_download_midware
+        ):
+            state.delete_after_item = True
+
+    def _find_parser(self, parser_name: str | None) -> BaseParser | None:
+        """返回名称匹配的第一个 parser，没有时返回 None。"""
         for parser in self._parsers:
-            if parser.name == request.parser_name:
-                used_download_midware_enable = False
-                try:
-                    self.__class__.incr_task_status_count(total=1)
-                    # 记录需下载的文档
-                    self.record_download_status(
-                        ParserControl.DOWNLOAD_TOTAL, parser.name
-                    )
+            if parser.name == parser_name:
+                return parser
+        return None
 
-                    # 解析request
-                    if request.auto_request:
-                        request_temp, response = fetch(request, parser)
-                        used_download_midware_enable = request_temp is not None
+    def _record_task_start(self, parser: BaseParser) -> None:
+        """累计任务总数并记录需下载的文档。"""
+        self.__class__.incr_task_status_count(total=1)
+        self.record_download_status(ParserControl.DOWNLOAD_TOTAL, parser.name)
 
-                        if response is None:
-                            raise Exception(
-                                "连接超时 url: %s" % (request.url or request_temp.url)
-                            )
+    @staticmethod
+    def _callback_name(request: Request) -> str:
+        """返回请求回调的名称，用于日志与报错，没有回调时为 parse。"""
+        callback = request.callback
+        if not callback:
+            return "parse"
+        if isinstance(callback, str):
+            return callback
+        return callback.__name__
 
-                        # 早于 validate 记录，避免被 validate 拒绝的响应丢失
-                        self.record_response_metrics(response, parser.name)
+    @staticmethod
+    def _call_parser(
+        parser: BaseParser, request: Request, response: Response | None
+    ) -> Iterable[object] | None:
+        """调用请求的回调函数，未指定时调用 parser.parse。
 
-                        # 校验
-                        if tools.is_false_like(
-                            validate_response(request, parser, response)
-                        ):
-                            self.__class__.incr_task_status_count(failed=1)
-                            e = self.abandon_invalid_request(request, response)
-                            results = parser.failed_request(request, response, e) or [
-                                request
-                            ]
-                            if self.put_failed_results(
-                                parser,
-                                request,
-                                results,
-                                request_redis,
-                                used_download_midware_enable,
-                            ):
-                                del_request_redis_after_item_to_db = True
-                            del_request_redis_after_request_to_db = True
-                            break
+        Raises:
+            Exception: 回调返回了不可迭代的真值。
+        """
+        if request.callback:
+            callback_parser = (
+                request.callback
+                if callable(request.callback)
+                else tools.get_method(parser, request.callback)
+            )
+            results = callback_parser(request, response)
+        else:
+            results = parser.parse(request, response)
 
-                    else:
-                        response = None
+        if not results:
+            return None
+        if not isinstance(results, Iterable):
+            callback_name = request.callback or "parse"
+            raise Exception(f"{parser.name}.{callback_name}返回值必须可迭代")
+        return results
 
-                    if request.callback:  # 如果有parser的回调函数，则用回调处理
-                        callback_parser = (
-                            request.callback
-                            if callable(request.callback)
-                            else tools.get_method(parser, request.callback)
-                        )
-                        results = callback_parser(request, response)
-                    else:  # 否则默认用parser处理
-                        results = parser.parse(request, response)
+    def _record_exception(
+        self,
+        parser: BaseParser,
+        request: Request,
+        response: Response | None,
+        e: Exception,
+    ) -> None:
+        """记录下载或解析异常的打点与日志，并把异常信息写到请求上。"""
+        exception_type = str(type(e)).replace("<class '", "").replace("'>", "")
+        if exception_type.startswith("requests"):
+            self.record_download_status(ParserControl.DOWNLOAD_EXCEPTION, parser.name)
+            if request.retry_times % setting.PROXY_MAX_FAILED_TIMES == 0:
+                request.del_proxy()
+        else:
+            self.record_download_status(ParserControl.PAESERS_EXCEPTION, parser.name)
 
-                    if results and not isinstance(results, Iterable):
-                        callback_name = request.callback or "parse"
-                        raise Exception(
-                            f"{parser.name}.{callback_name}返回值必须可迭代"
-                        )
+        # 只有debug模式下打印， 超时的异常篇幅太多
+        if setting.LOG_LEVEL == "DEBUG":
+            log.exception(e)
 
-                    # 标识上一个result是什么
-                    result_type = 0  # 0\1\2 (初始值\request\item)
-                    # 此处判断是request 还是 item
-                    for result in results or []:
-                        if isinstance(result, Request):
-                            result_type = 1
-                            # 给request的 parser_name 赋值
-                            result.parser_name = result.parser_name or parser.name
-
-                            # 判断是同步的callback还是异步的
-                            if result.request_sync:  # 同步
-                                request_dict = {
-                                    "request_obj": result,
-                                    "request_redis": None,
-                                }
-                                self.deal_request(request_dict)
-                            else:  # 异步
-                                # 将next_request 入库
-                                self._request_buffer.put_request(result)
-                                del_request_redis_after_request_to_db = True
-
-                        elif isinstance(result, Item):
-                            result_type = 2
-                            # 将item入库
-                            self._item_buffer.put_item(result)
-                            # 需删除正在做的request
-                            del_request_redis_after_item_to_db = True
-
-                        elif callable(result):  # result为可执行的无参函数
-                            if (
-                                result_type == 2
-                            ):  # item 的 callback，buffer里的item均入库后再执行
-                                self._item_buffer.put_item(result)
-                                del_request_redis_after_item_to_db = True
-
-                            # result_type == 1: # request 的 callback，
-                            # buffer里的request均入库后再执行。
-                            # 可能有的parser直接返回callback
-                            else:
-                                self._request_buffer.put_request(result)
-                                del_request_redis_after_request_to_db = True
-
-                        elif result is not None:
-                            function_name = "{}.{}".format(
-                                parser.name,
-                                (
-                                    (
-                                        request.callback
-                                        and callable(request.callback)
-                                        and request.callback.__name__
-                                    )
-                                    or request.callback
-                                )
-                                or "parse",
-                            )
-                            raise TypeError(
-                                f"{function_name} result expect Request、Item or "
-                                f"callback, bug get type: {type(result)}"
-                            )
-
-                except Exception as e:
-                    exception_type = (
-                        str(type(e)).replace("<class '", "").replace("'>", "")
-                    )
-                    if exception_type.startswith("requests"):
-                        # 记录下载失败的文档
-                        self.record_download_status(
-                            ParserControl.DOWNLOAD_EXCEPTION, parser.name
-                        )
-                        if request.retry_times % setting.PROXY_MAX_FAILED_TIMES == 0:
-                            request.del_proxy()
-
-                    else:
-                        # 记录解析程序异常
-                        self.record_download_status(
-                            ParserControl.PAESERS_EXCEPTION, parser.name
-                        )
-
-                    if (
-                        setting.LOG_LEVEL == "DEBUG"
-                    ):  # 只有debug模式下打印， 超时的异常篇幅太多
-                        log.exception(e)
-
-                    log.error(
-                        """
+        log.error(
+            """
                         -------------- %s.%s error -------------
                         error          %s
                         response       %s
                         deal request   %s
                         """,
-                        parser.name,
-                        (
-                            (
-                                request.callback
-                                and callable(request.callback)
-                                and request.callback.__name__
-                            )
-                            or request.callback
-                        )
-                        or "parse",
-                        str(e),
-                        response,
-                        tools.dumps_json(request.to_dict, indent=28)
-                        if setting.LOG_LEVEL == "DEBUG"
-                        else request,
-                    )
+            parser.name,
+            self._callback_name(request),
+            str(e),
+            response,
+            tools.dumps_json(request.to_dict, indent=28)
+            if setting.LOG_LEVEL == "DEBUG"
+            else request,
+        )
 
-                    request.error_msg = f"{exception_type}: {e}"
-                    request.response = str(response)
+        request.error_msg = f"{exception_type}: {e}"
+        request.response = str(response)
+        if "Invalid URL" in str(e):
+            request.is_abandoned = True
 
-                    if "Invalid URL" in str(e):
-                        request.is_abandoned = True
+    @staticmethod
+    def _exception_requests(
+        parser: BaseParser,
+        request: Request,
+        response: Response | None,
+        e: Exception,
+    ) -> Iterable[Any]:
+        """调用 exception_request，默认返回原请求。
 
-                    requests = parser.exception_request(request, response, e) or [
-                        request
-                    ]
-                    if not isinstance(requests, Iterable):
-                        raise Exception(
-                            f"{parser.name}.exception_request返回值必须可迭代"
-                        ) from e
-                    for request in requests:
-                        if callable(request):
-                            self._request_buffer.put_request(request)
-                            continue
+        Raises:
+            Exception: 返回值不可迭代。
+        """
+        requests = parser.exception_request(request, response, e) or [request]
+        if not isinstance(requests, Iterable):
+            raise Exception(f"{parser.name}.exception_request返回值必须可迭代") from e
+        return requests
 
-                        if not isinstance(request, Request):
-                            raise Exception("exception_request 需 yield request") from e
-
-                        if (
-                            request.retry_times + 1 > setting.SPIDER_MAX_RETRY_TIMES
-                            or request.is_abandoned
-                        ):
-                            self.__class__.incr_task_status_count(
-                                failed=1
-                            )  # 记录失败任务数
-
-                            # 处理failed_request的返回值 request 或 func
-                            results = parser.failed_request(request, response, e) or [
-                                request
-                            ]
-                            if self.put_failed_results(
-                                parser,
-                                request,
-                                results,
-                                request_redis,
-                                used_download_midware_enable,
-                            ):
-                                del_request_redis_after_item_to_db = True
-                            del_request_redis_after_request_to_db = True
-
-                        else:
-                            # 将 requests 重新入库 爬取
-                            request.retry_times += 1
-                            request.filter_repeat = False
-                            log.info(
-                                """
-                                入库 等待重试
+    @staticmethod
+    def _prepare_retry(request: Request, tip: str) -> None:
+        """累加重试次数、关闭去重并记录重试日志。"""
+        request.retry_times += 1
+        request.filter_repeat = False
+        log.info(
+            """
+                                %s
                                 url     %s
                                 重试次数 %s
                                 最大允许重试次数 %s""",
-                                request.url,
-                                request.retry_times,
-                                setting.SPIDER_MAX_RETRY_TIMES,
-                            )
-                            if used_download_midware_enable:
-                                # 去掉download_midware 添加的属性 使用原来的requests
-                                original_request = (
-                                    Request.from_dict(eval(request_redis))
-                                    if request_redis
-                                    else request
-                                )
-                                if hasattr(request, "error_msg"):
-                                    original_request.error_msg = request.error_msg
-                                if hasattr(request, "response"):
-                                    original_request.response = request.response
-                                original_request.retry_times = request.retry_times
-                                original_request.filter_repeat = request.filter_repeat
+            tip,
+            request.url,
+            request.retry_times,
+            setting.SPIDER_MAX_RETRY_TIMES,
+        )
 
-                                self._request_buffer.put_request(original_request)
-                            else:
-                                self._request_buffer.put_request(request)
-                            del_request_redis_after_request_to_db = True
+    def _record_success(
+        self, parser: BaseParser, request: Request, response: Response | None
+    ) -> None:
+        """记录下载成功，并按配置缓存响应。"""
+        self.record_download_status(ParserControl.DOWNLOAD_SUCCESS, parser.name)
+        self.__class__.incr_task_status_count(success=1)
+        if setting.RESPONSE_CACHED_ENABLE:
+            request.save_cached(
+                response=response,
+                expire_time=setting.RESPONSE_CACHED_EXPIRE_TIME,
+            )
 
-                else:
-                    # 记录下载成功的文档
-                    self.record_download_status(
-                        ParserControl.DOWNLOAD_SUCCESS, parser.name
-                    )
-                    # 记录成功任务数
-                    self.__class__.incr_task_status_count(success=1)
+    def _release_response(self, request: Request, response: Response | None) -> None:
+        """归还渲染用的浏览器并关闭响应。"""
+        if response and getattr(response, "browser", None):
+            request.render_downloader.put_back(response.browser)  # ty: ignore[missing-union-attribute, invalid-argument-type]  response.browser 非空说明经过渲染下载，render_downloader 已初始化
+        self.close_response(response)
 
-                    # 缓存下载成功的文档
-                    if setting.RESPONSE_CACHED_ENABLE:
-                        request.save_cached(
-                            response=response,
-                            expire_time=setting.RESPONSE_CACHED_EXPIRE_TIME,
-                        )
-
-                finally:
-                    # 释放浏览器
-                    if response and getattr(response, "browser", None):
-                        request.render_downloader.put_back(response.browser)
-
-                    self.close_response(response)
-
-                break
-
-        # 删除正在做的request 跟随item优先
-        if request_redis:
-            if del_request_redis_after_item_to_db:
-                self._item_buffer.put_item(request_redis)
-
-            elif del_request_redis_after_request_to_db:
-                self._request_buffer.put_del_request(request_redis)
-
-            else:
-                self._request_buffer.put_del_request(request_redis)
-
-        if setting.SPIDER_SLEEP_TIME:
-            if (
-                isinstance(setting.SPIDER_SLEEP_TIME, (tuple, list))
-                and len(setting.SPIDER_SLEEP_TIME) == 2
-            ):
-                sleep_time = random.randint(
-                    int(setting.SPIDER_SLEEP_TIME[0]), int(setting.SPIDER_SLEEP_TIME[1])
-                )
-                time.sleep(sleep_time)
-            else:
-                time.sleep(setting.SPIDER_SLEEP_TIME)
+    @staticmethod
+    def _spider_sleep() -> None:
+        """按 SPIDER_SLEEP_TIME 在请求之间休眠，支持固定秒数或随机区间。"""
+        if not setting.SPIDER_SLEEP_TIME:
+            return
+        if (
+            isinstance(setting.SPIDER_SLEEP_TIME, (tuple, list))
+            and len(setting.SPIDER_SLEEP_TIME) == 2
+        ):
+            sleep_time = random.randint(
+                int(setting.SPIDER_SLEEP_TIME[0]), int(setting.SPIDER_SLEEP_TIME[1])
+            )
+            time.sleep(sleep_time)
+        else:
+            time.sleep(setting.SPIDER_SLEEP_TIME)
 
     def record_download_status(self, status: str, spider: str) -> None:
         """记录 html 等文档的下载状态打点。
@@ -757,223 +824,101 @@ class AirSpiderParserControl(ParserControl):
         Args:
             request: 待处理的请求。
         """
+        parser = self._find_parser(request.parser_name)
+        if parser is not None:
+            self._process_air_request(parser, request)
+        self._spider_sleep()
+
+    def _process_air_request(self, parser: BaseParser, request: Request) -> None:
+        """下载、校验并解析请求，处理异常与重试。"""
         response = None
+        try:
+            self._record_task_start(parser)
+            if request.auto_request:
+                request_temp, response = fetch(request, parser)
+                if request_temp:
+                    request = request_temp
 
-        for parser in self._parsers:
-            if parser.name == request.parser_name:
-                try:
-                    self.__class__.incr_task_status_count(total=1)
-                    # 记录需下载的文档
-                    self.record_download_status(
-                        ParserControl.DOWNLOAD_TOTAL, parser.name
-                    )
+                # 早于 validate 记录，避免被 validate 拒绝的响应丢失
+                self.record_response_metrics(response, parser.name)
+                if tools.is_false_like(validate_response(request, parser, response)):
+                    self.__class__.incr_task_status_count(failed=1)
+                    e = self.abandon_invalid_request(request, response)
+                    results = parser.failed_request(request, response, e) or []
+                    self.dispatch_failed_results(parser, results)
+                    return
 
-                    # 解析request
-                    if request.auto_request:
-                        request_temp, response = fetch(request, parser)
-                        if request_temp:
-                            request = request_temp
+            results = self._call_parser(parser, request, response)
+            self._dispatch_air_results(parser, request, results)
 
-                        # 早于 validate 记录，避免被 validate 拒绝的响应丢失
-                        self.record_response_metrics(response, parser.name)
+        except Exception as e:
+            self._record_exception(parser, request, response, e)
+            for exception_request in self._exception_requests(
+                parser, request, response, e
+            ):
+                self._handle_air_exception_request(
+                    parser, exception_request, response, e
+                )
+        else:
+            self._record_success(parser, request, response)
+        finally:
+            self._release_response(request, response)
 
-                        # 校验
-                        if tools.is_false_like(
-                            validate_response(request, parser, response)
-                        ):
-                            self.__class__.incr_task_status_count(failed=1)
-                            e = self.abandon_invalid_request(request, response)
-                            results = parser.failed_request(request, response, e) or []
-                            self.dispatch_failed_results(parser, results)
-                            break
+    def _dispatch_air_results(
+        self, parser: BaseParser, request: Request, results: Iterable[object] | None
+    ) -> None:
+        """把解析结果分发到 request 缓冲或 item 缓冲。
 
-                    else:
-                        response = None
+        Raises:
+            TypeError: 结果类型不是 Request 或 Item。
+        """
+        for result in results or []:
+            if isinstance(result, Request):
+                result.parser_name = result.parser_name or parser.name
+                if result.request_sync:
+                    self.deal_request(result)
+                else:
+                    self._request_buffer.put_request(result)
+            elif isinstance(result, Item):
+                self._item_buffer.put_item(result)
+            elif result is not None:
+                raise TypeError(
+                    f"{parser.name}.{self._callback_name(request)} result expect "
+                    f"Request or Item, bug get type: {type(result)}"
+                )
 
-                    if request.callback:  # 如果有parser的回调函数，则用回调处理
-                        callback_parser = (
-                            request.callback
-                            if callable(request.callback)
-                            else tools.get_method(parser, request.callback)
-                        )
-                        results = callback_parser(request, response)
-                    else:  # 否则默认用parser处理
-                        results = parser.parse(request, response)
+    def _handle_air_exception_request(
+        self,
+        parser: BaseParser,
+        request: object,
+        response: Response | None,
+        e: Exception,
+    ) -> None:
+        """处理 exception_request 返回的单个请求：超过重试次数则丢弃，否则重试。
 
-                    if results and not isinstance(results, Iterable):
-                        callback_name = request.callback or "parse"
-                        raise Exception(
-                            f"{parser.name}.{callback_name}返回值必须可迭代"
-                        )
+        Raises:
+            Exception: 返回值不是 Request。
+        """
+        if not isinstance(request, Request):
+            raise Exception("exception_request 需 yield request") from e
 
-                    # 此处判断是request 还是 item
-                    for result in results or []:  # ty: ignore[not-iterable]  results 为真且不可迭代时上方已抛异常
-                        if isinstance(result, Request):
-                            # 给request的 parser_name 赋值
-                            result.parser_name = result.parser_name or parser.name
-
-                            # 判断是同步的callback还是异步的
-                            if result.request_sync:  # 同步
-                                self.deal_request(result)
-                            else:  # 异步
-                                # 将next_request 入库
-                                self._request_buffer.put_request(result)
-
-                        elif isinstance(result, Item):
-                            self._item_buffer.put_item(result)
-                        elif result is not None:
-                            function_name = "{}.{}".format(
-                                parser.name,
-                                (
-                                    (
-                                        request.callback
-                                        and callable(request.callback)
-                                        and request.callback.__name__  # ty: ignore[missing-union-attribute]  str 不可调用，callable() 已排除 str
-                                    )
-                                    or request.callback
-                                )
-                                or "parse",
-                            )
-                            raise TypeError(
-                                f"{function_name} result expect Request or Item, "
-                                f"bug get type: {type(result)}"
-                            )
-
-                except Exception as e:
-                    exception_type = (
-                        str(type(e)).replace("<class '", "").replace("'>", "")
-                    )
-                    if exception_type.startswith("requests"):
-                        # 记录下载失败的文档
-                        self.record_download_status(
-                            ParserControl.DOWNLOAD_EXCEPTION, parser.name
-                        )
-                        if request.retry_times % setting.PROXY_MAX_FAILED_TIMES == 0:
-                            request.del_proxy()
-
-                    else:
-                        # 记录解析程序异常
-                        self.record_download_status(
-                            ParserControl.PAESERS_EXCEPTION, parser.name
-                        )
-
-                    if (
-                        setting.LOG_LEVEL == "DEBUG"
-                    ):  # 只有debug模式下打印， 超时的异常篇幅太多
-                        log.exception(e)
-
-                    log.error(
-                        """
-                            -------------- %s.%s error -------------
-                            error          %s
-                            response       %s
-                            deal request   %s
-                            """,
-                        parser.name,
-                        (
-                            (
-                                request.callback
-                                and callable(request.callback)
-                                and request.callback.__name__  # ty: ignore[missing-union-attribute]  str 不可调用，callable() 已排除 str
-                            )
-                            or request.callback
-                        )
-                        or "parse",
-                        str(e),
-                        response,
-                        tools.dumps_json(request.to_dict, indent=28)
-                        if setting.LOG_LEVEL == "DEBUG"
-                        else request,
-                    )
-
-                    request.error_msg = f"{exception_type}: {e}"
-                    request.response = str(response)
-
-                    if "Invalid URL" in str(e):
-                        request.is_abandoned = True
-
-                    requests = parser.exception_request(request, response, e) or [
-                        request
-                    ]
-                    if not isinstance(requests, Iterable):
-                        raise Exception(
-                            f"{parser.name}.exception_request返回值必须可迭代"
-                        ) from e
-                    for request in requests:
-                        if not isinstance(request, Request):
-                            raise Exception("exception_request 需 yield request") from e
-
-                        if (
-                            request.retry_times + 1 > setting.SPIDER_MAX_RETRY_TIMES
-                            or request.is_abandoned
-                        ):
-                            self.__class__.incr_task_status_count(
-                                failed=1
-                            )  # 记录失败任务数
-
-                            # 处理failed_request的返回值 request、item 或 func
-                            results = parser.failed_request(request, response, e) or []
-                            self.dispatch_failed_results(parser, results)
-
-                            log.info(
-                                """
+        if request.retry_times + 1 > setting.SPIDER_MAX_RETRY_TIMES or (
+            request.is_abandoned
+        ):
+            self.__class__.incr_task_status_count(failed=1)
+            results = parser.failed_request(request, response, e) or []
+            self.dispatch_failed_results(parser, results)
+            log.info(
+                """
                                 任务超过最大重试次数，丢弃
                                 url     %s
                                 重试次数 %s
                                 最大允许重试次数 %s""",
-                                request.url,
-                                request.retry_times,
-                                setting.SPIDER_MAX_RETRY_TIMES,
-                            )
+                request.url,
+                request.retry_times,
+                setting.SPIDER_MAX_RETRY_TIMES,
+            )
+            return
 
-                        else:
-                            # 将 requests 重新入库 爬取
-                            request.retry_times += 1
-                            request.filter_repeat = False
-                            log.info(
-                                """
-                                    入库 等待重试
-                                    url     %s
-                                    重试次数 %s
-                                    最大允许重试次数 %s""",
-                                request.url,
-                                request.retry_times,
-                                setting.SPIDER_MAX_RETRY_TIMES,
-                            )
-                            self._request_buffer.put_request(request)
-
-                else:
-                    # 记录下载成功的文档
-                    self.record_download_status(
-                        ParserControl.DOWNLOAD_SUCCESS, parser.name
-                    )
-                    # 记录成功任务数
-                    self.__class__.incr_task_status_count(success=1)
-
-                    # 缓存下载成功的文档
-                    if setting.RESPONSE_CACHED_ENABLE:
-                        request.save_cached(
-                            response=response,
-                            expire_time=setting.RESPONSE_CACHED_EXPIRE_TIME,
-                        )
-
-                finally:
-                    # 释放浏览器
-                    if response and getattr(response, "browser", None):
-                        request.render_downloader.put_back(response.browser)  # ty: ignore[missing-union-attribute, invalid-argument-type]  response.browser 非空说明经过渲染下载，render_downloader 已初始化
-
-                    self.close_response(response)
-
-                break
-
-        if setting.SPIDER_SLEEP_TIME:
-            if (
-                isinstance(setting.SPIDER_SLEEP_TIME, (tuple, list))
-                and len(setting.SPIDER_SLEEP_TIME) == 2
-            ):
-                sleep_time = random.randint(
-                    int(setting.SPIDER_SLEEP_TIME[0]), int(setting.SPIDER_SLEEP_TIME[1])
-                )
-                time.sleep(sleep_time)
-            else:
-                time.sleep(setting.SPIDER_SLEEP_TIME)
+        self._prepare_retry(request, "入库 等待重试")
+        self._request_buffer.put_request(request)

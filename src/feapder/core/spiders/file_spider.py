@@ -11,6 +11,7 @@ import re
 import warnings
 from collections import namedtuple
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar
 from urllib.parse import unquote, urlparse
 
@@ -59,6 +60,23 @@ FileTaskStats = namedtuple(
     success, fail, skipped, dup, total = stats   # 解包
     stats.success, stats.fail, ...               # 命名访问
 """
+
+
+@dataclass
+class _SlotPlan:
+    """派发单个任务时，各文件槽位的规划结果。"""
+
+    run_id: str
+    total: int
+    cached_count: int = 0
+    skipped_count: int = 0
+    dup_count: int = 0
+    # 槽位序号（字符串）-> 已确定的结果，缓存命中为文件路径，跳过为空串
+    result_mapping: dict[str, str] = field(default_factory=dict)
+    # 任务内重复槽位序号 -> 首次出现的槽位序号
+    dup_to_source: dict[int, int] = field(default_factory=dict)
+    seen_keys: dict[object, int] = field(default_factory=dict)
+    pending_requests: list[Request] = field(default_factory=list)
 
 
 class FileSpider(TaskSpider):
@@ -646,11 +664,58 @@ return {0, total, success, fail, skipped, dup}
             Exception: start_requests 返回值不可迭代。
             ValueError: 去重键解析失败，或启用 file_dedup 时接口模式槽位未提供去重键。
         """
+        outputs = self._collect_start_requests(parser, task)
+        if outputs is None:
+            return
+
+        slot_requests, non_slot_items = outputs
+        if not slot_requests:
+            log.warning("任务%s start_requests未产出任何文件请求", task.id)
+            self._fire_empty_task_done(task, non_slot_items)
+            return
+
+        plan = _SlotPlan(run_id=os.urandom(8).hex(), total=len(slot_requests))
+        for index, request in enumerate(slot_requests):
+            self._plan_slot(parser, task, plan, index, request)
+
+        self._write_initial_state(task.id, plan)
+        if plan.dup_count > 0:
+            log.info("任务%s 任务内去重%s个", task.id, plan.dup_count)
+        if plan.cached_count > 0:
+            log.info(
+                "任务%s 去重缓存命中%s/%s个文件", task.id, plan.cached_count, plan.total
+            )
+
+        # 先派发用户在 start_requests 中产出的非请求项（如 Item / update_task_batch /
+        # lambda）
+        for non_slot in non_slot_items:
+            self._dispatch_non_download(non_slot)
+
+        # 全部命中缓存/跳过/去重，直接触发 on_task_all_done
+        if plan.cached_count + plan.skipped_count + plan.dup_count >= plan.total:
+            self._finish_without_download(task, plan)
+            return
+
+        for request in plan.pending_requests:
+            self._request_buffer.put_request(request)
+
+    @staticmethod
+    def _collect_start_requests(
+        parser: TaskParser, task: PerfectDict
+    ) -> tuple[list[Request], list[_TaskOutput]] | None:
+        """调用 start_requests，把产出拆分为文件请求与其他产出。
+
+        Returns:
+            (文件请求, 其他产出)；start_requests 抛出异常时记录日志并返回 None。
+
+        Raises:
+            Exception: start_requests 返回值不可迭代。
+        """
         try:
             produced = parser.start_requests(task)
         except Exception as e:
             log.error("任务%s start_requests调用异常 error=%s", task.id, e)
-            return
+            return None
 
         if produced and not isinstance(produced, Iterable):
             raise Exception(f"{parser.name}.start_requests 返回值必须可迭代")
@@ -662,13 +727,132 @@ return {0, total, success, fail, skipped, dup}
                 slot_requests.append(produced_item)
             else:
                 non_slot_items.append(produced_item)
+        return slot_requests, non_slot_items
 
-        if not slot_requests:
-            log.warning("任务%s start_requests未产出任何文件请求", task.id)
-            self._fire_empty_task_done(task, non_slot_items)
+    def _plan_slot(
+        self,
+        parser: TaskParser,
+        task: PerfectDict,
+        plan: _SlotPlan,
+        index: int,
+        request: Request,
+    ) -> None:
+        """规划单个文件槽位：跳过无效 URL、去重、命中缓存，或准备下载请求。"""
+        url = request.url
+        if not url or not isinstance(url, str) or not url.strip():
+            plan.result_mapping[str(index)] = ""
+            plan.skipped_count += 1
+            log.warning("任务%s 跳过无效URL index=%s", task.id, index)
             return
 
-        task_id = task.id
+        url = url.strip()
+        request.url = url
+        # 提前注入文件维度上下文，供 file_path / dedup_key 钩子及缓存命中回调使用
+        request.task = task
+        request.task_id = task.id
+        request.index = index
+        request.run_id = plan.run_id
+
+        is_download = getattr(request, "is_file_download", False)
+        dedup_key = self._slot_dedup_key(request, is_download=is_download)
+        if dedup_key is not None:
+            if dedup_key in plan.seen_keys:
+                plan.dup_to_source[index] = plan.seen_keys[dedup_key]
+                plan.dup_count += 1
+                log.debug(
+                    "任务%s 任务内去重 index=%s -> %s key=%s",
+                    task.id,
+                    index,
+                    plan.seen_keys[dedup_key],
+                    dedup_key,
+                )
+                return
+            plan.seen_keys[dedup_key] = index
+
+        if self._file_dedup and self._hit_file_dedup_cache(
+            request, plan, index, dedup_key
+        ):
+            return
+
+        try:
+            request.file_path = self.file_path(request)
+        except Exception as e:
+            plan.result_mapping[str(index)] = ""
+            plan.skipped_count += 1
+            log.error("任务%s file_path异常 url=%s error=%s", task.id, url, e)
+            return
+
+        if is_download:
+            request.callback = self.save_file
+        else:
+            # 接口模式：把用户回调收进 slot_callback，由框架分派器接管，
+            # 以便在回调产出下载请求后立刻在同一线程完成下载
+            request.slot_callback = request.callback_name or "parse"
+            request.callback = self._on_slot_response
+        request.parser_name = request.parser_name or parser.name
+        plan.pending_requests.append(request)
+
+    def _slot_dedup_key(self, request: Request, *, is_download: bool) -> object:
+        """返回槽位的去重键，不参与去重时返回 None。
+
+        直链模式下 url 就是文件身份，可作为默认去重键；接口模式下 url 是接口地址，
+        各文件往往完全相同，必须由用户提供去重键，否则该槽位不参与任何去重。
+
+        Raises:
+            ValueError: 启用 file_dedup 时接口模式槽位未提供去重键。
+        """
+        if (
+            is_download
+            or getattr(request, "dedup_key", None)
+            or self._dedup_key_overridden
+        ):
+            return self._resolve_dedup_key(request)
+        if self._file_dedup:
+            raise ValueError(
+                f"任务{request.task_id} 接口模式槽位未提供去重键 index={request.index} "
+                f"url={request.url}。"
+                f"接口地址在各文件间往往相同，用它作去重键会造成大面积误命中，"
+                f"请在 Request 中传 dedup_key 或重写 dedup_key 钩子"
+            )
+        # 显式置空，保证派发出去的槽位请求上 dedup_key 属性一定存在
+        request.dedup_key = None
+        return None
+
+    def _hit_file_dedup_cache(
+        self, request: Request, plan: _SlotPlan, index: int, dedup_key: object
+    ) -> bool:
+        """查询跨任务去重缓存，命中时记录结果并触发 on_file_downloaded。
+
+        Returns:
+            是否命中缓存；查询异常视为未命中。
+        """
+        try:
+            cached_result = self._file_dedup.get(dedup_key)
+        except Exception as e:
+            log.error(
+                "任务%s 去重缓存查询异常 key=%s error=%s", request.task_id, dedup_key, e
+            )
+            return False
+        if cached_result is None:
+            return False
+
+        plan.result_mapping[str(index)] = cached_result
+        plan.cached_count += 1
+        request.file_path = cached_result
+        log.debug("任务%s 文件去重命中 key=%s", request.task_id, dedup_key)
+        try:
+            self.on_file_downloaded(request)
+        except Exception as e:
+            log.error(
+                "任务%s on_file_downloaded回调异常 url=%s error=%s",
+                request.task_id,
+                request.url,
+                e,
+            )
+        return True
+
+    def _write_initial_state(self, task_id: object, plan: _SlotPlan) -> None:
+        """清理旧 key，并通过 pipeline 原子写入任务的初始进度、结果与去重映射。"""
         progress_key = setting.TAB_FILE_PROGRESS.format(
             redis_key=self._redis_key, task_id=task_id
         )
@@ -679,167 +863,49 @@ return {0, total, success, fail, skipped, dup}
             redis_key=self._redis_key, task_id=task_id
         )
 
-        run_id = os.urandom(8).hex()
-        total = len(slot_requests)
-        cached_count = 0
-        skipped_count = 0
-        dup_count = 0
-        result_mapping = {}
-        dup_to_source = {}
-        seen_keys = {}
-        pending_requests = []
-
-        for index, request in enumerate(slot_requests):
-            url = request.url
-            if not url or not isinstance(url, str) or not url.strip():
-                result_mapping[str(index)] = ""
-                skipped_count += 1
-                log.warning("任务%s 跳过无效URL index=%s", task_id, index)
-                continue
-
-            url = url.strip()
-            request.url = url
-
-            # 提前注入文件维度上下文，供 file_path / dedup_key 钩子及缓存命中回调使用
-            request.task = task
-            request.task_id = task_id
-            request.index = index
-            request.run_id = run_id
-
-            # 直链模式下 url 就是文件身份，可作为默认去重键；接口模式下 url 是接口地址，
-            # 各文件往往完全相同，必须由用户提供去重键，否则该槽位不参与任何去重
-            is_download = getattr(request, "is_file_download", False)
-            if (
-                is_download
-                or getattr(request, "dedup_key", None)
-                or self._dedup_key_overridden
-            ):
-                dedup_key = self._resolve_dedup_key(request)
-            elif self._file_dedup:
-                raise ValueError(
-                    f"任务{task_id} 接口模式槽位未提供去重键 index={index} url={url}。"
-                    f"接口地址在各文件间往往相同，用它作去重键会造成大面积误命中，"
-                    f"请在 Request 中传 dedup_key 或重写 dedup_key 钩子"
-                )
-            else:
-                # 显式置空，保证派发出去的槽位请求上 dedup_key 属性一定存在
-                request.dedup_key = dedup_key = None
-
-            if dedup_key is not None:
-                if dedup_key in seen_keys:
-                    dup_to_source[index] = seen_keys[dedup_key]
-                    dup_count += 1
-                    log.debug(
-                        "任务%s 任务内去重 index=%s -> %s key=%s",
-                        task_id,
-                        index,
-                        seen_keys[dedup_key],
-                        dedup_key,
-                    )
-                    continue
-                seen_keys[dedup_key] = index
-
-            if self._file_dedup:
-                try:
-                    cached_result = self._file_dedup.get(dedup_key)
-                except Exception as e:
-                    log.error(
-                        "任务%s 去重缓存查询异常 key=%s error=%s", task_id, dedup_key, e
-                    )
-                    cached_result = None
-                if cached_result is not None:
-                    result_mapping[str(index)] = cached_result
-                    cached_count += 1
-                    request.file_path = cached_result
-                    log.debug("任务%s 文件去重命中 key=%s", task_id, dedup_key)
-                    try:
-                        self.on_file_downloaded(request)
-                    except Exception as e:
-                        log.error(
-                            "任务%s on_file_downloaded回调异常 url=%s error=%s",
-                            task_id,
-                            url,
-                            e,
-                        )
-                    continue
-
-            try:
-                request.file_path = self.file_path(request)
-            except Exception as e:
-                result_mapping[str(index)] = ""
-                skipped_count += 1
-                log.error("任务%s file_path异常 url=%s error=%s", task_id, url, e)
-                continue
-
-            if is_download:
-                request.callback = self.save_file
-            else:
-                # 接口模式：把用户回调收进 slot_callback，由框架分派器接管，
-                # 以便在回调产出下载请求后立刻在同一线程完成下载
-                request.slot_callback = request.callback_name or "parse"
-                request.callback = self._on_slot_response
-            request.parser_name = request.parser_name or parser.name
-            pending_requests.append(request)
-
-        # 清理旧 key 并通过 pipeline 原子写入初始状态
         pipe = self._redisdb._redis.pipeline()
         pipe.delete(progress_key)
         pipe.delete(result_key)
         pipe.delete(dup_key)
         progress_fields = {
-            "total": total,
-            "success": cached_count,
+            "total": plan.total,
+            "success": plan.cached_count,
             "fail": 0,
-            "skipped": skipped_count,
-            "dup": dup_count,
-            "run_id": run_id,
+            "skipped": plan.skipped_count,
+            "dup": plan.dup_count,
+            "run_id": plan.run_id,
         }
-        for field, value in progress_fields.items():
-            pipe.hset(progress_key, field, value)
+        for field_name, value in progress_fields.items():
+            pipe.hset(progress_key, field_name, value)
         pipe.expire(progress_key, 86400)
-        if result_mapping:
-            for field, value in result_mapping.items():
-                pipe.hset(result_key, field, value)
+        for field_name, value in plan.result_mapping.items():
+            pipe.hset(result_key, field_name, value)
         pipe.expire(result_key, 86400)
-        if dup_to_source:
-            for dup_idx, src_idx in dup_to_source.items():
+        if plan.dup_to_source:
+            for dup_idx, src_idx in plan.dup_to_source.items():
                 pipe.hset(dup_key, str(dup_idx), str(src_idx))
             pipe.expire(dup_key, 86400)
         pipe.execute()
 
-        if dup_count > 0:
-            log.info("任务%s 任务内去重%s个", task_id, dup_count)
-        if cached_count > 0:
-            log.info("任务%s 去重缓存命中%s/%s个文件", task_id, cached_count, total)
-
-        # 先派发用户在 start_requests 中产出的非请求项（如 Item / update_task_batch /
-        # lambda）
-        for non_slot in non_slot_items:
-            self._dispatch_non_download(non_slot)
-
-        # 全部命中缓存/跳过/去重，直接触发 on_task_all_done
-        if cached_count + skipped_count + dup_count >= total:
-            try:
-                result = self._assemble_results(task_id, total)
-                stats = FileTaskStats(
-                    success=cached_count,
-                    fail=0,
-                    skipped=skipped_count,
-                    dup=dup_count,
-                    total=total,
-                )
-                done_iter = self.on_task_all_done(task, result, stats)
-                for done_item in done_iter or []:
-                    self._dispatch_non_download(done_item)
-            except Exception as e:
-                log.error("任务%s on_task_all_done异常 error=%s", task_id, e)
-                log.warning("任务%s 状态未更新, 请检查on_task_all_done实现", task_id)
-            finally:
-                self._cleanup_task_redis(task_id)
-            return
-
-        for request in pending_requests:
-            self._request_buffer.put_request(request)
+    def _finish_without_download(self, task: PerfectDict, plan: _SlotPlan) -> None:
+        """所有槽位都已命中缓存、跳过或去重时，直接触发 on_task_all_done 并清理。"""
+        try:
+            result = self._assemble_results(task.id, plan.total)
+            stats = FileTaskStats(
+                success=plan.cached_count,
+                fail=0,
+                skipped=plan.skipped_count,
+                dup=plan.dup_count,
+                total=plan.total,
+            )
+            done_iter = self.on_task_all_done(task, result, stats)
+            for done_item in done_iter or []:
+                self._dispatch_non_download(done_item)
+        except Exception as e:
+            log.error("任务%s on_task_all_done异常 error=%s", task.id, e)
+            log.warning("任务%s 状态未更新, 请检查on_task_all_done实现", task.id)
+        finally:
+            self._cleanup_task_redis(task.id)
 
     def _fire_empty_task_done(
         self, task: PerfectDict, non_slot_items: list[_TaskOutput]
