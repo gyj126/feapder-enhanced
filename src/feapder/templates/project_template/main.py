@@ -1,29 +1,34 @@
-"""Created on {DATE}
----------
-@summary: 爬虫入口
----------
+"""爬虫入口。
+
+Created on {DATE}
 @author: {USER}
 """
+
+from __future__ import annotations
 
 from spiders import *
 
 from feapder import ArgumentParser
 
 
-def crawl_xxx():
-    """AirSpider爬虫"""
+def crawl_xxx() -> None:
+    """启动 AirSpider 爬虫。"""
     spider = xxx.XXXSpider()
     spider.start()
 
 
-def crawl_xxx():
-    """Spider爬虫"""
+def crawl_xxx() -> None:
+    """启动 Spider 爬虫。"""
     spider = xxx.XXXSpider(redis_key="xxx:xxx")
     spider.start()
 
 
-def crawl_xxx(args):
-    """BatchSpider爬虫"""
+def crawl_xxx(args: int) -> None:
+    """启动 BatchSpider 爬虫。
+
+    Args:
+        args: 1 为下发任务，2 为采集，3 为重置任务。
+    """
     spider = xxx_spider.XXXSpider(
         task_table="",  # mysql中的任务表
         batch_record_table="",  # mysql中的批次记录表

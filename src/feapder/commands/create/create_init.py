@@ -1,16 +1,23 @@
-"""Created on 2018-08-28 17:38:43
----------
-@summary: 创建__init__.py
----------
+"""创建 __init__.py。
+
+Created on 2018-08-28 17:38:43
 @author: Boris
 @email:  boris_liu@foxmail.com
 """
+
+from __future__ import annotations
 
 from feapder.utils.tools import dumps_json
 
 
 class CreateInit:
-    def create(self):
+    """为当前目录生成导出全部模块的 __init__.py。"""
+
+    def create(self) -> None:
+        """在当前目录生成 __init__.py。
+
+        ``__all__`` 包含当前目录下所有 .py 模块，已有的 __init__.py 会被覆盖。
+        """
         __all__ = []
 
         import os

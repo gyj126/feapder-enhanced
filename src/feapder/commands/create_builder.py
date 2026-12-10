@@ -1,10 +1,11 @@
-"""Created on 2021/2/8 11:21 上午
----------
-@summary: 生成器
----------
+"""feapder create 命令：生成项目、爬虫、item 等代码或配置。
+
+Created on 2021/2/8 11:21 上午
 @author: Boris
 @email: boris_liu@foxmail.com
 """
+
+from __future__ import annotations
 
 import argparse
 
@@ -15,7 +16,12 @@ import feapder.setting as setting
 from feapder.commands.create import *
 
 
-def main():
+def main() -> None:
+    """解析 feapder create 的命令行参数并执行对应的生成器。
+
+    指定 MySQL 连接参数时会覆盖全局配置；创建 item 和爬虫时会交互式选择模板，
+    取消选择则不生成。未指定任何操作时打印帮助信息。
+    """
     spider = argparse.ArgumentParser(description="生成器")
 
     spider.add_argument(

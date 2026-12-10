@@ -1,15 +1,17 @@
-"""Created on 2020/5/9 12:37 AM
----------
-@summary:
----------
+"""feapder shell 命令：发起请求并进入 IPython 调试响应。
+
+Created on 2020/5/9 12:37 AM
 @author: Boris
 @email: boris_liu@foxmail.com
 """
+
+from __future__ import annotations
 
 import argparse
 import re
 import shlex
 import sys
+from typing import Any, NoReturn
 
 import IPython
 import pyperclip
@@ -18,7 +20,21 @@ from feapder import Request
 from feapder.utils import tools
 
 
-def parse_curl(curl_str):
+def parse_curl(curl_str: str) -> dict[str, object]:
+    """将 cURL (bash) 命令解析为 Request 的参数。
+
+    命令中只有用户名没有密码时，会交互式提示输入密码。
+
+    Args:
+        curl_str: 浏览器“复制为 cURL (bash)”得到的命令。
+
+    Returns:
+        Request 参数字典，包含 url、method、cookies、headers、params、data、
+        insecure、username、password、auth。
+
+    Raises:
+        ValueError: 无法解析命令参数。
+    """
     parser = argparse.ArgumentParser(description="")
     parser.add_argument("target_url", type=str, nargs="?")
     parser.add_argument("-X", "--request", type=str, nargs=1, default="")
@@ -143,7 +159,12 @@ def parse_curl(curl_str):
     }
 
 
-def request(**kwargs):
+def request(**kwargs: Any) -> None:
+    """发起请求并打印响应，然后进入 IPython，可在其中使用 response 调试。
+
+    Args:
+        **kwargs: 透传给 Request，未指定 proxies 时不使用代理。
+    """
     kwargs.setdefault("proxies", None)
     response = Request(**kwargs).get_response()
     print(response)
@@ -151,11 +172,17 @@ def request(**kwargs):
     IPython.embed(header="now you can use response")
 
 
-def fetch_url(url):
+def fetch_url(url: str) -> None:
+    """请求指定地址并进入调试。
+
+    Args:
+        url: 请求地址。
+    """
     request(url=url)
 
 
-def fetch_curl():
+def fetch_curl() -> None:
+    """读取剪切板中的 cURL 命令，请求并进入调试；剪切板为空时什么都不做。"""
     input("请复制请求为cURL (bash)，复制后按任意键读取剪切板内容\n")
     curl = pyperclip.paste()
     if curl:
@@ -163,7 +190,7 @@ def fetch_curl():
         request(**kwargs)
 
 
-def usage():
+def usage() -> NoReturn:
     """下载调试器
 
     usage: feapder shell [options] [args]
@@ -177,7 +204,12 @@ def usage():
     sys.exit()
 
 
-def parse_args():
+def parse_args() -> tuple[argparse.ArgumentParser, argparse.Namespace]:
+    """解析 feapder shell 的命令行参数。
+
+    Returns:
+        参数解析器及解析结果。
+    """
     parser = argparse.ArgumentParser(
         description="测试请求",
         usage="usage: feapder shell [options] [args]",
@@ -194,7 +226,8 @@ def parse_args():
     return parser, args
 
 
-def main():
+def main() -> None:
+    """执行 feapder shell 命令，未指定参数时打印帮助信息。"""
     parser, args = parse_args()
     if args.url:
         fetch_url(args.url)
