@@ -65,6 +65,7 @@ uv add feapder-enhanced
 | BatchSpider 任务重置 | 每批次开始时重置**全部**任务状态（含 -1），`-1` 表示本批次失败、下批次重抓；需要定制重置范围时重写 `init_task` |
 | validate 返回 False | 会回调 `failed_request`（Spider 写入 failed 表），不再静默丢弃 |
 | 默认参数 | TaskSpider/BatchSpider 的 `min_task_count`、`task_limit` 由 10000 调整为 1000；BatchSpider `check_task_interval` 由 5 秒调整为 10 秒 |
+| 用户配置加载 | 项目中的 `setting.py` 存在语法错误、缺失依赖或运行时异常时直接报错，不再静默忽略并退回默认配置 |
 
 ### 问题修复
 
