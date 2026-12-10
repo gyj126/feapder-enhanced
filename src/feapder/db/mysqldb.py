@@ -407,10 +407,12 @@ class MysqlDB:
                 update_columns_value。
 
         Returns:
-            添加行数；执行异常时返回 None。
+            添加行数，datas 为空时返回 0；执行异常时返回 None。
         """
-        sql, datas = make_batch_sql(table, datas, **kwargs)
-        return self.add_batch(sql, datas)
+        if not datas:
+            return 0
+        sql, values = make_batch_sql(table, datas, **kwargs)
+        return self.add_batch(sql, values)
 
     def update(self, sql: str) -> int | None:
         """执行更新语句。
