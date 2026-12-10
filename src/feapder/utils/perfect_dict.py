@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2021/4/8 11:32 上午
+"""Created on 2021/4/8 11:32 上午
 ---------
 @summary:
 ---------
@@ -22,13 +20,11 @@ def ensure_value(value):
 
     if isinstance(value, dict):
         return PerfectDict(value)
-    else:
-        return value
+    return value
 
 
 class PerfectDict(dict):
-    """
-    >>> data = PerfectDict({"id":1, "url":"xxx"})
+    """>>> data = PerfectDict({"id":1, "url":"xxx"})
     >>> data
     {'id': 1, 'url': 'xxx'}
     >>> data = PerfectDict(id=1, url="xxx")

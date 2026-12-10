@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018/12/13 4:11 PM
+"""Created on 2018/12/13 4:11 PM
 ---------
 @summary:
 ---------
@@ -12,10 +10,11 @@ import hashlib
 import math
 import threading
 import time
-from struct import unpack, pack
+from struct import pack, unpack
 
 from feapder.dedup.basefilter import BaseFilter
 from feapder.utils.redis_lock import RedisLock
+
 from . import bitarray
 
 
@@ -62,7 +61,7 @@ def make_hashfuncs(num_slices, num_bits):
     return _make_hashfuncs
 
 
-class BloomFilter(object):
+class BloomFilter:
     BASE_MEMORY = 1
     BASE_REDIS = 2
 
@@ -115,7 +114,7 @@ class BloomFilter(object):
         self._check_capacity_time = 0
 
     def __repr__(self):
-        return "<BloomFilter: {}>".format(self.bitarray)
+        return f"<BloomFilter: {self.bitarray}>"
 
     def get(self, keys, to_list=False):
         is_list = isinstance(keys, list)
@@ -136,13 +135,11 @@ class BloomFilter(object):
 
         if to_list:
             return is_exists
-        else:
-            return is_exists if is_list else is_exists[0]
+        return is_exists if is_list else is_exists[0]
 
     @property
     def is_at_capacity(self):
-        """
-        是否容量已满, 1的个数满位数组的一半的时，则看做已满
+        """是否容量已满, 1的个数满位数组的一半的时，则看做已满
         比较耗时 半小时检查一次
         @return:
         """
@@ -162,8 +159,7 @@ class BloomFilter(object):
         return self._is_at_capacity
 
     def add(self, keys):
-        """
-        Adds a key to this bloom filter. If the key already exists in this
+        """Adds a key to this bloom filter. If the key already exists in this
         filter it will return False. Otherwise True. keys support list
         @param keys: list or one key
         @return:
@@ -192,9 +188,7 @@ class BloomFilter(object):
 
 
 class ScalableBloomFilter(BaseFilter):
-    """
-    自动扩展空间的bloomfilter, 当一个filter满一半的时候，创建下一个
-    """
+    """自动扩展空间的bloomfilter, 当一个filter满一半的时候，创建下一个"""
 
     BASE_MEMORY = BloomFilter.BASE_MEMORY
     BASE_REDIS = BloomFilter.BASE_REDIS
@@ -229,7 +223,7 @@ class ScalableBloomFilter(BaseFilter):
         self._check_capacity_time = 0
 
     def __repr__(self):
-        return "<ScalableBloomFilter: {}>".format(self.filters[-1].bitarray)
+        return f"<ScalableBloomFilter: {self.filters[-1].bitarray}>"
 
     def create_filter(self):
         filter = BloomFilter(
@@ -243,8 +237,7 @@ class ScalableBloomFilter(BaseFilter):
         return filter
 
     def check_filter_capacity(self):
-        """
-        检测filter状态，如果已满，加载新的filter
+        """检测filter状态，如果已满，加载新的filter
         @return:
         """
         if (
@@ -278,14 +271,12 @@ class ScalableBloomFilter(BaseFilter):
                         self._check_capacity_time = time.time()
 
     def add(self, keys, skip_check=False):
-        """
-        Adds a key to this bloom filter. If the key already exists in this
+        """Adds a key to this bloom filter. If the key already exists in this
         filter it will return False. Otherwise True. keys support list
         @param keys: list or one key
         @param skip_check: add directly，not check if is exist in bloomfilters
         @return:
         """
-
         self.check_filter_capacity()
 
         current_filter = self.filters[-1]
@@ -293,53 +284,54 @@ class ScalableBloomFilter(BaseFilter):
         if skip_check:
             return current_filter.add(keys)
 
-        else:
-            is_list = isinstance(keys, list)
+        is_list = isinstance(keys, list)
 
-            keys = keys if is_list else [keys]
-            not_exist_keys = list(set(keys))
+        keys = keys if is_list else [keys]
+        not_exist_keys = list(set(keys))
 
-            # 检查之前的bloomfilter是否存在
-            # 记录下每级filter存在的key，不存在的key继续向下检查
-            for filter in reversed(self.filters):
-                current_filter_is_exists = filter.get(
-                    not_exist_keys, to_list=True
-                )  # 当前的filter是否存在
+        # 检查之前的bloomfilter是否存在
+        # 记录下每级filter存在的key，不存在的key继续向下检查
+        for filter in reversed(self.filters):
+            current_filter_is_exists = filter.get(
+                not_exist_keys, to_list=True
+            )  # 当前的filter是否存在
 
-                not_exist_keys_temp = []
+            not_exist_keys_temp = []
 
-                for key, is_exist in zip(not_exist_keys, current_filter_is_exists):
-                    if not is_exist:  # 当前filter不存在的key 需要继续向下检查
-                        not_exist_keys_temp.append(key)
+            for key, is_exist in zip(not_exist_keys, current_filter_is_exists):
+                if not is_exist:  # 当前filter不存在的key 需要继续向下检查
+                    not_exist_keys_temp.append(key)
 
-                not_exist_keys = not_exist_keys_temp
+            not_exist_keys = not_exist_keys_temp
 
-                if not not_exist_keys:
+            if not not_exist_keys:
+                break
+
+        # 仍有不存在的关键词，记录该关键词
+        if not_exist_keys:
+            current_filter.add(not_exist_keys)
+
+        # 比较key是否已存在, 内部重复的key 若不存在啊则只留其一算为不存在，其他看作已存在
+        for i, key in enumerate(keys):
+            for j, not_exist_key in enumerate(not_exist_keys):
+                if key == not_exist_key:
+                    keys[i] = 1
+                    not_exist_keys.pop(j)
                     break
+            else:
+                keys[i] = 0
 
-            # 仍有不存在的关键词，记录该关键词
-            if not_exist_keys:
-                current_filter.add(not_exist_keys)
-
-            # 比较key是否已存在, 内部重复的key 若不存在啊则只留其一算为不存在，其他看作已存在
-            for i, key in enumerate(keys):
-                for j, not_exist_key in enumerate(not_exist_keys):
-                    if key == not_exist_key:
-                        keys[i] = 1
-                        not_exist_keys.pop(j)
-                        break
-                else:
-                    keys[i] = 0
-
-            is_added = keys
-            return is_added if is_list else is_added[0]
+        is_added = keys
+        return is_added if is_list else is_added[0]
 
     def get(self, keys):
         self.check_filter_capacity()
 
         is_list = isinstance(keys, list)
 
-        keys = keys if is_list else [keys]  # 最终会修改为 [0, 1, ...] 0表示不存在 1 已存在
+        keys = (
+            keys if is_list else [keys]
+        )  # 最终会修改为 [0, 1, ...] 0表示不存在 1 已存在
         not_exist_keys = list(set(keys))
 
         # 检查之前的bloomfilter是否存在

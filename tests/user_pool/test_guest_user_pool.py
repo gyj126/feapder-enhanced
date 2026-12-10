@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2021/9/13 2:33 下午
 ---------
@@ -12,8 +11,7 @@ import time
 import unittest
 from typing import Optional
 
-from feapder.network.user_pool import GuestUser
-from feapder.network.user_pool import GuestUserPool
+from feapder.network.user_pool import GuestUser, GuestUserPool
 
 
 class TestUserPool(unittest.TestCase):
@@ -30,7 +28,7 @@ class TestUserPool(unittest.TestCase):
                 user = GuestUser(
                     user_agent="xxx",
                     proxies="yyy",
-                    cookies={"some_key": "some_value{}".format(time.time())},
+                    cookies={"some_key": f"some_value{time.time()}"},
                 )
                 return user
 
@@ -52,12 +50,10 @@ class TestUserPool(unittest.TestCase):
 
     def test_del_user(self):
         user = GuestUser(
-            **{
-                "user_id": "9f1654ba654e12adfea548eae89a8f6f",
-                "user_agent": "xxx",
-                "proxies": "yyy",
-                "cookies": {"some_key": "some_value1640006728.908013"},
-            }
+            user_id="9f1654ba654e12adfea548eae89a8f6f",
+            user_agent="xxx",
+            proxies="yyy",
+            cookies={"some_key": "some_value1640006728.908013"},
         )
         print(user.user_id)
         self.custom_user_pool.del_user(user.user_id)

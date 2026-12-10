@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 CSV Pipeline 性能测试
 
@@ -15,13 +14,14 @@ Created on 2025-10-16
 
 import csv
 import os
-import sys
-import time
 import shutil
+import sys
 import threading
-import psutil
+import time
 from pathlib import Path
-from typing import List, Dict
+from typing import Dict, List
+
+import psutil
 
 # 添加项目路径
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
@@ -63,16 +63,18 @@ class PerformanceTester:
         """生成测试数据"""
         data = []
         for i in range(count):
-            data.append({
-                "id": i + 1,
-                "name": f"Product_{i + 1}",
-                "price": 99.99 + i * 0.1,
-                "category": "Electronics",
-                "url": f"https://example.com/product/{i + 1}",
-                "stock": 100 - (i % 50),
-                "rating": 4.5 + (i % 5) * 0.1,
-                "description": f"Description for product {i + 1}" * 3,
-            })
+            data.append(
+                {
+                    "id": i + 1,
+                    "name": f"Product_{i + 1}",
+                    "price": 99.99 + i * 0.1,
+                    "category": "Electronics",
+                    "url": f"https://example.com/product/{i + 1}",
+                    "stock": 100 - (i % 50),
+                    "rating": 4.5 + (i % 5) * 0.1,
+                    "description": f"Description for product {i + 1}" * 3,
+                }
+            )
         return data
 
     def test_single_batch_performance(self):
@@ -99,10 +101,12 @@ class PerformanceTester:
                 "throughput": batch_size / elapsed if elapsed > 0 else 0,
             }
 
-            print(f"批量大小: {batch_size:5d} | "
-                  f"耗时: {elapsed:.4f}s | "
-                  f"吞吐量: {results[batch_size]['throughput']:.0f} 条/秒 | "
-                  f"状态: {'✅' if success else '❌'}")
+            print(
+                f"批量大小: {batch_size:5d} | "
+                f"耗时: {elapsed:.4f}s | "
+                f"吞吐量: {results[batch_size]['throughput']:.0f} 条/秒 | "
+                f"状态: {'✅' if success else '❌'}"
+            )
 
         self.test_results["single_batch"] = results
         return results
@@ -154,11 +158,13 @@ class PerformanceTester:
                 "memory_delta_mb": mem_delta,
             }
 
-            print(f"线程数: {thread_count} | "
-                  f"总数据: {total_items:5d} | "
-                  f"耗时: {elapsed:.4f}s | "
-                  f"吞吐量: {results[thread_count]['throughput']:.0f} 条/秒 | "
-                  f"内存增长: {mem_delta:.2f}MB")
+            print(
+                f"线程数: {thread_count} | "
+                f"总数据: {total_items:5d} | "
+                f"耗时: {elapsed:.4f}s | "
+                f"吞吐量: {results[thread_count]['throughput']:.0f} 条/秒 | "
+                f"内存增长: {mem_delta:.2f}MB"
+            )
 
         self.test_results["concurrent_write"] = results
         return results
@@ -196,10 +202,12 @@ class PerformanceTester:
                 "elapsed_time": elapsed,
             }
 
-            print(f"数据条数: {count:6d} | "
-                  f"内存占用: {mem_used:6.2f}MB | "
-                  f"每条数据: {mem_per_item * 1024:.2f}KB | "
-                  f"耗时: {elapsed:.4f}s")
+            print(
+                f"数据条数: {count:6d} | "
+                f"内存占用: {mem_used:6.2f}MB | "
+                f"每条数据: {mem_per_item * 1024:.2f}KB | "
+                f"耗时: {elapsed:.4f}s"
+            )
 
         self.test_results["memory_usage"] = results
         return results
@@ -228,7 +236,7 @@ class PerformanceTester:
 
         # 读取 CSV 文件并检查数据完整性
         read_data = []
-        with open(csv_file, 'r', encoding='utf-8', newline='') as f:
+        with open(csv_file, encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f)
             for row in reader:
                 read_data.append(row)
@@ -261,12 +269,14 @@ class PerformanceTester:
 
             for key in original.keys():
                 if str(original[key]) != read.get(key, ""):
-                    print(f"❌ 数据不符 (第{idx}行, 字段{key})\n"
-                          f"期望: {original[key]}\n"
-                          f"实际: {read.get(key)}")
+                    print(
+                        f"❌ 数据不符 (第{idx}行, 字段{key})\n"
+                        f"期望: {original[key]}\n"
+                        f"实际: {read.get(key)}"
+                    )
                     return {"status": "data_mismatch", "index": idx, "field": key}
 
-        print(f"✅ 文件完整性检查通过")
+        print("✅ 文件完整性检查通过")
         print(f"   总条数: {len(read_data)}")
         print(f"   字段数: {len(actual_fields)}")
         print(f"   文件大小: {os.path.getsize(csv_file) / 1024:.2f}KB")
@@ -301,14 +311,14 @@ class PerformanceTester:
 
         # 读取文件检查数据
         read_data = []
-        with open(csv_file, 'r', encoding='utf-8', newline='') as f:
+        with open(csv_file, encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f)
             for row in reader:
                 read_data.append(row)
 
         # 检查是否正确追加
         if len(read_data) == len(data1) + len(data2):
-            print(f"✅ 追加模式正常")
+            print("✅ 追加模式正常")
             print(f"   第一次写入: {len(data1)} 条")
             print(f"   第二次写入: {len(data2)} 条")
             print(f"   最终总数: {len(read_data)} 条")
@@ -322,13 +332,14 @@ class PerformanceTester:
                 "total": len(read_data),
                 "size_growth_kb": (size_after_second - size_after_first) / 1024,
             }
-        else:
-            print(f"❌ 追加模式异常: 期望{len(data1) + len(data2)}条，实际{len(read_data)}条")
-            return {
-                "status": "failed",
-                "expected": len(data1) + len(data2),
-                "actual": len(read_data),
-            }
+        print(
+            f"❌ 追加模式异常: 期望{len(data1) + len(data2)}条，实际{len(read_data)}条"
+        )
+        return {
+            "status": "failed",
+            "expected": len(data1) + len(data2),
+            "actual": len(read_data),
+        }
 
     def test_concurrent_safety(self):
         """测试并发安全性（Per-Table Lock）"""
@@ -371,7 +382,7 @@ class PerformanceTester:
         # 检查文件
         csv_file = os.path.join(self.pipeline.csv_dir, f"{table_name}.csv")
         read_data = []
-        with open(csv_file, 'r', encoding='utf-8', newline='') as f:
+        with open(csv_file, encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f)
             for row in reader:
                 read_data.append(row)
@@ -379,7 +390,7 @@ class PerformanceTester:
         expected_total = thread_count * items_per_thread
 
         if len(errors) == 0 and len(read_data) == expected_total:
-            print(f"✅ 并发安全性测试通过")
+            print("✅ 并发安全性测试通过")
             print(f"   线程数: {thread_count}")
             print(f"   每线程数据: {items_per_thread}")
             print(f"   期望总数: {expected_total}")
@@ -396,20 +407,19 @@ class PerformanceTester:
                 "elapsed_time": elapsed,
                 "throughput": expected_total / elapsed,
             }
-        else:
-            print(f"❌ 并发安全性测试失败")
-            if errors:
-                for error in errors:
-                    print(f"   {error}")
-            if len(read_data) != expected_total:
-                print(f"   数据条数不符: 期望{expected_total}条，实际{len(read_data)}条")
+        print("❌ 并发安全性测试失败")
+        if errors:
+            for error in errors:
+                print(f"   {error}")
+        if len(read_data) != expected_total:
+            print(f"   数据条数不符: 期望{expected_total}条，实际{len(read_data)}条")
 
-            return {
-                "status": "failed",
-                "errors": errors,
-                "expected_total": expected_total,
-                "actual_total": len(read_data),
-            }
+        return {
+            "status": "failed",
+            "errors": errors,
+            "expected_total": expected_total,
+            "actual_total": len(read_data),
+        }
 
     def test_multiple_tables(self):
         """测试多表存储"""
@@ -428,23 +438,27 @@ class PerformanceTester:
             success = self.pipeline.save_items(table, data)
 
             csv_file = os.path.join(self.pipeline.csv_dir, f"{table}.csv")
-            file_size = os.path.getsize(csv_file) / 1024 if os.path.exists(csv_file) else 0
+            file_size = (
+                os.path.getsize(csv_file) / 1024 if os.path.exists(csv_file) else 0
+            )
 
             results[table] = {
                 "success": success,
                 "file_size_kb": file_size,
             }
 
-            print(f"表: {table:10s} | 状态: {'✅' if success else '❌'} | "
-                  f"文件大小: {file_size:.2f}KB")
+            print(
+                f"表: {table:10s} | 状态: {'✅' if success else '❌'} | "
+                f"文件大小: {file_size:.2f}KB"
+            )
 
         elapsed = time.time() - start_time
 
         # 检查所有文件
         csv_dir = self.pipeline.csv_dir
-        files = [f for f in os.listdir(csv_dir) if f.endswith('.csv')]
+        files = [f for f in os.listdir(csv_dir) if f.endswith(".csv")]
 
-        print(f"\n✅ 多表存储测试完成")
+        print("\n✅ 多表存储测试完成")
         print(f"   表数: {len(tables)}")
         print(f"   每表行数: {rows_per_table}")
         print(f"   生成的 CSV 文件: {len(files)}")
@@ -485,6 +499,7 @@ class PerformanceTester:
         except Exception as e:
             print(f"\n❌ 测试过程中出错: {e}")
             import traceback
+
             traceback.print_exc()
             return False
 
@@ -502,24 +517,30 @@ class PerformanceTester:
             print("\n1. 单批写入性能:")
             results = self.test_results["single_batch"]
             for batch_size, data in results.items():
-                print(f"   {batch_size:5d} 条: {data['throughput']:.0f} 条/秒, "
-                      f"耗时 {data['elapsed_time']:.4f}s")
+                print(
+                    f"   {batch_size:5d} 条: {data['throughput']:.0f} 条/秒, "
+                    f"耗时 {data['elapsed_time']:.4f}s"
+                )
 
         # 并发性能总结
         if "concurrent_write" in self.test_results:
             print("\n2. 并发写入性能:")
             results = self.test_results["concurrent_write"]
             for thread_count, data in results.items():
-                print(f"   {thread_count} 线程: {data['throughput']:.0f} 条/秒, "
-                      f"内存增长 {data['memory_delta_mb']:.2f}MB")
+                print(
+                    f"   {thread_count} 线程: {data['throughput']:.0f} 条/秒, "
+                    f"内存增长 {data['memory_delta_mb']:.2f}MB"
+                )
 
         # 内存占用总结
         if "memory_usage" in self.test_results:
             print("\n3. 内存占用情况:")
             results = self.test_results["memory_usage"]
             for count, data in results.items():
-                print(f"   {count:6d} 条: {data['memory_used_mb']:.2f}MB, "
-                      f"每条 {data['memory_per_item_kb']:.2f}KB")
+                print(
+                    f"   {count:6d} 条: {data['memory_used_mb']:.2f}MB, "
+                    f"每条 {data['memory_per_item_kb']:.2f}KB"
+                )
 
         print("\n" + "=" * 80)
         print("✅ 所有测试完成！")

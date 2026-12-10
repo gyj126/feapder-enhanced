@@ -15,6 +15,7 @@ from feapder.dedup import Dedup
 data = {"xxx": 123, "xxxx": "xxxx"}
 datas = ["xxx", "bbb"]
 
+
 def test_ExpireFilter():
     dedup = Dedup(
         Dedup.ExpireFilter, expire_time=10, redis_url="redis://@localhost:6379/0"
@@ -40,6 +41,7 @@ from feapder.dedup import Dedup
 data = {"xxx": 123, "xxxx": "xxxx"}
 datas = ["xxx", "bbb"]
 
+
 def test_MemoryFilter():
     dedup = Dedup(Dedup.MemoryFilter)  # 表名为test 历史数据3秒有效期
 
@@ -58,6 +60,7 @@ def test_MemoryFilter():
 
 ```python
 from feapder.dedup import Dedup
+
 
 def test_BloomFilter():
     dedup = Dedup(Dedup.BloomFilter, redis_url="redis://@localhost:6379/0")
@@ -78,6 +81,7 @@ Dedup可以通过如下方法，过滤掉已存在的数据
 
 ```python
 from feapder.dedup import Dedup
+
 
 def test_filter():
     dedup = Dedup(Dedup.BloomFilter, redis_url="redis://@localhost:6379/0")
@@ -124,8 +128,8 @@ def test_filter():
 框架支持对请求和入库的数据进行去重，仅需要在[配置文件](source_code/配置文件)中进行配置即可
 
 ```python
-ITEM_FILTER_ENABLE = False # item 去重
-REQUEST_FILTER_ENABLE = False # request 去重
+ITEM_FILTER_ENABLE = False  # item 去重
+REQUEST_FILTER_ENABLE = False  # request 去重
 ```
 
 或者可以直接导入此去重模块使用

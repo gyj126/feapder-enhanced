@@ -28,7 +28,7 @@ WEBDRIVER = dict(
     timeout=30,  # 请求超时时间
     window_size=(1024, 800),  # 窗口大小
     executable_path=None,  # 浏览器路径，默认为默认路径
-    render_time=0, # 渲染时长，即打开网页等待指定时间后再获取源码
+    render_time=0,  # 渲染时长，即打开网页等待指定时间后再获取源码
     custom_argument=["--ignore-certificate-errors"],  # 自定义浏览器渲染参数
     xhr_url_regexes=None,  # 拦截xhr接口，支持正则，数组类型
     auto_install_driver=False,  # 自动下载浏览器驱动 支持chrome 和 firefox
@@ -55,9 +55,7 @@ WEBDRIVER = dict(
 
 ```python
 def download_midware(self, request):
-    request.headers = {
-        "User-Agent": "xxxxxxxx"
-    }
+    request.headers = {"User-Agent": "xxxxxxxx"}
     return request
 ```
 
@@ -75,9 +73,7 @@ def download_midware(self, request):
 
 ```python
 def download_midware(self, request):
-    request.proxies = {
-        "https": "https://xxx.xxx.xxx.xxx:xxxx"
-    }
+    request.proxies = {"https": "https://xxx.xxx.xxx.xxx:xxxx"}
     return request
 ```
 
@@ -87,9 +83,7 @@ def download_midware(self, request):
 
 ```python
 def download_midware(self, request):
-    request.headers = {
-        "Cookie": "key=value; key2=value2"
-    }
+    request.headers = {"Cookie": "key=value; key2=value2"}
     return request
 ```
 
@@ -109,12 +103,7 @@ def download_midware(self, request):
 ```python
 def download_midware(self, request):
     request.cookies = [
-        {
-            "domain": "xxx",
-            "name": "xxx",
-            "value": "xxx",
-            "expirationDate": "xxx"
-        },
+        {"domain": "xxx", "name": "xxx", "value": "xxx", "expirationDate": "xxx"},
     ]
     return request
 ```
@@ -152,7 +141,6 @@ class TestRender(feapder.AirSpider):
 
 if __name__ == "__main__":
     TestRender().start()
-
 ```
 
 ## 拦截xhr数据
@@ -257,7 +245,6 @@ class TestRender(feapder.AirSpider):
 
 if __name__ == "__main__":
     TestRender().start()
-
 ```
 
 ## 驱动版本自动适配

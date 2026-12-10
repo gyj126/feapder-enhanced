@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2022/2/13 12:59 上午
+"""Created on 2022/2/13 12:59 上午
 ---------
 @summary:
 ---------
@@ -50,7 +48,9 @@ def parse_args():
         usage="feapder zip dir_path [zip_name]",
     )
     parser.add_argument("dir_path", type=str, help="文件夹路径")
-    parser.add_argument("zip_name", type=str, nargs="?", help="压缩后的文件名，默认为文件夹名.zip")
+    parser.add_argument(
+        "zip_name", type=str, nargs="?", help="压缩后的文件名，默认为文件夹名.zip"
+    )
     parser.add_argument("-i", help="忽略文件，逗号分隔，支持正则", metavar="")
     parser.add_argument("-I", help="忽略文件夹，逗号分隔，支持正则 ", metavar="")
     parser.add_argument("-o", help="输出路径，默认为当前目录", metavar="")

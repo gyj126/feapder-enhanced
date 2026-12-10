@@ -7,9 +7,7 @@ from feapder.network.response import Response
 class Downloader:
     @abc.abstractmethod
     def download(self, request) -> Response:
-        """
-
-        Args:
+        """Args:
             request: feapder.Request
 
         Returns: feapder.Response
@@ -23,19 +21,10 @@ class Downloader:
 
 class RenderDownloader(Downloader, ABC):
     def put_back(self, driver):
-        """
-        释放浏览器对象
-        """
-        pass
+        """释放浏览器对象"""
 
     def close(self, driver):
-        """
-        关闭浏览器
-        """
-        pass
+        """关闭浏览器"""
 
     def close_all(self):
-        """
-        关闭所有浏览器
-        """
-        pass
+        """关闭所有浏览器"""

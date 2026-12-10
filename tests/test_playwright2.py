@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2022/9/15 8:47 PM
 ---------
@@ -9,13 +8,13 @@ Created on 2022/9/15 8:47 PM
 """
 
 from playwright.sync_api import Response
-from feapder.utils.webdriver import (
-    PlaywrightDriver,
-    InterceptResponse,
-    InterceptRequest,
-)
 
 import feapder
+from feapder.utils.webdriver import (
+    InterceptRequest,
+    InterceptResponse,
+    PlaywrightDriver,
+)
 
 
 def on_response(response: Response):

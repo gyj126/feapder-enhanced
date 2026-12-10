@@ -10,7 +10,12 @@ from feapder.utils import tools
 
 @pytest.fixture
 def channel(monkeypatch):
-    for name in ("WECHAT_WARNING_URL", "FEISHU_WARNING_URL", "QMSG_WARNING_URL", "EMAIL_RECEIVER"):
+    for name in (
+        "WECHAT_WARNING_URL",
+        "FEISHU_WARNING_URL",
+        "QMSG_WARNING_URL",
+        "EMAIL_RECEIVER",
+    ):
         monkeypatch.setattr(setting, name, "")
     monkeypatch.setattr(setting, "DINGDING_WARNING_URL", "https://example.com/hook")
     warning = Mock()
@@ -49,7 +54,9 @@ def test_send_msg_level_threshold(monkeypatch, channel, threshold, level, sent):
         (BatchSpider, "_batch_name", "create_batch_record_table"),
     ],
 )
-def test_main_thread_error_prefix_is_formatted(monkeypatch, spider_cls, name_attr, entry):
+def test_main_thread_error_prefix_is_formatted(
+    monkeypatch, spider_cls, name_attr, entry
+):
     spider = spider_cls.__new__(spider_cls)
     if name_attr == "_batch_name":
         spider._batch_name = "MySpider"

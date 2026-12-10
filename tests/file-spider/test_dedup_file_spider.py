@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 场景四：启用文件去重
 
@@ -38,7 +37,9 @@ class DedupFileSpider(feapder.FileSpider):
 
     def on_task_all_done(self, task, result, stats):
         log.info(f"任务{task.id} 完成 成功={stats.success} 失败={stats.fail}")
-        yield self.update_task_batch(task.id, 1 if stats.fail == 0 and stats.success > 0 else -1)
+        yield self.update_task_batch(
+            task.id, 1 if stats.fail == 0 and stats.success > 0 else -1
+        )
 
 
 if __name__ == "__main__":

@@ -45,9 +45,7 @@ class NormalUser(GuestUser):
 
 
 class GoldUser(NormalUser):
-    """
-    昂贵的账号
-    """
+    """昂贵的账号"""
 
     redisdb: RedisDB = None
     redis_key: str = None
@@ -61,8 +59,7 @@ class GoldUser(NormalUser):
         exclusive_time=None,
         **kwargs,
     ):
-        """
-        @param max_use_times:
+        """@param max_use_times:
         @param use_interval: 使用时间间隔。 支持元组 指定间隔的时间范围 如（5，10）即5到10秒；或直接传整数
         @param work_time: 工作时间，默认 7点到23点
         @param login_interval: 登录时间间隔 防止频繁登录 导致账号被封
@@ -158,7 +155,7 @@ class GoldUser(NormalUser):
 
     def is_overwork(self):
         if self.use_times > self.max_use_times:
-            log.info("账号 {} 请求次数超限制".format(self.username))
+            log.info(f"账号 {self.username} 请求次数超限制")
             return True
 
         return False
@@ -167,15 +164,14 @@ class GoldUser(NormalUser):
         if datetime.now().hour in list(range(*self.work_time)):
             return True
 
-        log.info("账号 {} 不再工作时间内".format(self.username))
+        log.info(f"账号 {self.username} 不再工作时间内")
         return False
 
 
 class UserPoolInterface(metaclass=abc.ABCMeta):
     @abc.abstractmethod
     def login(self, *args, **kwargs):
-        """
-        登录 生产cookie
+        """登录 生产cookie
         Args:
             *args:
             **kwargs:
@@ -187,8 +183,7 @@ class UserPoolInterface(metaclass=abc.ABCMeta):
 
     @abc.abstractmethod
     def add_user(self, *args, **kwargs):
-        """
-        将带有cookie的用户添加到用户池
+        """将带有cookie的用户添加到用户池
         Args:
             *args:
             **kwargs:
@@ -200,8 +195,7 @@ class UserPoolInterface(metaclass=abc.ABCMeta):
 
     @abc.abstractmethod
     def get_user(self, block=True):
-        """
-        获取用户使用
+        """获取用户使用
         Args:
             block: 无用户时是否等待
 
@@ -212,8 +206,7 @@ class UserPoolInterface(metaclass=abc.ABCMeta):
 
     @abc.abstractmethod
     def del_user(self, *args, **kwargs):
-        """
-        删除用户
+        """删除用户
         Args:
             *args:
             **kwargs:
@@ -225,8 +218,7 @@ class UserPoolInterface(metaclass=abc.ABCMeta):
 
     @abc.abstractmethod
     def run(self):
-        """
-        维护一定数量的用户
+        """维护一定数量的用户
         Returns:
 
         """

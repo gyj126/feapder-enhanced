@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 场景二：接口模式 + 流式压缩上传 COS
 
@@ -91,7 +90,7 @@ class CosFileSpider(feapder.FileSpider):
         # )
         size = sum(len(chunk) for chunk in self.file_chunks(response))
         log.info(f"任务{request.task_id} 上传成功 key={request.file_path} size={size}")
-        return None
+        return
 
     def on_task_all_done(self, task, result, stats):
         log.info(f"任务{task.id} 完成 成功={stats.success} 失败={stats.fail}")

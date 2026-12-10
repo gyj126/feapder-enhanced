@@ -29,7 +29,11 @@ def make_parser(parser_cls, affect_count, update_task=True):
 @pytest.mark.parametrize("parser_cls", PARSER_CLASSES)
 @pytest.mark.parametrize(
     "affect_count, level, keyword",
-    [(1, "debug", "成功"), (0, "warning", "未发生变化"), (None, "error", "数据库执行异常")],
+    [
+        (1, "debug", "成功"),
+        (0, "warning", "未发生变化"),
+        (None, "error", "数据库执行异常"),
+    ],
 )
 def test_update_task_state_log_level(log, parser_cls, affect_count, level, keyword):
     make_parser(parser_cls, affect_count).update_task_state(7, 1)

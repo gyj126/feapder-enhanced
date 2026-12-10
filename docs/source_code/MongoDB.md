@@ -27,7 +27,7 @@ class TestMongo(feapder.AirSpider):
     def parse(self, request, response):
         title = response.xpath("//title/text()").extract_first()  # 取标题
         item = Item()  # 声明一个item
-        item.table_name = "test_mongo" # 指定存储的表名
+        item.table_name = "test_mongo"  # 指定存储的表名
         item.title = title  # 给item属性赋值
         yield item  # 返回item， item会自动批量入库
 
@@ -46,7 +46,11 @@ from feapder.db.mongodb import MongoDB
 
 
 db = MongoDB(
-    ip="localhost", port=27017, db="feapder", user_name="feapder", user_pass="feapder123"
+    ip="localhost",
+    port=27017,
+    db="feapder",
+    user_name="feapder",
+    user_pass="feapder123",
 )
 ```
 

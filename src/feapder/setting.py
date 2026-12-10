@@ -1,5 +1,5 @@
-# -*- coding: utf-8 -*-
 """爬虫配置文件"""
+
 import os
 import sys
 
@@ -64,8 +64,12 @@ ITEM_PIPELINES = [
     # "feapder.pipelines.kafka_pipeline.KafkaPipeline",
 ]
 CSV_EXPORT_PATH = "data/csv"  # CSV文件保存路径，支持相对路径和绝对路径
-EXPORT_DATA_MAX_FAILED_TIMES = 10  # 导出数据时最大的失败次数，包括保存和更新，超过这个次数报警
-EXPORT_DATA_MAX_RETRY_TIMES = 10  # 导出数据时最大的重试次数，包括保存和更新，超过这个次数则放弃重试
+EXPORT_DATA_MAX_FAILED_TIMES = (
+    10  # 导出数据时最大的失败次数，包括保存和更新，超过这个次数报警
+)
+EXPORT_DATA_MAX_RETRY_TIMES = (
+    10  # 导出数据时最大的重试次数，包括保存和更新，超过这个次数则放弃重试
+)
 
 # 爬虫相关
 # COLLECTOR
@@ -129,7 +133,9 @@ SAVE_FAILED_REQUEST = True
 # request防丢机制。（指定的REQUEST_LOST_TIMEOUT时间内request还没做完，会重新下发 重做）
 REQUEST_LOST_TIMEOUT = 600  # 10分钟
 # request网络请求超时时间
-REQUEST_TIMEOUT = 22  # 等待服务器响应的超时时间，浮点数，或(connect timeout, read timeout)元组
+REQUEST_TIMEOUT = (
+    22  # 等待服务器响应的超时时间，浮点数，或(connect timeout, read timeout)元组
+)
 # item在内存队列中最大缓存数量
 ITEM_MAX_CACHED_COUNT = 5000
 # item每批入库的最大数量
@@ -140,7 +146,9 @@ ITEM_UPLOAD_INTERVAL = 1
 TASK_MAX_CACHED_SIZE = 0
 
 # 下载缓存 利用redis缓存，但由于内存大小限制，所以建议仅供开发调试代码时使用，防止每次debug都需要网络请求
-RESPONSE_CACHED_ENABLE = False  # 是否启用下载缓存 成本高的数据或容易变需求的数据，建议设置为True
+RESPONSE_CACHED_ENABLE = (
+    False  # 是否启用下载缓存 成本高的数据或容易变需求的数据，建议设置为True
+)
 RESPONSE_CACHED_EXPIRE_TIME = 3600  # 缓存时间 秒
 RESPONSE_CACHED_USED = False  # 是否使用缓存 补采数据时可设置为True
 
@@ -221,7 +229,9 @@ WARNING_LEVEL = "INFO"
 WARNING_FAILED_COUNT = 1000  # 失败请求数 超过WARNING_FAILED_COUNT则报警
 WARNING_SUCCESS_RATE = 0.8  # 请求成功率低于WARNING_SUCCESS_RATE则报警
 WARNING_SUCCESS_RATE_MIN_COUNT = 100  # 请求成功率报警最小统计样本数，低于此值不报警
-WARNING_CHECK_TASK_COUNT_INTERVAL = 1200  # 检查已做任务数量的时间间隔，若两次时间间隔之间，任务数无变化则报警
+WARNING_CHECK_TASK_COUNT_INTERVAL = (
+    1200  # 检查已做任务数量的时间间隔，若两次时间间隔之间，任务数无变化则报警
+)
 
 # 日志
 LOG_NAME = os.path.basename(os.getcwd())
@@ -267,7 +277,9 @@ try:
 
     # 项目名优先级：用户显式配置 > 环境变量 > 用户 setting.py 所在目录名
     if not PROJECT_NAME:
-        PROJECT_NAME = os.path.basename(os.path.dirname(sys.modules["setting"].__file__))
+        PROJECT_NAME = os.path.basename(
+            os.path.dirname(sys.modules["setting"].__file__)
+        )
 
     # 兼容老版本的配置
     KEEP_ALIVE = not AUTO_STOP_WHEN_SPIDER_DONE

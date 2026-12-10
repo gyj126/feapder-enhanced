@@ -171,6 +171,7 @@ def on_task_all_done(self, task, result, stats):
 ```python
 from feapder import FileTaskStats
 
+
 def on_task_all_done(self, task, result: list, stats: FileTaskStats): ...
 ```
 
@@ -276,10 +277,11 @@ def start_requests(self, task):
             method="POST",
             json={"file_id": file_id},
             callback=self.parse_download_api,
-            validate=self.validate_api,   # 接口响应用自己的校验规则
-            dedup_key=file_id,            # 启用 file_dedup 时必填，见下文
-            file_id=file_id,              # 自定义字段，file_path 里能取到
+            validate=self.validate_api,  # 接口响应用自己的校验规则
+            dedup_key=file_id,  # 启用 file_dedup 时必填，见下文
+            file_id=file_id,  # 自定义字段，file_path 里能取到
         )
+
 
 def parse_download_api(self, request, response):
     # 恰好 yield 一个下载请求，框架会立刻在当前线程内下载
@@ -333,7 +335,8 @@ def validate_api(self, request, response):
     if response.json.get("code") == 429:
         raise Exception("接口限流，触发重试")
     if response.json.get("code") != 0:
-        return False   # 业务性失败，重试无意义，直接丢弃
+        return False  # 业务性失败，重试无意义，直接丢弃
+
 
 def validate(self, request, response):
     """兜底校验，这里只会收到文件响应"""
@@ -355,7 +358,7 @@ def process_file(self, request, response):
     self.cos_client.put_object(
         Bucket=self.bucket,
         Key=request.file_path,
-        Body=self.file_chunks(response),   # 边下边传
+        Body=self.file_chunks(response),  # 边下边传
     )
 ```
 
@@ -368,6 +371,7 @@ from stream_zip import ZIP_64, stream_zip
 
 def zip_chunks(self, inner_name, chunks):
     """把单个文件流包成 zip 流，同样是边下边压边传"""
+
     def members():
         yield inner_name, datetime.now(), 0o600, ZIP_64, chunks
 
@@ -508,7 +512,9 @@ if __name__ == "__main__":
 ```python
 def file_path(self, request):
     filename = os.path.basename(unquote(urlparse(request.url).path))
-    return os.path.join(self._save_dir, str(request.task.id), f"{request.index}_{filename}")
+    return os.path.join(
+        self._save_dir, str(request.task.id), f"{request.index}_{filename}"
+    )
 ```
 
 ### 场景二：接口模式，流式压缩上传 COS
@@ -569,6 +575,7 @@ class CosFileSpider(feapder.FileSpider):
 
     def zip_chunks(self, inner_name, chunks):
         """把单个文件流包成 zip 流"""
+
         def members():
             yield inner_name, datetime.now(), 0o600, ZIP_64, chunks
 
@@ -682,7 +689,9 @@ class DedupFileSpider(feapder.FileSpider):
             yield self.download_request(task, url)
 
     def on_task_all_done(self, task, result, stats):
-        yield self.update_task_batch(task.id, 1 if stats.fail == 0 and stats.success > 0 else -1)
+        yield self.update_task_batch(
+            task.id, 1 if stats.fail == 0 and stats.success > 0 else -1
+        )
 
 
 if __name__ == "__main__":
@@ -713,10 +722,13 @@ class CustomRequestSpider(feapder.FileSpider):
                 task,
                 url,
                 headers=common_headers,
-                proxies={"http": "http://127.0.0.1:7890", "https": "http://127.0.0.1:7890"},
+                proxies={
+                    "http": "http://127.0.0.1:7890",
+                    "https": "http://127.0.0.1:7890",
+                },
                 timeout=30,
                 render=False,
-                validate=self.validate_pdf,     # 该请求专属的校验规则
+                validate=self.validate_pdf,  # 该请求专属的校验规则
                 download_midware=self.sign_url,  # 该请求专属的下载中间件
             )
 
@@ -732,7 +744,9 @@ class CustomRequestSpider(feapder.FileSpider):
             return False
 
     def on_task_all_done(self, task, result, stats):
-        yield self.update_task_batch(task.id, 1 if stats.fail == 0 and stats.success > 0 else -1)
+        yield self.update_task_batch(
+            task.id, 1 if stats.fail == 0 and stats.success > 0 else -1
+        )
 ```
 
 也可以根据 URL 不同走不同的下载策略，例如部分文件需要鉴权头：
@@ -741,7 +755,9 @@ class CustomRequestSpider(feapder.FileSpider):
 def start_requests(self, task):
     for url in json.loads(task.file_urls):
         if "private" in url:
-            yield self.download_request(task, url, headers={"Authorization": "Bearer xxx"})
+            yield self.download_request(
+                task, url, headers={"Authorization": "Bearer xxx"}
+            )
         else:
             yield self.download_request(task, url)
 ```
@@ -754,7 +770,9 @@ def start_requests(self, task):
 def start_requests(self, task):
     for item in json.loads(task.files):
         if item.get("url"):
-            yield self.download_request(task, item["url"], dedup_key=item["file_id"], file_id=item["file_id"])
+            yield self.download_request(
+                task, item["url"], dedup_key=item["file_id"], file_id=item["file_id"]
+            )
         else:
             yield feapder.Request(
                 "https://api.example.com/download",
@@ -764,6 +782,7 @@ def start_requests(self, task):
                 dedup_key=item["file_id"],
                 file_id=item["file_id"],
             )
+
 
 def parse_download_api(self, request, response):
     yield self.download_request(request.task, response.json["data"]["download_url"])
@@ -797,6 +816,7 @@ FileSpider 提供两级去重：
 
 ```python
 from feapder.dedup.file_dedup import FileDedup
+
 
 class MyFileDedup(FileDedup):
     def get(self, url):
@@ -833,6 +853,7 @@ FileSpider 提供两种方式自定义去重键，**优先级**：`download_requ
 from feapder import FileSpider
 from feapder.utils.tools import normalize_url
 
+
 class MyFileSpider(FileSpider):
     def dedup_key(self, request):
         return normalize_url(request.url)
@@ -841,9 +862,9 @@ class MyFileSpider(FileSpider):
 `normalize_url` 默认会剥离较保守的云厂商签名 query 参数（如 `Expires`、`Signature`、`OSSAccessKeyId`、`security-token`、`Key-Pair-Id`、`Policy`，以及大小写无关的前缀规则 `X-Amz-*`、`q-sign*`、`q-header-*`、`q-url-param-*`），保留其他业务参数。若业务侧还需要忽略 `token`、`sign`、`timestamp` 等通用字段，可显式传入 `strip_params`：
 
 ```python
-normalize_url(url, strip_params={"Expires", "Signature"})      # 仅剥指定参数
-normalize_url(url, strip_params={"token", "q-*"})              # 额外忽略通用字段 / 前缀
-normalize_url(url, only_path=True)                               # 只保留 scheme://netloc/path
+normalize_url(url, strip_params={"Expires", "Signature"})  # 仅剥指定参数
+normalize_url(url, strip_params={"token", "q-*"})  # 额外忽略通用字段 / 前缀
+normalize_url(url, only_path=True)  # 只保留 scheme://netloc/path
 ```
 
 #### 方式二：请求级显式参数（任务表已有稳定 ID）
@@ -889,9 +910,10 @@ def start_requests(self, task):
             "https://api.example.com/download",
             json={"file_id": file_id},
             callback=self.parse_download_api,
-            dedup_key=file_id,   # 正确：声明在槽位请求上
+            dedup_key=file_id,  # 正确：声明在槽位请求上
             file_id=file_id,
         )
+
 
 def parse_download_api(self, request, response):
     # 错误：这里再传 dedup_key 会抛 ValueError

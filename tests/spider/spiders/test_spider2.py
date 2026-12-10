@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2021-02-08 16:06:12
 ---------
@@ -7,14 +6,15 @@ Created on 2021-02-08 16:06:12
 @author: Boris
 """
 
-import feapder
 from items import *
+
+import feapder
 
 
 class TestSpider2(feapder.Spider):
     def start_requests(self):
         for i in range(100):
-            yield feapder.Request("https://www.baidu.com#{}".format(i))
+            yield feapder.Request(f"https://www.baidu.com#{i}")
 
     def parse(self, request, response):
         title = response.xpath("//title/text()").extract_first()  # 取标题

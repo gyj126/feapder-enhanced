@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018-07-25 11:49:08
+"""Created on 2018-07-25 11:49:08
 ---------
 @summary: 请求结构体
 ---------
@@ -34,7 +32,9 @@ class Request:
     proxies_pool: BaseProxyPool = None
 
     cache_db = None  # redis / pika
-    cached_redis_key = None  # 缓存response的文件文件夹 response_cached:cached_redis_key:md5
+    cached_redis_key = (
+        None  # 缓存response的文件文件夹 response_cached:cached_redis_key:md5
+    )
     cached_expire_time = 1200  # 缓存过期时间
 
     # 下载器
@@ -107,8 +107,7 @@ class Request:
         make_absolute_links=None,
         **kwargs,
     ):
-        """
-        @summary: Request参数
+        """@summary: Request参数
         ---------
         框架参数
         @param url: 待抓取url
@@ -150,7 +149,6 @@ class Request:
         ---------
         @result:
         """
-
         self.url = url
         self.method = None
         self.retry_times = retry_times
@@ -186,13 +184,12 @@ class Request:
 
     def __repr__(self):
         try:
-            return "<Request {}>".format(self.url)
+            return f"<Request {self.url}>"
         except:
-            return "<Request {}>".format(str(self.to_dict)[:40])
+            return f"<Request {str(self.to_dict)[:40]}>"
 
     def __setattr__(self, key, value):
-        """
-        针对 request.xxx = xxx 的形式，更新reqeust及内部参数值
+        """针对 request.xxx = xxx 的形式，更新reqeust及内部参数值
         @param key:
         @param value:
         @return:
@@ -252,21 +249,17 @@ class Request:
         request_dict = {}
 
         self.callback = (
-            getattr(self.callback, "__name__")
-            if callable(self.callback)
-            else self.callback
+            self.callback.__name__ if callable(self.callback) else self.callback
         )
 
         # validate 与 callback 同样只存方法名，bound method 无法 pickle
         self.validate = (
-            getattr(self.validate, "__name__")
-            if callable(self.validate)
-            else self.validate
+            self.validate.__name__ if callable(self.validate) else self.validate
         )
 
         if isinstance(self.download_midware, (tuple, list)):
             self.download_midware = [
-                getattr(download_midware, "__name__")
+                download_midware.__name__
                 if callable(download_midware)
                 and download_midware.__class__.__name__ == "method"
                 else download_midware
@@ -274,7 +267,7 @@ class Request:
             ]
         else:
             self.download_midware = (
-                getattr(self.download_midware, "__name__")
+                self.download_midware.__name__
                 if callable(self.download_midware)
                 and self.download_midware.__class__.__name__ == "method"
                 else self.download_midware
@@ -284,8 +277,7 @@ class Request:
             if (
                 key in self.__class__._DEFAULT_KEY_VALUE_
                 and self.__class__._DEFAULT_KEY_VALUE_.get(key) == value
-                or key in self.__class__._CUSTOM_PROPERTIES_
-            ):
+            ) or key in self.__class__._CUSTOM_PROPERTIES_:
                 continue
 
             if value is not None:
@@ -304,16 +296,10 @@ class Request:
 
     @property
     def callback_name(self):
-        return (
-            getattr(self.callback, "__name__")
-            if callable(self.callback)
-            else self.callback
-        )
+        return self.callback.__name__ if callable(self.callback) else self.callback
 
     def make_requests_kwargs(self):
-        """
-        处理参数
-        """
+        """处理参数"""
         # 设置超时默认时间
         self.requests_kwargs.setdefault(
             "timeout", setting.REQUEST_TIMEOUT
@@ -361,14 +347,12 @@ class Request:
                 if proxies:
                     self.requests_kwargs.update(proxies=proxies)
                     break
-                else:
-                    log.debug("暂无可用代理 ...")
+                log.debug("暂无可用代理 ...")
         else:
             self.custom_proxies = True
 
     def get_response(self, save_cached=False):
-        """
-        获取带有selector功能的response
+        """获取带有selector功能的response
         @param save_cached: 保存缓存 方便调试时不用每次都重新下载
         @return:
         """
@@ -388,9 +372,11 @@ class Request:
                 % (
                     self.parser_name,
                     (
-                        self.callback
-                        and callable(self.callback)
-                        and getattr(self.callback, "__name__")
+                        (
+                            self.callback
+                            and callable(self.callback)
+                            and self.callback.__name__
+                        )
                         or self.callback
                     )
                     or "parse",
@@ -429,19 +415,11 @@ class Request:
         return self.requests_kwargs.get("params")
 
     def get_proxies(self) -> dict:
-        """
-
-        Returns: {"https": "https://ip:port", "http": "http://ip:port"}
-
-        """
+        """Returns: {"https": "https://ip:port", "http": "http://ip:port"}"""
         return self.requests_kwargs.get("proxies")
 
     def get_proxy(self) -> str:
-        """
-
-        Returns: ip:port
-
-        """
+        """Returns: ip:port"""
         proxies = self.get_proxies()
         if proxies:
             return re.sub(
@@ -477,8 +455,7 @@ class Request:
 
     @property
     def fingerprint(self):
-        """
-        request唯一表识
+        """request唯一表识
         @return:
         """
         url = self.__dict__.get("url", "")
@@ -505,22 +482,18 @@ class Request:
             return (
                 f"response_cached:{self.__class__.cached_redis_key}:{self.fingerprint}"
             )
-        else:
-            return f"response_cached:test:{self.fingerprint}"
+        return f"response_cached:test:{self.fingerprint}"
 
     def save_cached(self, response, expire_time=1200):
-        """
-        使用redis保存response 用于调试 不用每回都下载
+        """使用redis保存response 用于调试 不用每回都下载
         @param response:
         @param expire_time: 过期时间
         @return:
         """
-
         self._cache_db.strset(self._cached_redis_key, response.to_dict, ex=expire_time)
 
     def get_response_from_cached(self, save_cached=True):
-        """
-        从缓存中获取response
+        """从缓存中获取response
         注意：
             属性值为空：
                 -raw ： urllib3.response.HTTPResponse

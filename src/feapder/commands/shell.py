@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2020/5/9 12:37 AM
+"""Created on 2020/5/9 12:37 AM
 ---------
 @summary:
 ---------
@@ -167,8 +165,7 @@ def fetch_curl():
 
 
 def usage():
-    """
-    下载调试器
+    """下载调试器
 
     usage: feapder shell [options] [args]
 

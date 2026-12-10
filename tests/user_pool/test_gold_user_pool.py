@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2021/9/13 2:33 下午
 ---------
@@ -10,8 +9,7 @@ Created on 2021/9/13 2:33 下午
 
 import unittest
 
-from feapder.network.user_pool import GoldUser
-from feapder.network.user_pool import GoldUserPool
+from feapder.network.user_pool import GoldUser, GoldUserPool
 
 
 class TestUserPool(unittest.TestCase):

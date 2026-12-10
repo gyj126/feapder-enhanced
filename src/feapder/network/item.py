@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018-07-26 22:28:10
+"""Created on 2018-07-26 22:28:10
 ---------
 @summary: 定义实体
 ---------
@@ -34,7 +32,7 @@ class Item(metaclass=ItemMetaclass):
         self.__dict__ = kwargs
 
     def __repr__(self):
-        return "<{}: {}>".format(self.item_name, tools.dumps_json(self.to_dict))
+        return f"<{self.item_name}: {tools.dumps_json(self.to_dict)}>"
 
     def __getitem__(self, key):
         return self.__dict__[key]
@@ -43,36 +41,29 @@ class Item(metaclass=ItemMetaclass):
         self.__dict__[key] = value
 
     def update(self, *args, **kwargs):
-        """
-        更新字段，与字典使用方法一致
-        """
+        """更新字段，与字典使用方法一致"""
         self.__dict__.update(*args, **kwargs)
 
     def update_strict(self, *args, **kwargs):
-        """
-        更新严格更新，只更新item中有的字段
-        """
+        """更新严格更新，只更新item中有的字段"""
         for key, value in dict(*args, **kwargs).items():
             if key in self.__dict__:
                 self.__dict__[key] = value
 
     def pre_to_db(self):
-        """
-        入库前的处理
-        """
-        pass
+        """入库前的处理"""
 
     @property
     def to_dict(self):
         propertys = {}
         for key, value in self.__dict__.items():
             if key not in (
-                    "__name__",
-                    "__table_name__",
-                    "__name_underline__",
-                    "__update_key__",
-                    "__unique_key__",
-                    "__pipelines__",
+                "__name__",
+                "__table_name__",
+                "__name_underline__",
+                "__update_key__",
+                "__unique_key__",
+                "__pipelines__",
             ):
                 if key.startswith(f"_{self.__class__.__name__}"):
                     key = key.replace(f"_{self.__class__.__name__}", "")
@@ -149,8 +140,7 @@ class Item(metaclass=ItemMetaclass):
         if args:
             args = sorted(args)
             return tools.get_md5(*args)
-        else:
-            return None
+        return None
 
     def to_UpdateItem(self):
         update_item = UpdateItem(**self.__dict__)
@@ -162,7 +152,7 @@ class UpdateItem(Item):
     __update_key__ = []
 
     def __init__(self, **kwargs):
-        super(UpdateItem, self).__init__(**kwargs)
+        super().__init__(**kwargs)
 
     @property
     def update_key(self):
@@ -177,8 +167,7 @@ class UpdateItem(Item):
 
 
 class KafkaItem(Item):
-    """
-    Kafka消息Item，table_name为topic名称。
+    """Kafka消息Item，table_name为topic名称。
     通过message字段设置消息内容，通过key字段设置消息key。
     """
 

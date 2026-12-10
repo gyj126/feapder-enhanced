@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2021-02-08 16:06:12
 ---------
@@ -8,7 +7,7 @@ Created on 2021-02-08 16:06:12
 """
 
 import feapder
-from feapder import Item, UpdateItem
+from feapder import Item
 
 
 class TestMongo(feapder.AirSpider):

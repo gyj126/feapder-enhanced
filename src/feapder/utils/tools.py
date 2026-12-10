@@ -1,12 +1,11 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018-09-06 14:21
+"""Created on 2018-09-06 14:21
 ---------
 @summary: 工具
 ---------
 @author: Boris
 @email: boris_liu@foxmail.com
 """
+
 import asyncio
 import base64
 import calendar
@@ -37,8 +36,7 @@ import uuid
 import weakref
 from functools import partial, wraps
 from hashlib import md5
-from pprint import pformat
-from pprint import pprint
+from pprint import pformat, pprint
 from urllib import request
 from urllib.parse import urljoin
 
@@ -55,7 +53,7 @@ from feapder.utils.log import log
 
 try:
     import execjs  # pip install PyExecJS
-except Exception as e:
+except Exception:
     pass
 
 os.environ["EXECJS_RUNTIME"] = "Node"  # 设置使用node执行js
@@ -77,7 +75,7 @@ def get_redisdb():
 
 
 # 装饰器
-class Singleton(object):
+class Singleton:
     def __init__(self, cls):
         self._cls = cls
         self._instance = {}
@@ -89,9 +87,7 @@ class Singleton(object):
 
 
 class LazyProperty:
-    """
-    属性延时初始化，且只初始化一次
-    """
+    """属性延时初始化，且只初始化一次"""
 
     def __init__(self, func):
         self.func = func
@@ -99,10 +95,9 @@ class LazyProperty:
     def __get__(self, instance, owner):
         if instance is None:
             return self
-        else:
-            value = self.func(instance)
-            setattr(instance, self.func.__name__, value)
-            return value
+        value = self.func(instance)
+        setattr(instance, self.func.__name__, value)
+        return value
 
 
 def log_function_time(func):
@@ -161,8 +156,7 @@ def memoizemethod_noargs(method):
 
 
 def retry(retry_times=3, interval=0):
-    """
-    普通函数的重试装饰器
+    """普通函数的重试装饰器
     Args:
         retry_times: 重试次数
         interval: 每次重试之间的间隔
@@ -179,7 +173,7 @@ def retry(retry_times=3, interval=0):
                     return func(*args, **kwargs)
                 except Exception as e:
                     log.error(
-                        "函数 {} 执行失败 重试 {} 次. error {}".format(func.__name__, i + 1, e)
+                        f"函数 {func.__name__} 执行失败 重试 {i + 1} 次. error {e}"
                     )
                     time.sleep(interval)
                     if i + 1 >= retry_times:
@@ -191,8 +185,7 @@ def retry(retry_times=3, interval=0):
 
 
 def retry_asyncio(retry_times=3, interval=0):
-    """
-    协程的重试装饰器
+    """协程的重试装饰器
     Args:
         retry_times: 重试次数
         interval: 每次重试之间的间隔
@@ -209,7 +202,7 @@ def retry_asyncio(retry_times=3, interval=0):
                     return await func(*args, **kwargs)
                 except Exception as e:
                     log.error(
-                        "函数 {} 执行失败 重试 {} 次. error {}".format(func.__name__, i + 1, e)
+                        f"函数 {func.__name__} 执行失败 重试 {i + 1} 次. error {e}"
                     )
                     await asyncio.sleep(interval)
                     if i + 1 >= retry_times:
@@ -221,8 +214,7 @@ def retry_asyncio(retry_times=3, interval=0):
 
 
 def func_timeout(timeout):
-    """
-    函数运行时间限制装饰器
+    """函数运行时间限制装饰器
     注: 不支持window
     Args:
         timeout: 超时的时间
@@ -282,8 +274,7 @@ def get_html_by_requests(
 
     if with_response:
         return html, r
-    else:
-        return html
+    return html
 
 
 def get_json_by_requests(
@@ -327,8 +318,7 @@ def get_json_by_requests(
 
     if with_response:
         return json, response
-    else:
-        return json
+    return json
 
 
 def get_cookies(response):
@@ -337,8 +327,7 @@ def get_cookies(response):
 
 
 def get_cookies_from_str(cookie_str):
-    """
-    >>> get_cookies_from_str("key=value; key2=value2; key3=; key4=; ")
+    """>>> get_cookies_from_str("key=value; key2=value2; key3=; key4=; ")
     {'key': 'value', 'key2': 'value2', 'key3': '', 'key4': ''}
 
     Args:
@@ -361,8 +350,7 @@ def get_cookies_from_str(cookie_str):
 
 
 def get_cookies_jar(cookies):
-    """
-    @summary: 适用于selenium生成的cookies转requests的cookies
+    """@summary: 适用于selenium生成的cookies转requests的cookies
     requests.get(xxx, cookies=jar)
     参考：https://www.cnblogs.com/small-bud/p/9064674.html
 
@@ -371,7 +359,6 @@ def get_cookies_jar(cookies):
     ---------
     @result: cookie jar
     """
-
     cookie_jar = RequestsCookieJar()
     for cookie in cookies:
         cookie_jar.set(cookie["name"], cookie["value"])
@@ -380,8 +367,7 @@ def get_cookies_jar(cookies):
 
 
 def get_cookies_from_selenium_cookie(cookies):
-    """
-    @summary: 适用于selenium生成的cookies转requests的cookies
+    """@summary: 适用于selenium生成的cookies转requests的cookies
     requests.get(xxx, cookies=jar)
     参考：https://www.cnblogs.com/small-bud/p/9064674.html
 
@@ -390,7 +376,6 @@ def get_cookies_from_selenium_cookie(cookies):
     ---------
     @result: cookie jar
     """
-
     cookie_dict = {}
     for cookie in cookies:
         if cookie.get("name"):
@@ -443,7 +428,7 @@ def get_urls(
     urls = get_info(html, regex)
     urls = sorted(set(urls), key=urls.index)
     if stop_urls:
-        stop_urls = isinstance(stop_urls, str) and [stop_urls] or stop_urls
+        stop_urls = (isinstance(stop_urls, str) and [stop_urls]) or stop_urls
         use_urls = []
         for url in urls:
             for stop_url in stop_urls:
@@ -457,15 +442,13 @@ def get_urls(
 
 
 def get_full_url(root_url, sub_url):
-    """
-    @summary: 得到完整的ur
+    """@summary: 得到完整的ur
     ---------
     @param root_url: 根url （网页的url）
     @param sub_url:  子url （带有相对路径的 可以拼接成完整的）
     ---------
     @result: 返回完整的url
     """
-
     return urljoin(root_url, sub_url)
 
 
@@ -486,9 +469,7 @@ def joint_url(url, params):
 
 
 def canonicalize_url(url):
-    """
-    url 归一化 会参数排序 及去掉锚点
-    """
+    """Url 归一化 会参数排序 及去掉锚点"""
     return _canonicalize_url(url)
 
 
@@ -499,7 +480,7 @@ def get_url_md5(url):
 
 
 def fit_url(urls, identis):
-    identis = isinstance(identis, str) and [identis] or identis
+    identis = (isinstance(identis, str) and [identis]) or identis
     fit_urls = []
     for link in urls:
         for identi in identis:
@@ -517,8 +498,7 @@ def get_param(url, key):
 
 
 def get_all_params(url):
-    """
-    >>> get_all_params("https://www.baidu.com/s?wd=feapder")
+    """>>> get_all_params("https://www.baidu.com/s?wd=feapder")
     {'wd': 'feapder'}
     """
     params_json = {}
@@ -534,8 +514,7 @@ def get_all_params(url):
 
 
 def parse_url_params(url):
-    """
-    解析url参数
+    """解析url参数
     :param url:
     :return:
 
@@ -622,8 +601,7 @@ def _match_query_name(name, exact_names, prefix_names):
 
 
 def normalize_url(url, strip_params=None, only_path=False):
-    """
-    标准化 URL 用于去重，剥离签名等会变动的 query 参数，并复用 canonicalize_url 的排序/去锚点语义。
+    """标准化 URL 用于去重，剥离签名等会变动的 query 参数，并复用 canonicalize_url 的排序/去锚点语义。
 
     主要用于 FileSpider.dedup_key 重写场景：URL 带签名/时间戳时，原始 URL 不稳定，
     会导致跨任务/任务内去重失效。归一化后可恢复去重命中率。
@@ -655,26 +633,37 @@ def normalize_url(url, strip_params=None, only_path=False):
     parts = urllib.parse.urlsplit(url)
 
     if only_path:
-        path_only_url = urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+        path_only_url = urllib.parse.urlunsplit(
+            (parts.scheme, parts.netloc, parts.path, "", "")
+        )
         return canonicalize_url(path_only_url)
 
     if not parts.query:
         return canonicalize_url(url)
 
-    strip_patterns = _SIGNATURE_QUERY_PARAM_PATTERNS if strip_params is None else strip_params
+    strip_patterns = (
+        _SIGNATURE_QUERY_PARAM_PATTERNS if strip_params is None else strip_params
+    )
     exact_names, prefix_names = _build_query_matchers(strip_patterns)
 
     pairs = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
-    kept = [(k, v) for k, v in pairs if not _match_query_name(k, exact_names, prefix_names)]
+    kept = [
+        (k, v) for k, v in pairs if not _match_query_name(k, exact_names, prefix_names)
+    ]
     normalized_url = urllib.parse.urlunsplit(
-        (parts.scheme, parts.netloc, parts.path, urllib.parse.urlencode(kept, doseq=True), "")
+        (
+            parts.scheme,
+            parts.netloc,
+            parts.path,
+            urllib.parse.urlencode(kept, doseq=True),
+            "",
+        )
     )
     return canonicalize_url(normalized_url)
 
 
 def urlencode(params):
-    """
-    字典类型的参数转为字符串
+    """字典类型的参数转为字符串
     @param params:
     {
         'a': 1,
@@ -686,8 +675,7 @@ def urlencode(params):
 
 
 def urldecode(url):
-    """
-    将字符串类型的参数转为json
+    """将字符串类型的参数转为json
     @param url: xxx?a=1&b=2
     @return:
     {
@@ -705,26 +693,22 @@ def urldecode(url):
 
 
 def unquote_url(url, encoding="utf-8"):
-    """
-    @summary: 将url解码
+    """@summary: 将url解码
     ---------
     @param url:
     ---------
     @result:
     """
-
     return urllib.parse.unquote(url, encoding=encoding)
 
 
 def quote_url(url, encoding="utf-8"):
-    """
-    @summary: 将url编码 编码意思http://www.w3school.com.cn/tags/html_ref_urlencode.html
+    """@summary: 将url编码 编码意思http://www.w3school.com.cn/tags/html_ref_urlencode.html
     ---------
     @param url:
     ---------
     @result:
     """
-
     return urllib.parse.quote(url, safe="%;/?:@&=+$,", encoding=encoding)
 
 
@@ -737,16 +721,12 @@ def quote_chinese_word(text, encoding="utf-8"):
 
 
 def unescape(str):
-    """
-    反转译
-    """
+    """反转译"""
     return html.unescape(str)
 
 
 def excape(str):
-    """
-    转译
-    """
+    """转译"""
     return html.escape(str)
 
 
@@ -755,14 +735,14 @@ _regexs = {}
 
 # @log_function_time
 def get_info(html, regexs, allow_repeat=True, fetch_one=False, split=None):
-    regexs = isinstance(regexs, str) and [regexs] or regexs
+    regexs = (isinstance(regexs, str) and [regexs]) or regexs
 
     infos = []
     for regex in regexs:
         if regex == "":
             continue
 
-        if regex not in _regexs.keys():
+        if regex not in _regexs:
             _regexs[regex] = re.compile(regex, re.S)
 
         if fetch_one:
@@ -781,15 +761,13 @@ def get_info(html, regexs, allow_repeat=True, fetch_one=False, split=None):
     if fetch_one:
         infos = infos if infos else ("",)
         return infos if len(infos) > 1 else infos[0]
-    else:
-        infos = allow_repeat and infos or sorted(set(infos), key=infos.index)
-        infos = split.join(infos) if split else infos
-        return infos
+    infos = (allow_repeat and infos) or sorted(set(infos), key=infos.index)
+    infos = split.join(infos) if split else infos
+    return infos
 
 
 def table_json(table, save_one_blank=True):
-    """
-    将表格转为json 适应于 key：value 在一行类的表格
+    """将表格转为json 适应于 key：value 在一行类的表格
     @param table: 使用selector封装后的具有xpath的selector
     @param save_one_blank: 保留一个空白符
     @return:
@@ -816,12 +794,10 @@ def table_json(table, save_one_blank=True):
 
 
 def get_table_row_data(table):
-    """
-    获取表格里每一行数据
+    """获取表格里每一行数据
     @param table: 使用selector封装后的具有xpath的selector
     @return: [[],[]..]
     """
-
     datas = []
     rows = table.xpath(".//tr")
     for row in rows:
@@ -836,8 +812,7 @@ def get_table_row_data(table):
 
 
 def rows2json(rows, keys=None):
-    """
-    将行数据转为json
+    """将行数据转为json
     @param rows: 每一行的数据
     @param keys: json的key，空时将rows的第一行作为key
     @return:
@@ -852,8 +827,7 @@ def rows2json(rows, keys=None):
 
 
 def get_form_data(form):
-    """
-    提取form中提交的数据
+    """提取form中提交的数据
     :param form: 使用selector封装后的具有xpath的selector
     :return:
     """
@@ -882,8 +856,7 @@ def get_ip(domain):
 
 
 def get_localhost_ip():
-    """
-    利用 UDP 协议来实现的，生成一个UDP包，把自己的 IP 放如到 UDP 协议头中，然后从UDP包中获取本机的IP。
+    """利用 UDP 协议来实现的，生成一个UDP包，把自己的 IP 放如到 UDP 协议头中，然后从UDP包中获取本机的IP。
     这个方法并不会真实的向外部发包，所以用抓包工具是看不到的
     :return:
     """
@@ -909,8 +882,7 @@ def ip_to_num(ip):
 
 
 def is_valid_proxy(proxy, check_url=None):
-    """
-    检验代理是否有效
+    """检验代理是否有效
     @param proxy: xxx.xxx.xxx:xxx
     @param check_url: 利用目标网站检查，目标网站url。默认为None， 使用代理服务器的socket检查, 但不能排除Connection closed by foreign host
     @return: True / False
@@ -930,7 +902,7 @@ def is_valid_proxy(proxy, check_url=None):
             is_valid = True
 
         except Exception as e:
-            log.error("check proxy failed: {} {}".format(e, proxy))
+            log.error(f"check proxy failed: {e} {proxy}")
 
         finally:
             if response:
@@ -945,21 +917,19 @@ def is_valid_proxy(proxy, check_url=None):
                 is_valid = True
 
             except Exception as e:
-                log.error("check proxy failed: {} {}:{}".format(e, ip, port))
+                log.error(f"check proxy failed: {e} {ip}:{port}")
 
     return is_valid
 
 
 def is_valid_url(url):
-    """
-    验证url是否合法
+    """验证url是否合法
     :param url:
     :return:
     """
     if re.match(r"(^https?:/{2}\w.+$)|(ftp://)", url):
         return True
-    else:
-        return False
+    return False
 
 
 def get_text(soup, *args):
@@ -971,8 +941,7 @@ def get_text(soup, *args):
 
 
 def del_html_tag(content, save_line_break=True, save_p=False, save_img=False):
-    """
-    删除html标签
+    """删除html标签
     @param content: html内容
     @param save_p: 保留p标签
     @param save_img: 保留图片标签
@@ -1025,13 +994,13 @@ def del_html_js_css(content):
 def is_have_chinese(content):
     regex = "[\u4e00-\u9fa5]+"
     chinese_word = get_info(content, regex)
-    return chinese_word and True or False
+    return (chinese_word and True) or False
 
 
 def is_have_english(content):
     regex = "[a-zA-Z]+"
     english_words = get_info(content, regex)
-    return english_words and True or False
+    return (english_words and True) or False
 
 
 def get_chinese_word(content):
@@ -1048,14 +1017,12 @@ def get_english_words(content):
 
 ##################################################
 def get_json(json_str):
-    """
-    @summary: 取json对象
+    """@summary: 取json对象
     ---------
     @param json_str: json格式的字符串
     ---------
     @result: 返回json对象
     """
-
     try:
         return json.loads(json_str) if json_str else {}
     except Exception as e1:
@@ -1082,8 +1049,7 @@ def get_json(json_str):
 
 
 def jsonp2json(jsonp):
-    """
-    将jsonp转为json
+    """将jsonp转为json
     @param jsonp: jQuery172013600082560040794_1553230569815({})
     @return:
     """
@@ -1094,8 +1060,7 @@ def jsonp2json(jsonp):
 
 
 def dumps_json(data, indent=4, sort_keys=False):
-    """
-    @summary: 格式化json 用于打印
+    """@summary: 格式化json 用于打印
     ---------
     @param data: json格式的字符串或json对象
     ---------
@@ -1114,15 +1079,14 @@ def dumps_json(data, indent=4, sort_keys=False):
             default=str,
         )
 
-    except Exception as e:
+    except Exception:
         data = pformat(data)
 
     return data
 
 
 def get_json_value(json_object, key):
-    """
-    @summary:
+    """@summary:
     ---------
     @param json_object: json对象或json格式的字符串
     @param key: 建值 如果在多个层级目录下 可写 key1.key2  如{'key1':{'key2':3}}
@@ -1133,25 +1097,23 @@ def get_json_value(json_object, key):
     value = ""
     try:
         json_object = (
-            isinstance(json_object, str) and get_json(json_object) or json_object
-        )
+            isinstance(json_object, str) and get_json(json_object)
+        ) or json_object
 
         current_key = key.split(".")[0]
         value = json_object[current_key]
 
         key = key[key.find(".") + 1 :]
-    except Exception as e:
+    except Exception:
         return value
 
     if key == current_key:
         return value
-    else:
-        return get_json_value(value, key)
+    return get_json_value(value, key)
 
 
 def get_all_keys(datas, depth=None, current_depth=0):
-    """
-    @summary: 获取json李所有的key
+    """@summary: 获取json李所有的key
     ---------
     @param datas: dict / list
     @param depth: 字典key的层级 默认不限制层级 层级从1开始
@@ -1159,7 +1121,6 @@ def get_all_keys(datas, depth=None, current_depth=0):
     ---------
     @result: 返回json所有的key
     """
-
     keys = []
     if depth and current_depth >= depth:
         return keys
@@ -1183,8 +1144,7 @@ def to_chinese(unicode_str):
 
 ##################################################
 def replace_str(source_str, regex, replace_str=""):
-    """
-    @summary: 替换字符串
+    """@summary: 替换字符串
     ---------
     @param source_str: 原字符串
     @param regex: 正则
@@ -1197,8 +1157,7 @@ def replace_str(source_str, regex, replace_str=""):
 
 
 def del_redundant_blank_character(text):
-    """
-    删除冗余的空白符， 只保留一个
+    """删除冗余的空白符， 只保留一个
     :param text:
     :return:
     """
@@ -1217,13 +1176,12 @@ def mkdir(path):
     try:
         if not os.path.exists(path):
             os.makedirs(path)
-    except OSError as exc:  # Python >2.5
+    except OSError:  # Python >2.5
         pass
 
 
 def get_cache_path(filename, root_dir=None, local=False):
-    """
-    Args:
+    """Args:
         filename:
         root_dir:
         local: 是否存储到当前目录
@@ -1242,8 +1200,7 @@ def get_cache_path(filename, root_dir=None, local=False):
 
 
 def write_file(filename, content, mode="w", encoding="utf-8"):
-    """
-    @summary: 写文件
+    """@summary: 写文件
     ---------
     @param filename: 文件名（有路径）
     @param content: 内容
@@ -1251,7 +1208,6 @@ def write_file(filename, content, mode="w", encoding="utf-8"):
     ---------
     @result:
     """
-
     directory = os.path.dirname(filename)
     mkdir(directory)
     with open(filename, mode, encoding=encoding) as file:
@@ -1259,18 +1215,16 @@ def write_file(filename, content, mode="w", encoding="utf-8"):
 
 
 def read_file(filename, readlines=False, encoding="utf-8"):
-    """
-    @summary: 读文件
+    """@summary: 读文件
     ---------
     @param filename: 文件名（有路径）
     @param readlines: 按行读取 （默认False）
     ---------
     @result: 按行读取返回List，否则返回字符串
     """
-
     content = None
     try:
-        with open(filename, "r", encoding=encoding) as file:
+        with open(filename, encoding=encoding) as file:
             content = file.readlines() if readlines else file.read()
     except Exception as e:
         log.error(e)
@@ -1279,14 +1233,12 @@ def read_file(filename, readlines=False, encoding="utf-8"):
 
 
 def get_oss_file_list(oss_handler, prefix, date_range_min, date_range_max=None):
-    """
-    获取文件列表
+    """获取文件列表
     @param prefix: 路径前缀 如 xxx/xxx
     @param date_range_min: 时间范围 最小值 日期分隔符为/ 如 2019/03/01 或 2019/03/01/00/00/00
     @param date_range_max: 时间范围 最大值 日期分隔符为/ 如 2019/03/01 或 2019/03/01/00/00/00
     @return: 每个文件路径 如 html/xxx/xxx/2019/03/22/15/53/15/8ca8b9e4-4c77-11e9-9dee-acde48001122.json.snappy
     """
-
     # 计算时间范围
     date_range_max = date_range_max or date_range_min
     date_format = "/".join(
@@ -1321,28 +1273,24 @@ def is_html(url):
 
         if "text/html" in content_type:
             return True
-        else:
-            return False
+        return False
     except Exception as e:
         log.error(e)
         return False
 
 
 def is_exist(file_path):
-    """
-    @summary: 文件是否存在
+    """@summary: 文件是否存在
     ---------
     @param file_path:
     ---------
     @result:
     """
-
     return os.path.exists(file_path)
 
 
 def download_file(url, file_path, *, call_func=None, proxies=None, data=None):
-    """
-    下载文件，会自动创建文件存储目录
+    """下载文件，会自动创建文件存储目录
     Args:
         url: 地址
         file_path: 文件存储地址
@@ -1439,8 +1387,7 @@ def del_file(path, ignore=()):
 
 
 def get_file_type(file_name):
-    """
-    @summary: 取文件后缀名
+    """@summary: 取文件后缀名
     ---------
     @param file_name:
     ---------
@@ -1453,8 +1400,7 @@ def get_file_type(file_name):
 
 
 def get_file_path(file_path):
-    """
-    @summary: 取文件路径
+    """@summary: 取文件路径
     ---------
     @param file_path: /root/a.py
     ---------
@@ -1470,26 +1416,22 @@ def get_file_path(file_path):
 
 
 def exec_js(js_code):
-    """
-    @summary: 执行js代码
+    """@summary: 执行js代码
     ---------
     @param js_code: js代码
     ---------
     @result: 返回执行结果
     """
-
     return execjs.eval(js_code)
 
 
 def compile_js(js_func):
-    """
-    @summary: 编译js函数
+    """@summary: 编译js函数
     ---------
     @param js_func:js函数
     ---------
     @result: 返回函数对象 调用 fun('js_funName', param1,param2)
     """
-
     ctx = execjs.compile(js_func)
     return ctx.call
 
@@ -1498,22 +1440,19 @@ def compile_js(js_func):
 
 
 def date_to_timestamp(date, time_format="%Y-%m-%d %H:%M:%S"):
-    """
-    @summary:
+    """@summary:
     ---------
     @param date:将"2011-09-28 10:00:00"时间格式转化为时间戳
     @param format:时间格式
     ---------
     @result: 返回时间戳
     """
-
     timestamp = time.mktime(time.strptime(date, time_format))
     return int(timestamp)
 
 
 def timestamp_to_date(timestamp, time_format="%Y-%m-%d %H:%M:%S"):
-    """
-    @summary:
+    """@summary:
     ---------
     @param timestamp: 将时间戳转化为日期
     @param format: 日期格式
@@ -1537,8 +1476,7 @@ def get_current_date(date_format="%Y-%m-%d %H:%M:%S"):
 
 
 def get_date_number(year=None, month=None, day=None):
-    """
-    @summary: 获取指定日期对应的日期数
+    """@summary: 获取指定日期对应的日期数
     默认当前周
     ---------
     @param year: 2010
@@ -1549,19 +1487,17 @@ def get_date_number(year=None, month=None, day=None):
     """
     if year and month and day:
         return datetime.date(year, month, day).isocalendar()
-    elif not any([year, month, day]):
+    if not any([year, month, day]):
         return datetime.datetime.now().isocalendar()
-    else:
-        assert year, "year 不能为空"
-        assert month, "month 不能为空"
-        assert day, "day 不能为空"
+    assert year, "year 不能为空"
+    assert month, "month 不能为空"
+    assert day, "day 不能为空"
 
 
 def get_between_date(
     begin_date, end_date=None, date_format="%Y-%m-%d", **time_interval
 ):
-    """
-    @summary: 获取一段时间间隔内的日期，默认为每一天
+    """@summary: 获取一段时间间隔内的日期，默认为每一天
     ---------
     @param begin_date: 开始日期 str 如 2018-10-01
     @param end_date: 默认为今日
@@ -1570,7 +1506,6 @@ def get_between_date(
     ---------
     @result: list 值为字符串
     """
-
     date_list = []
 
     begin_date = datetime.datetime.strptime(begin_date, date_format)
@@ -1596,8 +1531,7 @@ def get_between_date(
 
 
 def get_between_months(begin_date, end_date=None):
-    """
-    @summary: 获取一段时间间隔内的月份
+    """@summary: 获取一段时间间隔内的月份
     需要满一整月
     ---------
     @param begin_date: 开始时间 如 2018-01-01
@@ -1634,10 +1568,7 @@ def get_today_of_day(day_offset=0):
 
 
 def get_days_of_month(year, month):
-    """
-    返回天数
-    """
-
+    """返回天数"""
     return calendar.monthrange(year, month)[1]
 
 
@@ -1645,7 +1576,6 @@ def get_firstday_of_month(date):
     """''
     date format = "YYYY-MM-DD"
     """
-
     year, month, day = date.split("-")
     year, month, day = int(year), int(month), int(day)
 
@@ -1698,14 +1628,12 @@ def get_last_month(month_offset=0):
 
 
 def get_year_month_and_days(month_offset=0):
-    """
-    @summary:
+    """@summary:
     ---------
     @param month_offset: 月份偏移量
     ---------
     @result: ('2019', '04', '30')
     """
-
     today = datetime.datetime.now()
     year, month = today.year, today.month
 
@@ -1717,31 +1645,28 @@ def get_year_month_and_days(month_offset=0):
             days = str(get_days_of_month(this_year, total_month))
             total_month = add_zero(total_month)
             return (year, total_month, days)
-        else:
-            i = total_month // 12
-            j = total_month % 12
-            if j == 0:
-                i -= 1
-                j = 12
-            this_year += i
-            days = str(get_days_of_month(this_year, j))
-            j = add_zero(j)
-            return (str(this_year), str(j), days)
-    else:
-        if (total_month > 0) and (total_month < 12):
-            days = str(get_days_of_month(this_year, total_month))
-            total_month = add_zero(total_month)
-            return (year, total_month, days)
-        else:
-            i = total_month // 12
-            j = total_month % 12
-            if j == 0:
-                i -= 1
-                j = 12
-            this_year += i
-            days = str(get_days_of_month(this_year, j))
-            j = add_zero(j)
-            return (str(this_year), str(j), days)
+        i = total_month // 12
+        j = total_month % 12
+        if j == 0:
+            i -= 1
+            j = 12
+        this_year += i
+        days = str(get_days_of_month(this_year, j))
+        j = add_zero(j)
+        return (str(this_year), str(j), days)
+    if (total_month > 0) and (total_month < 12):
+        days = str(get_days_of_month(this_year, total_month))
+        total_month = add_zero(total_month)
+        return (year, total_month, days)
+    i = total_month // 12
+    j = total_month % 12
+    if j == 0:
+        i -= 1
+        j = 12
+    this_year += i
+    days = str(get_days_of_month(this_year, j))
+    j = add_zero(j)
+    return (str(this_year), str(j), days)
 
 
 def add_zero(n):
@@ -1767,8 +1692,7 @@ def get_month(month_offset=0):
 
 @run_safe_model("format_date")
 def format_date(date, old_format="", new_format="%Y-%m-%d %H:%M:%S"):
-    """
-    @summary: 格式化日期格式
+    """@summary: 格式化日期格式
     ---------
     @param date: 日期 eg：2017年4月17日 3时27分12秒
     @param old_format: 原来的日期格式 如 '%Y年%m月%d日 %H时%M分%S秒'
@@ -1808,7 +1732,7 @@ def format_date(date, old_format="", new_format="%Y-%m-%d %H:%M:%S"):
         else:
             date_str = datetime.datetime.strftime(date_obj, new_format)
 
-    except Exception as e:
+    except Exception:
         log.error("日期格式化出错，old_format = %s 不符合 %s 格式" % (old_format, date))
         date_str = date
 
@@ -1829,7 +1753,7 @@ def transform_lower_num(data_str: str):
         "九": "9",
         "十": "0",
     }
-    pattern = f'[{"|".join(num_map.keys())}|零]'
+    pattern = f"[{'|'.join(num_map.keys())}|零]"
     res = re.search(pattern, data_str)
     if not res:
         #  如果字符串中没有包含中文数字 不做处理 直接返回
@@ -1847,10 +1771,7 @@ def transform_lower_num(data_str: str):
         elif len(i) == 4:
             new_i = i.replace("10", "")
             data_str = data_str.replace(i, new_i, 1)
-        elif len(i) == 2 and int(i) < 10:
-            new_i = int(i) + 10
-            data_str = data_str.replace(i, str(new_i), 1)
-        elif len(i) == 1 and int(i) == 0:
+        elif (len(i) == 2 and int(i) < 10) or (len(i) == 1 and int(i) == 0):
             new_i = int(i) + 10
             data_str = data_str.replace(i, str(new_i), 1)
 
@@ -1859,8 +1780,7 @@ def transform_lower_num(data_str: str):
 
 @run_safe_model("format_time")
 def format_time(release_time, date_format="%Y-%m-%d %H:%M:%S"):
-    """
-    >>> format_time("2个月前")
+    """>>> format_time("2个月前")
     '2021-08-15 16:24:21'
     >>> format_time("2月前")
     '2021-08-15 16:24:36'
@@ -1948,8 +1868,7 @@ def get_before_date(
     current_date_format="%Y-%m-%d %H:%M:%S",
     return_date_format="%Y-%m-%d %H:%M:%S",
 ):
-    """
-    @summary: 获取之前时间
+    """@summary: 获取之前时间
     ---------
     @param current_date: 当前时间 str类型
     @param days: 时间间隔 -1 表示前一天 1 表示后一天
@@ -1957,33 +1876,28 @@ def get_before_date(
     ---------
     @result: 字符串
     """
-
     current_date = to_date(current_date, current_date_format)
     date_obj = current_date + datetime.timedelta(days=days)
     return datetime.datetime.strftime(date_obj, return_date_format)
 
 
 def delay_time(sleep_time=60):
-    """
-    @summary: 睡眠  默认1分钟
+    """@summary: 睡眠  默认1分钟
     ---------
     @param sleep_time: 以秒为单位
     ---------
     @result:
     """
-
     time.sleep(sleep_time)
 
 
 def format_seconds(seconds):
-    """
-    @summary: 将秒转为时分秒
+    """@summary: 将秒转为时分秒
     ---------
     @param seconds:
     ---------
     @result: 2天3小时2分49秒
     """
-
     seconds = int(seconds + 0.5)  # 向上取整
 
     m, s = divmod(seconds, 60)
@@ -1992,27 +1906,25 @@ def format_seconds(seconds):
 
     times = ""
     if d:
-        times += "{}天".format(d)
+        times += f"{d}天"
     if h:
-        times += "{}小时".format(h)
+        times += f"{h}小时"
     if m:
-        times += "{}分".format(m)
+        times += f"{m}分"
     if s:
-        times += "{}秒".format(s)
+        times += f"{s}秒"
 
     return times
 
 
 ################################################
 def get_md5(*args):
-    """
-    @summary: 获取唯一的32位md5
+    """@summary: 获取唯一的32位md5
     ---------
     @param *args: 参与联合去重的值
     ---------
     @result: 7c8684bcbdfcea6697650aa53d7b1405
     """
-
     m = hashlib.md5()
     for arg in args:
         m.update(str(arg).encode())
@@ -2021,14 +1933,12 @@ def get_md5(*args):
 
 
 def get_sha1(*args):
-    """
-    @summary: 获取唯一的40位值， 用于获取唯一的id
+    """@summary: 获取唯一的40位值， 用于获取唯一的id
     ---------
     @param *args: 参与联合去重的值
     ---------
     @result: ba4868b3f277c8e387b55d9e3d0be7c045cdd89e
     """
-
     sha1 = hashlib.sha1()
     for arg in args:
         sha1.update(str(arg).encode())
@@ -2042,8 +1952,7 @@ def get_base64(data):
 
 
 def get_uuid(key1="", key2=""):
-    """
-    @summary: 计算uuid值
+    """@summary: 计算uuid值
     可用于将两个字符串组成唯一的值。如可将域名和新闻标题组成uuid，形成联合索引
     ---------
     @param key1:str
@@ -2051,7 +1960,6 @@ def get_uuid(key1="", key2=""):
     ---------
     @result:
     """
-
     uuid_object = ""
 
     if not key1 and not key2:
@@ -2071,15 +1979,13 @@ def get_hash(text):
 
 
 def cut_string(text, length):
-    """
-    @summary: 将文本按指定长度拆分
+    """@summary: 将文本按指定长度拆分
     ---------
     @param text: 文本
     @param length: 拆分长度
     ---------
     @result: 返回按指定长度拆分后形成的list
     """
-
     text_list = re.findall(".{%d}" % length, text, re.S)
     leave_text = text[len(text_list) * length :]
     if leave_text:
@@ -2094,15 +2000,13 @@ def get_random_string(length=1):
 
 
 def get_random_password(length=8, special_characters=""):
-    """
-    @summary: 创建随机密码 默认长度为8，包含大写字母、小写字母、数字
+    """@summary: 创建随机密码 默认长度为8，包含大写字母、小写字母、数字
     ---------
     @param length: 密码长度 默认8
     @param special_characters: 特殊字符
     ---------
     @result: 指定长度的密码
     """
-
     while True:
         random_password = "".join(
             random.sample(
@@ -2114,17 +2018,16 @@ def get_random_password(length=8, special_characters=""):
             and re.search("[A-Z]", random_password)
             and re.search("[a-z]", random_password)
         ):
-            if not special_characters:
-                break
-            elif set(random_password).intersection(special_characters):
+            if not special_characters or set(random_password).intersection(
+                special_characters
+            ):
                 break
 
     return random_password
 
 
 def get_random_email(length=None, email_types: list = None, special_characters=""):
-    """
-    随机生成邮箱
+    """随机生成邮箱
     :param length: 邮箱长度
     :param email_types: 邮箱类型
     :param special_characters: 特殊字符
@@ -2173,14 +2076,12 @@ def get_method(obj, name):
 
 
 def switch_workspace(project_path):
-    """
-    @summary:
+    """@summary:
     ---------
     @param project_path:
     ---------
     @result:
     """
-
     os.chdir(project_path)  # 切换工作路经
 
 
@@ -2206,8 +2107,7 @@ def format_sql_value(value):
 
 
 def list2str(datas):
-    """
-    列表转字符串
+    """列表转字符串
     :param datas: [1, 2]
     :return: (1, 2)
     """
@@ -2219,8 +2119,7 @@ def list2str(datas):
 def make_insert_sql(
     table, data, auto_update=False, update_columns=(), insert_ignore=False
 ):
-    """
-    @summary: 适用于mysql， oracle数据库时间需要to_date 处理（TODO）
+    """@summary: 适用于mysql， oracle数据库时间需要to_date 处理（TODO）
     ---------
     @param table:
     @param data: 表数据 json格式
@@ -2230,8 +2129,7 @@ def make_insert_sql(
     ---------
     @result:
     """
-
-    keys = ["`{}`".format(key) for key in data.keys()]
+    keys = [f"`{key}`" for key in data.keys()]
     keys = list2str(keys).replace("'", "")
 
     values = [format_sql_value(value) for value in data.values()]
@@ -2240,9 +2138,7 @@ def make_insert_sql(
     if update_columns:
         if not isinstance(update_columns, (tuple, list)):
             update_columns = [update_columns]
-        update_columns_ = ", ".join(
-            ["{key}=values({key})".format(key=key) for key in update_columns]
-        )
+        update_columns_ = ", ".join([f"{key}=values({key})" for key in update_columns])
         sql = (
             "insert%s into `{table}` {keys} values {values} on duplicate key update %s"
             % (" ignore" if insert_ignore else "", update_columns_)
@@ -2260,8 +2156,7 @@ def make_insert_sql(
 
 
 def make_update_sql(table, data, condition):
-    """
-    @summary: 适用于mysql， oracle数据库时间需要to_date 处理（TODO）
+    """@summary: 适用于mysql， oracle数据库时间需要to_date 处理（TODO）
     ---------
     @param table:
     @param data: 表数据 json格式
@@ -2274,11 +2169,11 @@ def make_update_sql(table, data, condition):
     for key, value in data.items():
         value = format_sql_value(value)
         if isinstance(value, str):
-            key_values.append("`{}`={}".format(key, repr(value)))
+            key_values.append(f"`{key}`={value!r}")
         elif value is None:
             key_values.append("`{}`={}".format(key, "null"))
         else:
-            key_values.append("`{}`={}".format(key, value))
+            key_values.append(f"`{key}`={value}")
 
     key_values = ", ".join(key_values)
 
@@ -2290,8 +2185,7 @@ def make_update_sql(table, data, condition):
 def make_batch_sql(
     table, datas, auto_update=False, update_columns=(), update_columns_value=()
 ):
-    """
-    @summary: 生产批量的sql
+    """@summary: 生产批量的sql
     ---------
     @param table:
     @param datas: 表数据 [{...}]
@@ -2302,7 +2196,7 @@ def make_batch_sql(
     @result:
     """
     if not datas:
-        return
+        return None
 
     keys = list(set([key for data in datas for key in data]))
     values_placeholder = ["%s"] * len(keys)
@@ -2318,7 +2212,7 @@ def make_batch_sql(
 
         values.append(value)
 
-    keys = ["`{}`".format(key) for key in keys]
+    keys = [f"`{key}`" for key in keys]
     keys = list2str(keys).replace("'", "")
 
     values_placeholder = list2str(values_placeholder).replace("'", "")
@@ -2329,28 +2223,19 @@ def make_batch_sql(
         if update_columns_value:
             update_columns_ = ", ".join(
                 [
-                    "`{key}`={value}".format(key=key, value=value)
+                    f"`{key}`={value}"
                     for key, value in zip(update_columns, update_columns_value)
                 ]
             )
         else:
             update_columns_ = ", ".join(
-                ["`{key}`=values(`{key}`)".format(key=key) for key in update_columns]
+                [f"`{key}`=values(`{key}`)" for key in update_columns]
             )
-        sql = "insert into `{table}` {keys} values {values_placeholder} on duplicate key update {update_columns}".format(
-            table=table,
-            keys=keys,
-            values_placeholder=values_placeholder,
-            update_columns=update_columns_,
-        )
+        sql = f"insert into `{table}` {keys} values {values_placeholder} on duplicate key update {update_columns_}"
     elif auto_update:
-        sql = "replace into `{table}` {keys} values {values_placeholder}".format(
-            table=table, keys=keys, values_placeholder=values_placeholder
-        )
+        sql = f"replace into `{table}` {keys} values {values_placeholder}"
     else:
-        sql = "insert ignore into `{table}` {keys} values {values_placeholder}".format(
-            table=table, keys=keys, values_placeholder=values_placeholder
-        )
+        sql = f"insert ignore into `{table}` {keys} values {values_placeholder}"
 
     return sql, values
 
@@ -2359,8 +2244,7 @@ def make_batch_sql(
 
 
 def key2underline(key: str, strict=True):
-    """
-    >>> key2underline("HelloWord")
+    """>>> key2underline("HelloWord")
     'hello_word'
     >>> key2underline("SHData", strict=True)
     's_h_data'
@@ -2397,9 +2281,7 @@ def key2underline(key: str, strict=True):
 
 
 def key2hump(key):
-    """
-    下划线试变成首字母大写
-    """
+    """下划线试变成首字母大写"""
     return key.title().replace("_", "")
 
 
@@ -2413,14 +2295,12 @@ def format_json_key(json_data):
 
 
 def quick_to_json(text):
-    """
-    @summary: 可快速将浏览器上的header转为json格式
+    """@summary: 可快速将浏览器上的header转为json格式
     ---------
     @param text:
     ---------
     @result:
     """
-
     contents = text.split("\n")
     json = {}
     for content in contents:
@@ -2478,6 +2358,7 @@ def flatten(x):
     Returns a single, flat list which contains all elements retrieved
     from the sequence and all recursively contained sub-sequences
     (iterables).
+
     Examples:
     >>> [1, 2, [3,4], (5,6)]
     [1, 2, [3, 4], (5, 6)]
@@ -2493,7 +2374,8 @@ def flatten(x):
 
 def iflatten(x):
     """iflatten(sequence) -> iterator
-    Similar to ``.flatten()``, but returns iterator instead"""
+    Similar to ``.flatten()``, but returns iterator instead
+    """
     for el in x:
         if _is_listlike(el):
             for el_ in flatten(el):
@@ -2503,8 +2385,7 @@ def iflatten(x):
 
 
 def _is_listlike(x):
-    """
-    >>> _is_listlike("foo")
+    """>>> _is_listlike("foo")
     False
     >>> _is_listlike(5)
     False
@@ -2530,8 +2411,7 @@ def _is_listlike(x):
 
 
 def re_def_supper_class(obj, supper_class):
-    """
-    重新定义父类
+    """重新定义父类
     @param obj: 类 如 class A: 则obj为A 或者 A的实例 a.__class__
     @param supper_class: 父类
     @return:
@@ -2544,8 +2424,7 @@ freq_limit_record = {}
 
 
 def reach_freq_limit(rate_limit, *key):
-    """
-    频率限制
+    """频率限制
     :param rate_limit: 限制时间 单位秒
     :param key: 频率限制的key
     :return: True / False
@@ -2554,13 +2433,13 @@ def reach_freq_limit(rate_limit, *key):
         return False
 
     msg_md5 = get_md5(*key)
-    key = "rate_limit:{}".format(msg_md5)
+    key = f"rate_limit:{msg_md5}"
     try:
         if get_redisdb().strget(key):
             return True
 
         get_redisdb().strset(key, time.time(), ex=rate_limit)
-    except redis.exceptions.ConnectionError as e:
+    except redis.exceptions.ConnectionError:
         # 使用内存做频率限制
         global freq_limit_record
 
@@ -2570,8 +2449,7 @@ def reach_freq_limit(rate_limit, *key):
 
         if time.time() - freq_limit_record.get(key) < rate_limit:
             return True
-        else:
-            freq_limit_record[key] = time.time()
+        freq_limit_record[key] = time.time()
 
     return False
 
@@ -2586,8 +2464,7 @@ def dingding_warning(
     user_id=None,
     secret=None,
 ):
-    """
-    钉钉报警，user_phone与user_id 二选一即可
+    """钉钉报警，user_phone与user_id 二选一即可
     Args:
         message:
         message_prefix: 消息摘要，用于去重
@@ -2608,7 +2485,7 @@ def dingding_warning(
     if secret:
         timestamp = str(round(time.time() * 1000))
         secret_enc = secret.encode("utf-8")
-        string_to_sign_enc = f"{timestamp}\n{secret}".encode("utf-8")
+        string_to_sign_enc = f"{timestamp}\n{secret}".encode()
         hmac_code = hmac.new(
             secret_enc, string_to_sign_enc, digestmod=hashlib.sha256
         ).digest()
@@ -2616,11 +2493,11 @@ def dingding_warning(
         url = f"{url}&timestamp={timestamp}&sign={sign}"
 
     if not all([url, message]):
-        return
+        return None
 
     if reach_freq_limit(rate_limit, url, user_phone, message_prefix or message):
-        log.info("报警时间间隔过短，此次报警忽略。 内容 {}".format(message))
-        return
+        log.info(f"报警时间间隔过短，此次报警忽略。 内容 {message}")
+        return None
 
     if isinstance(user_phone, str):
         user_phone = [user_phone] if user_phone else []
@@ -2648,10 +2525,9 @@ def dingding_warning(
         response.close()
         if result.get("errcode") == 0:
             return True
-        else:
-            raise Exception(result.get("errmsg"))
+        raise Exception(result.get("errmsg"))
     except Exception as e:
-        log.error("报警发送失败。 报警内容 {}, error: {}".format(message, e))
+        log.error(f"报警发送失败。 报警内容 {message}, error: {e}")
         return False
 
 
@@ -2673,13 +2549,13 @@ def email_warning(
     rate_limit = rate_limit if rate_limit is not None else setting.WARNING_INTERVAL
 
     if not all([message, email_sender, email_password, email_receiver]):
-        return
+        return None
 
     if reach_freq_limit(
         rate_limit, email_receiver, email_sender, message_prefix or message
     ):
-        log.info("报警时间间隔过短，此次报警忽略。 内容 {}".format(message))
-        return
+        log.info(f"报警时间间隔过短，此次报警忽略。 内容 {message}")
+        return None
 
     if isinstance(email_receiver, str):
         email_receiver = [email_receiver]
@@ -2691,8 +2567,7 @@ def email_warning(
 
 
 def linkedsee_warning(message, rate_limit=3600, message_prefix=None, token=None):
-    """
-    灵犀电话报警
+    """灵犀电话报警
     Args:
         message:
         rate_limit:
@@ -2704,11 +2579,11 @@ def linkedsee_warning(message, rate_limit=3600, message_prefix=None, token=None)
     """
     if not token:
         log.info("未设置灵犀token，不支持报警")
-        return
+        return None
 
     if reach_freq_limit(rate_limit, token, message_prefix or message):
-        log.info("报警时间间隔过短，此次报警忽略。 内容 {}".format(message))
-        return
+        log.info(f"报警时间间隔过短，此次报警忽略。 内容 {message}")
+        return None
 
     headers = {"servicetoken": token, "Content-Type": "application/json"}
 
@@ -2728,7 +2603,6 @@ def wechat_warning(
     all_users: bool = None,
 ):
     """企业微信报警"""
-
     # 为了加载最新的配置
     rate_limit = rate_limit if rate_limit is not None else setting.WARNING_INTERVAL
     url = url or setting.WECHAT_WARNING_URL
@@ -2742,11 +2616,11 @@ def wechat_warning(
         user_phone = ["@all"]
 
     if not all([url, message]):
-        return
+        return None
 
     if reach_freq_limit(rate_limit, url, user_phone, message_prefix or message):
-        log.info("报警时间间隔过短，此次报警忽略。 内容 {}".format(message))
-        return
+        log.info(f"报警时间间隔过短，此次报警忽略。 内容 {message}")
+        return None
 
     data = {
         "msgtype": "text",
@@ -2763,18 +2637,16 @@ def wechat_warning(
         response.close()
         if result.get("errcode") == 0:
             return True
-        else:
-            raise Exception(result.get("errmsg"))
+        raise Exception(result.get("errmsg"))
     except Exception as e:
-        log.error("报警发送失败。 报警内容 {}, error: {}".format(message, e))
+        log.error(f"报警发送失败。 报警内容 {message}, error: {e}")
         return False
 
 
 def feishu_warning(
     message, message_prefix=None, rate_limit=None, url=None, user=None, level=None
 ):
-    """
-    发送飞书卡片消息告警
+    """发送飞书卡片消息告警
 
     Args:
         message: 告警内容
@@ -2792,11 +2664,11 @@ def feishu_warning(
     user = user or setting.FEISHU_WARNING_USER
 
     if not all([url, message]):
-        return
+        return None
 
     if reach_freq_limit(rate_limit, url, user, message_prefix or message):
-        log.info("报警时间间隔过短，此次报警忽略。 内容 {}".format(message))
-        return
+        log.info(f"报警时间间隔过短，此次报警忽略。 内容 {message}")
+        return None
 
     if isinstance(user, dict):
         user = [user] if user else []
@@ -2849,23 +2721,16 @@ def feishu_warning(
         response.close()
         if result.get("code") == 0:
             return True
-        else:
-            raise Exception(result.get("msg"))
+        raise Exception(result.get("msg"))
     except Exception as e:
         log.error(f"报警发送失败。 报警内容 {message}, error: {e}")
         return False
 
 
 def qmsg_warning(
-        message,
-        message_prefix=None,
-        rate_limit=None,
-        url=None,
-        user_qq=None,
-        bot_qq=None
+    message, message_prefix=None, rate_limit=None, url=None, user_qq=None, bot_qq=None
 ):
     """qmsg报警"""
-
     # 为了加载最新的配置
     rate_limit = rate_limit if rate_limit is not None else setting.WARNING_INTERVAL
     url = url or setting.QMSG_WARNING_URL
@@ -2873,14 +2738,14 @@ def qmsg_warning(
     bot_qq = bot_qq or setting.QMSG_WARNING_BOT
 
     if isinstance(user_qq, list):
-        user_qq = ','.join(map(str, user_qq))
+        user_qq = ",".join(map(str, user_qq))
 
     if not all([url, message]):
-        return
+        return None
 
     if reach_freq_limit(rate_limit, url, user_qq, message_prefix or message):
-        log.info("报警时间间隔过短，此次报警忽略。 内容 {}".format(message))
-        return
+        log.info(f"报警时间间隔过短，此次报警忽略。 内容 {message}")
+        return None
 
     data = {
         "msg": message,
@@ -2898,10 +2763,9 @@ def qmsg_warning(
         response.close()
         if result.get("code") == 0:
             return True
-        else:
-            raise Exception(result.get("reason"))
+        raise Exception(result.get("reason"))
     except Exception as e:
-        log.error("报警发送失败。 报警内容 {}, error: {}".format(message, e))
+        log.error(f"报警发送失败。 报警内容 {message}, error: {e}")
         return False
 
 
@@ -2964,9 +2828,7 @@ def make_item(cls, data: dict):
 
 
 def aio_wrap(loop=None, executor=None):
-    """
-    wrap a normal sync version of a function to an async version
-    """
+    """Wrap a normal sync version of a function to an async version"""
     outer_loop = loop
     outer_executor = executor
 
@@ -2992,8 +2854,7 @@ def aio_wrap(loop=None, executor=None):
 
 
 def ensure_int(n):
-    """
-    >>> ensure_int(None)
+    """>>> ensure_int(None)
     0
     >>> ensure_int(False)
     0
@@ -3012,8 +2873,7 @@ def ensure_int(n):
 
 
 def ensure_float(n):
-    """
-    >>> ensure_float(None)
+    """>>> ensure_float(None)
     0.0
     >>> ensure_float(False)
     0.0

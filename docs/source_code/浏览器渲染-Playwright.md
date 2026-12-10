@@ -63,9 +63,7 @@ PLAYWRIGHT = dict(
 
 ```python
 def download_midware(self, request):
-    request.headers = {
-        "User-Agent": "xxxxxxxx"
-    }
+    request.headers = {"User-Agent": "xxxxxxxx"}
     return request
 ```
 
@@ -83,9 +81,7 @@ def download_midware(self, request):
 
 ```python
 def download_midware(self, request):
-    request.proxies = {
-        "https": "https://xxx.xxx.xxx.xxx:xxxx"
-    }
+    request.proxies = {"https": "https://xxx.xxx.xxx.xxx:xxxx"}
     return request
 ```
     
@@ -95,9 +91,7 @@ def download_midware(self, request):
 
 ```python
 def download_midware(self, request):
-    request.headers = {
-        "Cookie": "key=value; key2=value2"
-    }
+    request.headers = {"Cookie": "key=value; key2=value2"}
     return request
 ```
 
@@ -117,12 +111,7 @@ def download_midware(self, request):
 ```python
 def download_midware(self, request):
     request.cookies = [
-        {
-            "domain": "xxx",
-            "name": "xxx",
-            "value": "xxx",
-            "expirationDate": "xxx"
-        },
+        {"domain": "xxx", "name": "xxx", "value": "xxx", "expirationDate": "xxx"},
     ]
     return request
 ```

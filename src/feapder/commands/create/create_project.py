@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018-08-28 17:38:43
+"""Created on 2018-08-28 17:38:43
 ---------
 @summary: 创建项目
 ---------
@@ -25,9 +23,10 @@ def deal_file_info(file):
 class CreateProject:
     def copy_callback(self, src, dst, *, follow_symlinks=True):
         if src.endswith(".py"):
-            with open(src, "r", encoding="utf-8") as src_file, open(
-                dst, "w", encoding="utf8"
-            ) as dst_file:
+            with (
+                open(src, encoding="utf-8") as src_file,
+                open(dst, "w", encoding="utf8") as dst_file,
+            ):
                 content = src_file.read()
                 content = deal_file_info(content)
                 dst_file.write(content)
@@ -47,6 +46,3 @@ class CreateProject:
             )
 
             print("\n%s 项目生成成功" % project_name)
-
-
-

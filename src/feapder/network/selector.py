@@ -1,12 +1,11 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018-10-08 15:33:37
+"""Created on 2018-10-08 15:33:37
 ---------
 @summary: 重新定义 selector
 ---------
 @author: Boris
 @email:  boris_liu@foxmail.com
 """
+
 import re
 
 import parsel
@@ -46,7 +45,9 @@ def extract_regex(regex, text, replace_entities=True, flags=0):
 
     values = []
     for value in strings:
-        if isinstance(value, (list, tuple)):  # w3lib_replace_entities 不能接收list tuple
+        if isinstance(
+            value, (list, tuple)
+        ):  # w3lib_replace_entities 不能接收list tuple
             values.append(
                 [w3lib_replace_entities(v, keep=["lt", "amp"]) for v in value]
             )
@@ -71,14 +72,12 @@ if version.parse(parsel.__version__) < version.parse("1.7.0"):
 
 
 class SelectorList(ParselSelectorList):
-    """
-    The :class:`SelectorList` class is a subclass of the builtin ``list``
+    """The :class:`SelectorList` class is a subclass of the builtin ``list``
     class, which provides a few additional methods.
     """
 
     def re_first(self, regex, default=None, replace_entities=True, flags=re.S):
-        """
-        Call the ``.re()`` method for the first element in this list and
+        """Call the ``.re()`` method for the first element in this list and
         return the result in an unicode string. If the list is empty or the
         regex doesn't match anything, return the default value (``None`` if
         the argument is not provided).
@@ -88,13 +87,11 @@ class SelectorList(ParselSelectorList):
         Passing ``replace_entities`` as ``False`` switches off these
         replacements.
         """
-
         datas = self.re(regex, replace_entities=replace_entities, flags=flags)
         return datas[0] if datas else default
 
     def re(self, regex, replace_entities=True, flags=re.S):
-        """
-        Call the ``.re()`` method for each element in this list and return
+        """Call the ``.re()`` method for each element in this list and return
         their results flattened, as a list of unicode strings.
 
         By default, character entity references are replaced by their
@@ -121,11 +118,10 @@ class Selector(ParselSelector):
         # 先将&nbsp; 转为空格，否则selector 会转为 \xa0
         if text:
             text = re.sub("&nbsp;", "\x20", text)
-        super(Selector, self).__init__(text, *args, **kwargs)
+        super().__init__(text, *args, **kwargs)
 
     def re_first(self, regex, default=None, replace_entities=True, flags=re.S):
-        """
-        Apply the given regex and return the first unicode string which
+        """Apply the given regex and return the first unicode string which
         matches. If there is no match, return the default value (``None`` if
         the argument is not provided).
 
@@ -134,14 +130,12 @@ class Selector(ParselSelector):
         Passing ``replace_entities`` as ``False`` switches off these
         replacements.
         """
-
         datas = self.re(regex, replace_entities=replace_entities, flags=flags)
 
         return datas[0] if datas else default
 
     def re(self, regex, replace_entities=True, flags=re.S):
-        """
-        Apply the given regex and return a list of unicode strings with the
+        """Apply the given regex and return a list of unicode strings with the
         matches.
 
         ``regex`` can be either a compiled regular expression or a string which
@@ -152,7 +146,6 @@ class Selector(ParselSelector):
         Passing ``replace_entities`` as ``False`` switches off these
         replacements.
         """
-
         return extract_regex(
             regex, self.get(), replace_entities=replace_entities, flags=flags
         )

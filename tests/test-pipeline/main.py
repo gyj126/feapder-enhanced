@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2021-02-08 16:02:02
 ---------
@@ -8,6 +7,7 @@ Created on 2021-02-08 16:02:02
 """
 
 from spiders import *
+
 from feapder import ArgumentParser
 
 
@@ -29,7 +29,6 @@ def crawl_test(args):
 
 
 if __name__ == "__main__":
-
     parser = ArgumentParser(description="批次爬虫测试")
 
     parser.add_argument(

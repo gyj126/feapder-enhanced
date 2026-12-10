@@ -4,7 +4,7 @@ import feapder
 class XueQiuSpider(feapder.AirSpider):
     def start_requests(self):
         for i in range(10):
-            yield feapder.Request("https://baidu.com/#{}".format(i), render=True)
+            yield feapder.Request(f"https://baidu.com/#{i}", render=True)
 
     def parse(self, request, response):
         print(response.cookies.get_dict())

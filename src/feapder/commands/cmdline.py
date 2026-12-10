@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2020/5/8 2:24 PM
+"""Created on 2020/5/8 2:24 PM
 ---------
 @summary:
 ---------
@@ -15,10 +13,7 @@ from importlib.metadata import version as dist_version
 import requests
 from packaging import version
 
-from feapder.commands import create_builder
-from feapder.commands import retry
-from feapder.commands import shell
-from feapder.commands import zip
+from feapder.commands import create_builder, retry, shell, zip
 
 HELP = """
 ███████╗███████╗ █████╗ ██████╗ ██████╗ ███████╗██████╗

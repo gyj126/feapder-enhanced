@@ -7,7 +7,7 @@ from feapder.commands import cmdline
 
 
 def test_version_comes_from_installed_distribution():
-    assert cmdline.VERSION == version("feapder-enhanced")
+    assert version("feapder-enhanced") == cmdline.VERSION
 
 
 @pytest.mark.parametrize(

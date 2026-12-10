@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018/12/27 11:32 AM
+"""Created on 2018/12/27 11:32 AM
 ---------
 @summary: 账号昂贵、限制查询次数及使用时间的用户UserPool
 ---------
@@ -12,7 +10,7 @@ import os
 import random
 import time
 from enum import Enum, unique
-from typing import Optional, List
+from typing import List, Optional
 
 from feapder import setting
 from feapder.db.redisdb import RedisDB
@@ -37,9 +35,7 @@ class GoldUserStatus(Enum):
 
 
 class GoldUserPool(UserPoolInterface):
-    """
-    账号昂贵、限制查询次数的用户的UserPool
-    """
+    """账号昂贵、限制查询次数的用户的UserPool"""
 
     def __init__(
         self,
@@ -48,8 +44,7 @@ class GoldUserPool(UserPoolInterface):
         users: List[GoldUser],
         keep_alive=False,
     ):
-        """
-        @param redis_key: user存放在redis中的key前缀
+        """@param redis_key: user存放在redis中的key前缀
         @param users: 账号信息
         @param keep_alive: 是否保持常驻，以便user不足时立即补充
         """
@@ -107,9 +102,7 @@ class GoldUserPool(UserPoolInterface):
             return self._users_id.pop()
 
     def login(self, user: GoldUser) -> GoldUser:
-        """
-        登录 生产cookie
-        """
+        """登录 生产cookie"""
         raise NotImplementedError
 
     def get_user_by_id(self, user_id: str) -> GoldUser:
@@ -125,8 +118,7 @@ class GoldUserPool(UserPoolInterface):
         used_for_spider_name=None,
         not_limit_use_interval=False,
     ) -> Optional[GoldUser]:
-        """
-        @params username: 获取指定的用户
+        """@params username: 获取指定的用户
         @params used_for_spider_name: 独享式使用，独享爬虫的名字。其他爬虫不可抢占
         @params block: 无用户时是否等待
         @params not_limit_frequence: 不限制使用频率
@@ -155,11 +147,7 @@ class GoldUserPool(UserPoolInterface):
                     wait_time = time.time() - user.get_last_use_time()
                     if wait_time < user.exclusive_time:
                         log.info(
-                            "用户{} 被 {} 爬虫独占，需等待 {} 秒后才可使用".format(
-                                user.username,
-                                user.get_used_for_spider_name(),
-                                user.exclusive_time - wait_time,
-                            )
+                            f"用户{user.username} 被 {user.get_used_for_spider_name()} 爬虫独占，需等待 {user.exclusive_time - wait_time} 秒后才可使用"
                         )
                         time.sleep(1)
                         continue
@@ -173,21 +161,18 @@ class GoldUserPool(UserPoolInterface):
 
                     if not_limit_use_interval or user.is_time_to_use():
                         user.set_used_for_spider_name(used_for_spider_name)
-                        log.debug("使用用户 {}".format(user.username))
+                        log.debug(f"使用用户 {user.username}")
                         self.record_user_status(user.user_id, GoldUserStatus.USED)
                         return user
-                    else:
-                        log.debug("{} 用户使用间隔过短 查看下一个用户".format(user.username))
-                        time.sleep(1)
+                    log.debug(f"{user.username} 用户使用间隔过短 查看下一个用户")
+                    time.sleep(1)
+                    continue
+                if not user.is_at_work_time():
+                    log.info(f"用户 {user.username} 不在工作时间 sleep 60s")
+                    if block:
+                        time.sleep(60)
                         continue
-                else:
-                    if not user.is_at_work_time():
-                        log.info("用户 {} 不在工作时间 sleep 60s".format(user.username))
-                        if block:
-                            time.sleep(60)
-                            continue
-                        else:
-                            return None
+                    return None
 
             except Exception as e:
                 log.exception(e)
@@ -236,9 +221,7 @@ class GoldUserPool(UserPoolInterface):
                                 # 预检查
                                 if not user.is_time_to_login():
                                     log.info(
-                                        "账号{}与上次登录时间间隔过短，暂不登录: 将在{}登录使用".format(
-                                            user.username, user.next_login_time()
-                                        )
+                                        f"账号{user.username}与上次登录时间间隔过短，暂不登录: 将在{user.next_login_time()}登录使用"
                                     )
                                     continue
 
@@ -250,10 +233,10 @@ class GoldUserPool(UserPoolInterface):
                                     self.record_user_status(
                                         user.user_id, GoldUserStatus.LOGIN_SUCCESS
                                     )
-                                    log.debug("登录成功 {}".format(user.username))
+                                    log.debug(f"登录成功 {user.username}")
                                     online_user += 1
                                 else:
-                                    log.info("登录失败 {}".format(user.username))
+                                    log.info(f"登录失败 {user.username}")
                                     self.record_user_status(
                                         user.user_id, GoldUserStatus.LOGIN_FALIED
                                     )
@@ -264,7 +247,7 @@ class GoldUserPool(UserPoolInterface):
                                 os._exit(0)
                             except Exception as e:
                                 log.exception(e)
-                                msg = f"{user.username} 账号登陆失败 exception: {str(e)}"
+                                msg = f"{user.username} 账号登陆失败 exception: {e!s}"
                                 log.info(msg)
                                 self.record_user_status(
                                     user.user_id, GoldUserStatus.LOGIN_FALIED
@@ -276,7 +259,7 @@ class GoldUserPool(UserPoolInterface):
                                     message_prefix=f"{user.username} 账号登陆失败",
                                 )
 
-                        log.info("当前在线user数为 {}".format(online_user))
+                        log.info(f"当前在线user数为 {online_user}")
 
                 if self._keep_alive:
                     time.sleep(10)

@@ -1,48 +1,40 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018-07-25 11:41:57
+"""Created on 2018-07-25 11:41:57
 ---------
 @summary: parser 的基类
 ---------
 @author: Boris
 @email:  boris_liu@foxmail.com
 """
+
 import os
 
 import feapder.utils.tools as tools
 from feapder.db.mysqldb import MysqlDB
 from feapder.network.item import UpdateItem
-from feapder.utils.log import log
 from feapder.network.request import Request
 from feapder.network.response import Response
+from feapder.utils.log import log
 from feapder.utils.perfect_dict import PerfectDict
 
 
-class BaseParser(object):
+class BaseParser:
     def start_requests(self):
-        """
-        @summary: 添加初始url
+        """@summary: 添加初始url
         ---------
         ---------
         @result: yield Request()
         """
 
-        pass
-
     def download_midware(self, request: Request):
-        """
-        @summary: 下载中间件 可修改请求的一些参数, 或可自定义下载，然后返回 request, response
+        """@summary: 下载中间件 可修改请求的一些参数, 或可自定义下载，然后返回 request, response
         ---------
         @param request:
         ---------
         @result: return request / request, response
         """
 
-        pass
-
     def validate(self, request: Request, response: Response):
-        """
-        @summary: 校验函数, 可用于校验response是否正确
+        """@summary: 校验函数, 可用于校验response是否正确
         若函数内抛出异常，则重试请求
         若返回True 或 None，则进入解析函数
         若返回False，则丢弃当前请求，并调用 failed_request 回调（request.is_abandoned=True）
@@ -56,11 +48,8 @@ class BaseParser(object):
         @result: True / None / False
         """
 
-        pass
-
     def parse(self, request: Request, response: Response):
-        """
-        @summary: 默认的解析函数
+        """@summary: 默认的解析函数
         ---------
         @param request:
         @param response:
@@ -68,11 +57,8 @@ class BaseParser(object):
         @result:
         """
 
-        pass
-
     def exception_request(self, request: Request, response: Response, e: Exception):
-        """
-        @summary: 请求或者parser里解析出异常的request
+        """@summary: 请求或者parser里解析出异常的request
         ---------
         @param request:
         @param response:
@@ -81,11 +67,8 @@ class BaseParser(object):
         @result: request / callback / None (返回值必须可迭代)
         """
 
-        pass
-
     def failed_request(self, request: Request, response: Response, e: Exception):
-        """
-        @summary: 失败请求回调（超过最大重试次数或 validate 返回False）
+        """@summary: 失败请求回调（超过最大重试次数或 validate 返回False）
         可返回修改后的request  若不返回request，则将传进来的request直接人redis的failed表。否则将修改后的request入failed表
         AirSpider 无 failed 表，返回的 request 会重新入队，返回的 item / callback 会入库
         ---------
@@ -96,27 +79,19 @@ class BaseParser(object):
         @result: request / item / callback / None (返回值必须可迭代)
         """
 
-        pass
-
     def start_callback(self):
-        """
-        @summary: 程序开始的回调
+        """@summary: 程序开始的回调
         ---------
         ---------
         @result: None
         """
-
-        pass
 
     def end_callback(self):
-        """
-        @summary: 程序结束的回调
+        """@summary: 程序结束的回调
         ---------
         ---------
         @result: None
         """
-
-        pass
 
     @property
     def name(self):
@@ -134,16 +109,14 @@ class TaskParser(BaseParser):
         self._task_table = task_table  # mysql中的任务表
 
     def add_task(self):
-        """
-        @summary: 添加任务, 每次启动start_monitor 都会调用，且在init_task之前调用
+        """@summary: 添加任务, 每次启动start_monitor 都会调用，且在init_task之前调用
         ---------
         ---------
         @result:
         """
 
     def start_requests(self, task: PerfectDict):
-        """
-        @summary:
+        """@summary:
         ---------
         @param task: 任务信息 list
         ---------
@@ -151,8 +124,7 @@ class TaskParser(BaseParser):
         """
 
     def update_task_state(self, task_id, state=1, **kwargs):
-        """
-        @summary: 更新任务表中任务状态，做完每个任务时代码逻辑中要主动调用。可能会重写
+        """@summary: 更新任务表中任务状态，做完每个任务时代码逻辑中要主动调用。可能会重写
         调用方法为 yield lambda : self.update_task_state(task_id, state)
         ---------
         @param task_id:
@@ -160,11 +132,10 @@ class TaskParser(BaseParser):
         ---------
         @result:
         """
-
         kwargs[self._task_state] = state
 
         sql = tools.make_update_sql(
-            self._task_table, kwargs, condition="id = {task_id}".format(task_id=task_id)
+            self._task_table, kwargs, condition=f"id = {task_id}"
         )
 
         affect_count = self._mysqldb.update(sql)
@@ -180,8 +151,7 @@ class TaskParser(BaseParser):
     update_task = update_task_state
 
     def update_task_batch(self, task_id, state=1, **kwargs):
-        """
-        批量更新任务 多处调用，更新的字段必须一致
+        """批量更新任务 多处调用，更新的字段必须一致
         注意：需要 写成 yield update_task_batch(...) 否则不会更新
         @param task_id:
         @param state:
@@ -199,29 +169,24 @@ class TaskParser(BaseParser):
 
 
 class BatchParser(TaskParser):
-    """
-    @summary: 批次爬虫模版
+    """@summary: 批次爬虫模版
     ---------
     """
 
     def __init__(
         self, task_table, batch_record_table, task_state, date_format, mysqldb=None
     ):
-        super(BatchParser, self).__init__(
-            task_table=task_table, task_state=task_state, mysqldb=mysqldb
-        )
+        super().__init__(task_table=task_table, task_state=task_state, mysqldb=mysqldb)
         self._batch_record_table = batch_record_table  # mysql 中的批次记录表
         self._date_format = date_format  # 批次日期格式
 
     @property
     def batch_date(self):
-        """
-        @summary: 获取批次时间
+        """@summary: 获取批次时间
         ---------
         ---------
         @result:
         """
-
         batch_date = os.environ.get("batch_date")
         if not batch_date:
             sql = 'select date_format(batch_date, "{date_format}") from {batch_record_table} order by id desc limit 1'.format(

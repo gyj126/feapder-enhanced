@@ -49,7 +49,9 @@ def test_request_validate_takes_precedence_over_parser():
     parser.validate = Mock(return_value=True)
 
     assert validate_response(Request("u", validate="reject"), parser, None) is False
-    assert validate_response(Request("u", validate=parser.reject), parser, None) is False
+    assert (
+        validate_response(Request("u", validate=parser.reject), parser, None) is False
+    )
     parser.validate.assert_not_called()
 
 
@@ -94,7 +96,9 @@ def test_request_validate_false_goes_to_failed_request(make_control, wrap):
         validate="reject",
     )
     accepted = Request(
-        "https://example.com/b", parser_name=parser.name, download_midware="provide_response"
+        "https://example.com/b",
+        parser_name=parser.name,
+        download_midware="provide_response",
     )
 
     control.deal_request(wrap(rejected))

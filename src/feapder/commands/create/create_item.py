@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018-08-28 17:38:43
+"""Created on 2018-08-28 17:38:43
 ---------
 @summary: 创建item
 ---------
@@ -14,6 +12,7 @@ import os
 import feapder.utils.tools as tools
 from feapder import setting
 from feapder.db.mysqldb import MysqlDB
+
 from .create_init import CreateInit
 
 
@@ -37,8 +36,7 @@ class CreateItem:
         return columns
 
     def select_tables_name(self, tables_name):
-        """
-        @summary:
+        """@summary:
         ---------
         @param tables_name: 一类tables 如 qidian*
         ---------
@@ -50,8 +48,7 @@ class CreateItem:
         return tables_name
 
     def convert_table_name_to_hump(self, table_name):
-        """
-        @summary: 格式化表明为驼峰格式
+        """@summary: 格式化表明为驼峰格式
         ---------
         @param table:
         ---------
@@ -74,7 +71,7 @@ class CreateItem:
             template_path = os.path.abspath(
                 os.path.join(__file__, "../../../templates/update_item_template.tmpl")
             )
-        with open(template_path, "r", encoding="utf-8") as file:
+        with open(template_path, encoding="utf-8") as file:
             item_template = file.read()
 
         return item_template
@@ -103,19 +100,21 @@ class CreateItem:
             try:
                 column_default = None if column_default == "NULL" else column_default
                 value = (
-                    "kwargs.get('{column_name}')".format(column_name=column_name)
+                    f"kwargs.get('{column_name}')"
                     if support_dict
                     else (
-                        column_default != "CURRENT_TIMESTAMP" and column_default or None
+                        (column_default != "CURRENT_TIMESTAMP" and column_default)
+                        or None
                     )
                     and eval(column_default)
                 )
             except:
                 value = (
-                    "kwargs.get('{column_name}')".format(column_name=column_name)
+                    f"kwargs.get('{column_name}')"
                     if support_dict
                     else (
-                        column_default != "CURRENT_TIMESTAMP" and column_default or None
+                        (column_default != "CURRENT_TIMESTAMP" and column_default)
+                        or None
                     )
                     and column_default
                 )

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2023/9/21 13:59
 ---------
@@ -29,7 +28,8 @@ class TestAirSpider(feapder.AirSpider):
 class TestSpiderSpider(feapder.Spider):
     def start_requests(self):
         yield feapder.Request(
-            "https://www.baidu.com", download_midware=[download_midware, self.download_midware]
+            "https://www.baidu.com",
+            download_midware=[download_midware, self.download_midware],
         )
 
     def download_midware(self, request):

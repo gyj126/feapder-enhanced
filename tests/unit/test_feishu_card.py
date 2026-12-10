@@ -28,7 +28,13 @@ def card_texts(card):
 
 @pytest.mark.parametrize(
     "level, color",
-    [("info", "green"), ("WARNING", "orange"), ("error", "red"), (None, "green"), ("debug", "green")],
+    [
+        ("info", "green"),
+        ("WARNING", "orange"),
+        ("error", "red"),
+        (None, "green"),
+        ("debug", "green"),
+    ],
 )
 def test_card_color_follows_level(post, level, color):
     assert tools.feishu_warning("msg", message_prefix="title", level=level) is True
@@ -43,7 +49,10 @@ def test_card_color_follows_level(post, level, color):
     "user, at",
     [
         ({"open_id": "ou_1", "name": "a"}, "<at id=ou_1></at>"),
-        ([{"user_id": "u_1"}, {"open_id": "ou_2", "user_id": "u_2"}], "<at id=u_1></at> <at id=ou_2></at>"),
+        (
+            [{"user_id": "u_1"}, {"open_id": "ou_2", "user_id": "u_2"}],
+            "<at id=u_1></at> <at id=ou_2></at>",
+        ),
     ],
 )
 def test_at_users_by_open_id_or_user_id(post, user, at):
@@ -76,7 +85,12 @@ def test_failed_response_returns_false(post, monkeypatch):
 
 
 def test_send_msg_passes_level_to_feishu(monkeypatch):
-    for name in ("DINGDING_WARNING_URL", "WECHAT_WARNING_URL", "QMSG_WARNING_URL", "EMAIL_RECEIVER"):
+    for name in (
+        "DINGDING_WARNING_URL",
+        "WECHAT_WARNING_URL",
+        "QMSG_WARNING_URL",
+        "EMAIL_RECEIVER",
+    ):
         monkeypatch.setattr(setting, name, "")
     monkeypatch.setattr(setting, "FEISHU_WARNING_URL", "https://example.com/hook")
     monkeypatch.setattr(setting, "WARNING_LEVEL", "INFO")

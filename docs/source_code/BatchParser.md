@@ -70,7 +70,7 @@ def update_task_batch(self, task_id, state=1, **kwargs):
 ```python
 def parse(self, request, response):
     yield item  # 返回item， item会自动批量入库
-    yield self.update_task_batch(request.task_id, 1) # 更新任务状态为1
+    yield self.update_task_batch(request.task_id, 1)  # 更新任务状态为1
 ```
 
 在`yield item`后调用`self.update_task_batch`实现批量更新
@@ -85,7 +85,8 @@ def parse(self, request, response):
 
 ```python
 def parse(self, request, response):
-    yield self.update_task_batch(request.task_id, 1) # 更新任务状态为1
+    yield self.update_task_batch(request.task_id, 1)  # 更新任务状态为1
+
 
 def failed_request(self, request, response, e):
     """
@@ -99,7 +100,9 @@ def failed_request(self, request, response, e):
     """
 
     yield request
-    yield lambda : self.update_task_state(request.task_id, -1, remark="失败原因") # 更新任务状态为-1
+    yield lambda: self.update_task_state(
+        request.task_id, -1, remark="失败原因"
+    )  # 更新任务状态为-1
 ```
 
 因任务失败时多更新了个remark字段，与任务成功时只更新state字段不同，因此需要将此更新操作单独拆出来，用`update_task_state`方式更新

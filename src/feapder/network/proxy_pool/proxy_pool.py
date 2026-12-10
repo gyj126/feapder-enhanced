@@ -1,25 +1,22 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2022/10/19 10:40 AM
+"""Created on 2022/10/19 10:40 AM
 ---------
 @summary:
 ---------
 @author: Boris
 @email: boris_liu@foxmail.com
 """
+
 from queue import Queue
 
 import requests
 
 import feapder.setting as setting
 from feapder.network.proxy_pool.base import BaseProxyPool
-from feapder.utils import metrics
-from feapder.utils import tools
+from feapder.utils import metrics, tools
 
 
 class ProxyPool(BaseProxyPool):
-    """
-    通过API提取代理，存储在内存中，无代理时会自动提取
+    """通过API提取代理，存储在内存中，无代理时会自动提取
     API返回的代理以 \r\n 分隔
     """
 
@@ -59,8 +56,7 @@ class ProxyPool(BaseProxyPool):
             raise Exception("获取代理失败", e)
 
     def del_proxy(self, proxy):
-        """
-        @summary: 删除代理
+        """@summary: 删除代理
         ---------
         @param proxy: ip:port
         """

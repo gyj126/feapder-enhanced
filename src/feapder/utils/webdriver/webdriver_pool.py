@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2021/3/18 4:59 下午
+"""Created on 2021/3/18 4:59 下午
 ---------
 @summary:
 ---------
@@ -21,15 +19,13 @@ class WebDriverPool:
     def __init__(
         self, pool_size=5, driver_cls=SeleniumDriver, thread_safe=False, **kwargs
     ):
-        """
-
-        Args:
-            pool_size: driver池的大小
-            driver: 驱动类型
-            thread_safe: 是否线程安全
-                是则每个线程拥有一个driver，pool_size无效，driver数量为线程数
-                否则每个线程从池中获取driver
-            **kwargs:
+        """Args:
+        pool_size: driver池的大小
+        driver: 驱动类型
+        thread_safe: 是否线程安全
+            是则每个线程拥有一个driver，pool_size无效，driver数量为线程数
+            否则每个线程从池中获取driver
+        **kwargs:
         """
         self.pool_size = pool_size
         self.driver_cls = driver_cls
@@ -64,8 +60,7 @@ class WebDriverPool:
         return self.driver_cls(**kwargs)
 
     def get(self, user_agent: str = None, proxy: str = None):
-        """
-        获取webdriver
+        """获取webdriver
         当webdriver为新实例时会使用 user_agen, proxy, cookie参数来创建
         Args:
             user_agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_14_2) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/73.0.3683.103 Safari/537.36

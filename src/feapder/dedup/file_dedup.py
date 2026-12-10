@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-文件去重缓存
+"""文件去重缓存
 
 与现有 Dedup（布隆过滤器等，只判断存在性）不同，
 FileDedup 存储 dedup_key -> result_url 的完整映射，用于直接复用下载结果。
@@ -15,7 +13,6 @@ import hashlib
 
 from feapder.db.mysqldb import MysqlDB
 from feapder.db.redisdb import RedisDB
-from feapder.utils.log import log
 
 
 class FileDedup:
@@ -34,7 +31,7 @@ class FileDedup:
         Returns:
             str or None: 缓存的文件存储位置，无缓存返回 None
         """
-        return None
+        return
 
     def set(self, url, result_url):
         """缓存去重键的处理结果
@@ -43,7 +40,6 @@ class FileDedup:
             url: 去重键（默认为文件原始 URL；签名 URL 场景下为归一化后的稳定键）
             result_url: 文件最终存储位置（本地路径或云存储 URL）
         """
-        pass
 
     def close(self):
         pass
@@ -56,10 +52,9 @@ class RedisFileDedup(FileDedup):
     """
 
     def __init__(self, table, expire_time=None):
-        """
-        Args:
-            table: Redis Hash 的 key
-            expire_time: 过期时间（秒），None 表示不过期
+        """Args:
+        table: Redis Hash 的 key
+        expire_time: 过期时间（秒），None 表示不过期
         """
         self._redisdb = RedisDB()
         self._table = table
@@ -89,10 +84,9 @@ class MysqlFileDedup(FileDedup):
     _table_ensured = set()
 
     def __init__(self, table="file_dedup", mysqldb=None):
-        """
-        Args:
-            table: MySQL 表名
-            mysqldb: MysqlDB 实例，默认使用全局配置
+        """Args:
+        table: MySQL 表名
+        mysqldb: MysqlDB 实例，默认使用全局配置
         """
         self._mysqldb = mysqldb or MysqlDB()
         self._table = table

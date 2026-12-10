@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2026-04-10
+"""Created on 2026-04-10
 ---------
 @summary: 创建KafkaItem
 ---------
@@ -21,7 +19,7 @@ class CreateKafkaItem(CreateItem):
         template_path = os.path.abspath(
             os.path.join(__file__, "../../../templates/kafka_item_template.tmpl")
         )
-        with open(template_path, "r", encoding="utf-8") as file:
+        with open(template_path, encoding="utf-8") as file:
             template = file.read()
 
         template = template.replace(

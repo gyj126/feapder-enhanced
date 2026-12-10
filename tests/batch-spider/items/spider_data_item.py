@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2021-02-08 16:39:27
 ---------
@@ -17,5 +16,5 @@ class SpiderDataItem(Item):
     """
 
     def __init__(self, *args, **kwargs):
-        # self.id = None  # type : int(10) unsigned | allow_null : NO | key : PRI | default_value : None | extra : auto_increment | column_comment : 
+        # self.id = None  # type : int(10) unsigned | allow_null : NO | key : PRI | default_value : None | extra : auto_increment | column_comment :
         self.title = None  # type : varchar(255) | allow_null : YES | key :  | default_value : None | extra : | column_comment :

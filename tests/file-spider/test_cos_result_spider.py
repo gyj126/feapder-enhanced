@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 场景三：接口模式 + 上传 COS + 结果入库
 
@@ -86,7 +85,7 @@ class CosResultSpider(feapder.FileSpider):
         # )
         size = sum(len(chunk) for chunk in self.file_chunks(response))
         log.info(f"任务{request.task_id} 上传成功 key={request.file_path} size={size}")
-        return None
+        return
 
     def on_task_all_done(self, task, result, stats):
         # result 与 start_requests 中 yield 的槽位顺序严格位置对应

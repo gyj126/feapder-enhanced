@@ -117,12 +117,12 @@ def update_smart(self, table, data: Dict, condition):
     """
     更新, 不用拼sql
     Args:
-        table: 表名 
+        table: 表名
         data: 数据 {"xxx":"xxx"}
         condition: 更新条件 where后面的条件，如 condition='status=1'
 
     Returns: True / False
-    
+
     """
 ```
 
@@ -133,7 +133,7 @@ def delete(self, sql):
     """
     删除
     Args:
-        sql: 
+        sql:
 
     Returns: True / False
 

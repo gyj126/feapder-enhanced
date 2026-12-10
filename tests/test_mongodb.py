@@ -32,7 +32,9 @@ class TestMongoDB(unittest.TestCase):
         """
         插入单条数据
         """
-        r = self.db.add(coll_name=self.coll_name, data={"a": 1, "b": "你好", "c": "哈哈"})
+        r = self.db.add(
+            coll_name=self.coll_name, data={"a": 1, "b": "你好", "c": "哈哈"}
+        )
         print(r)
         self.assertEqual(r, 1)
 
@@ -41,7 +43,9 @@ class TestMongoDB(unittest.TestCase):
         插入单条数据，冲突时自动更新，即将重复数据替换为最新数据
         """
         r = self.db.add(
-            coll_name=self.coll_name, data={"a": 1, "b": "你好", "c": "啦啦"}, replace=True
+            coll_name=self.coll_name,
+            data={"a": 1, "b": "你好", "c": "啦啦"},
+            replace=True,
         )
         self.assertEqual(r, 1)
 
@@ -76,17 +80,26 @@ class TestMongoDB(unittest.TestCase):
         items = [{"a": 1, "b": "你好", "c": "666"}, {"a": 2, "b": "他好", "c": "888"}]
         add_count = self.db.add_batch(self.coll_name, items)
         datas_size = len(items)
-        print("共导出 %s 条数据 到 %s, 重复 %s 条" % (datas_size, "test", datas_size - add_count))
+        print(
+            "共导出 %s 条数据 到 %s, 重复 %s 条"
+            % (datas_size, "test", datas_size - add_count)
+        )
 
     def test_batch_insert_replace(self):
         """
         测试批量插入重复数据，重复时覆盖
         @return:
         """
-        items = [{"a": 1, "b": "你好", "c": "xixixi"}, {"a": 2, "b": "他好", "c": "777"}]
+        items = [
+            {"a": 1, "b": "你好", "c": "xixixi"},
+            {"a": 2, "b": "他好", "c": "777"},
+        ]
         add_count = self.db.add_batch(self.coll_name, items, replace=True)
         datas_size = len(items)
-        print("共导出 %s 条数据 到 %s, 重复 %s 条" % (datas_size, "test", datas_size - add_count))
+        print(
+            "共导出 %s 条数据 到 %s, 重复 %s 条"
+            % (datas_size, "test", datas_size - add_count)
+        )
         self.assertEqual(add_count, 0)
 
     def test_batch_insert_update_columns(self):
@@ -96,7 +109,10 @@ class TestMongoDB(unittest.TestCase):
         items = [{"a": 1, "b": "你好", "c": "88"}, {"a": 2, "b": "他好", "c": "888"}]
         add_count = self.db.add_batch(self.coll_name, items, update_columns=("c",))
         datas_size = len(items)
-        print("共导出 %s 条数据 到 %s, 重复 %s 条" % (datas_size, "test", datas_size - add_count))
+        print(
+            "共导出 %s 条数据 到 %s, 重复 %s 条"
+            % (datas_size, "test", datas_size - add_count)
+        )
         self.assertEqual(add_count, 0)
 
     def test_batch_insert_update_columns_value(self):
@@ -109,7 +125,10 @@ class TestMongoDB(unittest.TestCase):
             self.coll_name, items, update_columns=("c",), update_columns_value=("haha",)
         )
         datas_size = len(items)
-        print("共导出 %s 条数据 到 %s, 重复 %s 条" % (datas_size, "test", datas_size - add_count))
+        print(
+            "共导出 %s 条数据 到 %s, 重复 %s 条"
+            % (datas_size, "test", datas_size - add_count)
+        )
         self.assertEqual(add_count, 0)
 
     def test_update(self):

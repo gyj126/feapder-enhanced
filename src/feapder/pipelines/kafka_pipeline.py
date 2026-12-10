@@ -1,10 +1,9 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2026-04-10
+"""Created on 2026-04-10
 ---------
 @summary: Kafka 数据导出Pipeline
 ---------
 """
+
 import json
 from typing import Dict, List, Tuple
 
@@ -14,8 +13,7 @@ from feapder.utils.log import log
 
 
 class KafkaPipeline(BasePipeline):
-    """
-    基于 confluent-kafka 的数据导出Pipeline
+    """基于 confluent-kafka 的数据导出Pipeline
 
     将爬虫数据发送到 Kafka topic，table 参数映射为 topic 名称。
     """
@@ -43,8 +41,7 @@ class KafkaPipeline(BasePipeline):
             log.error(f"Kafka消息投递失败, topic: {msg.topic()}, error: {err}")
 
     def save_items(self, table, items: List[Dict]) -> bool:
-        """
-        保存数据到Kafka
+        """保存数据到Kafka
 
         Args:
             table: topic名称
@@ -72,7 +69,9 @@ class KafkaPipeline(BasePipeline):
 
                 key = key.encode("utf-8") if isinstance(key, str) else key
 
-                self.producer.produce(topic=table, value=value, key=key, callback=self.delivery_callback)
+                self.producer.produce(
+                    topic=table, value=value, key=key, callback=self.delivery_callback
+                )
                 self.producer.poll(0)
 
             remain_count = self.producer.flush(timeout=setting.KAFKA_FLUSH_TIMEOUT)
@@ -95,8 +94,7 @@ class KafkaPipeline(BasePipeline):
             return False
 
     def update_items(self, table, items: List[Dict], update_keys=Tuple) -> bool:
-        """
-        更新数据
+        """更新数据
 
         Kafka无更新语义，复用save_items逻辑，将数据重新发送到对应topic。
 

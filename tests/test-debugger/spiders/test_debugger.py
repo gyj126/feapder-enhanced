@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2023-06-09 20:26:47
 ---------
@@ -24,5 +23,6 @@ class TestDebugger(feapder.Spider):
 
 if __name__ == "__main__":
     TestDebugger.to_DebugSpider(
-        request=feapder.Request("https://spidertools.cn", render=True), redis_key="test:xxx"
+        request=feapder.Request("https://spidertools.cn", render=True),
+        redis_key="test:xxx",
     ).start()

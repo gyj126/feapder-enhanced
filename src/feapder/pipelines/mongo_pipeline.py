@@ -1,12 +1,11 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2021-04-18 14:12:21
+"""Created on 2021-04-18 14:12:21
 ---------
 @summary: 导出数据
 ---------
 @author: Mkdir700
 @email:  mkdir700@gmail.com
 """
+
 from typing import Dict, List, Tuple
 
 from feapder.db.mongodb import MongoDB
@@ -26,8 +25,7 @@ class MongoPipeline(BasePipeline):
         return self._to_db
 
     def save_items(self, table, items: List[Dict]) -> bool:
-        """
-        保存数据
+        """保存数据
         Args:
             table: 表名
             items: 数据，[{},{},...]
@@ -49,8 +47,7 @@ class MongoPipeline(BasePipeline):
             return False
 
     def update_items(self, table, items: List[Dict], update_keys=Tuple) -> bool:
-        """
-        更新数据
+        """更新数据
         Args:
             table: 表名
             items: 数据，[{},{},...]
@@ -75,7 +72,7 @@ class MongoPipeline(BasePipeline):
                 update_count,
             )
             if update_keys:
-                msg += " 更新字段为 {}".format(update_keys)
+                msg += f" 更新字段为 {update_keys}"
             log.info(msg)
 
             return True

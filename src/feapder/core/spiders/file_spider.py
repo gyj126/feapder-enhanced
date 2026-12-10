@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2026/4/7
+"""Created on 2026/4/7
 ---------
 @summary: 文件下载爬虫
 ---------
@@ -12,7 +10,7 @@ import re
 import warnings
 from collections import namedtuple
 from collections.abc import Iterable
-from urllib.parse import urlparse, unquote
+from urllib.parse import unquote, urlparse
 
 from redis.exceptions import NoScriptError
 
@@ -20,7 +18,7 @@ import feapder.setting as setting
 import feapder.utils.tools as tools
 from feapder.core.parser_control import fetch, validate_response
 from feapder.core.spiders.task_spider import TaskSpider
-from feapder.dedup.file_dedup import FileDedup, RedisFileDedup, MysqlFileDedup
+from feapder.dedup.file_dedup import FileDedup, MysqlFileDedup, RedisFileDedup
 from feapder.network.item import Item, UpdateItem
 from feapder.network.request import Request
 from feapder.utils.log import log
@@ -52,8 +50,7 @@ FileTaskStats = namedtuple(
 
 
 class FileSpider(TaskSpider):
-    """
-    文件下载爬虫
+    """文件下载爬虫
 
     基于 TaskSpider，专用于批量下载文件/图片的场景。
     - 一个任务包含多个待下载文件，由用户在 start_requests 中 yield 多个请求，
@@ -96,8 +93,7 @@ class FileSpider(TaskSpider):
         use_mysql=True,
         **kwargs,
     ):
-        """
-        @summary: 文件下载爬虫
+        """@summary: 文件下载爬虫
         ---------
         @param redis_key: 任务等数据存放在 redis 中的 key 前缀
         @param task_table: mysql 中的任务表
@@ -127,8 +123,7 @@ class FileSpider(TaskSpider):
         @param use_mysql: 是否使用 mysql 数据库
         ---------
         """
-
-        super(FileSpider, self).__init__(
+        super().__init__(
             redis_key=redis_key,
             task_table=task_table,
             task_table_type=task_table_type,
@@ -160,7 +155,11 @@ class FileSpider(TaskSpider):
             if file_dedup_expire is not None:
                 log.warning("file_dedup_expire仅在file_dedup='redis'时生效")
             redis_namespace = re.sub(r"[^0-9a-zA-Z_]+", "_", self._redis_key).strip("_")
-            dedup_table = f"file_dedup_{redis_namespace}" if redis_namespace else "file_dedup_default"
+            dedup_table = (
+                f"file_dedup_{redis_namespace}"
+                if redis_namespace
+                else "file_dedup_default"
+            )
             self._file_dedup = MysqlFileDedup(table=dedup_table)
         elif isinstance(file_dedup, FileDedup):
             self._file_dedup = file_dedup
@@ -183,8 +182,7 @@ class FileSpider(TaskSpider):
     # ===================== 用户需实现/可重写的方法 =====================
 
     def start_requests(self, task):
-        """
-        用户必须实现：yield 该任务的所有文件请求
+        """用户必须实现：yield 该任务的所有文件请求
 
         此方法 yield 的每个 Request 都占一个"文件槽位"，按 yield 顺序分配 index，
         槽位总数即 stats.total，result 列表与之一一对应。两种槽位形态:
@@ -209,8 +207,7 @@ class FileSpider(TaskSpider):
         raise NotImplementedError("必须实现 start_requests 方法")
 
     def download_request(self, task, url, dedup_key=None, **kwargs):
-        """
-        构造下载请求的辅助方法。
+        """构造下载请求的辅助方法。
 
         直链模式下从 start_requests 直接 yield；接口模式下在槽位回调中 yield，
         且必须恰好 yield 一个。
@@ -230,7 +227,9 @@ class FileSpider(TaskSpider):
         如需自定义命名规则或上传到云存储，请重写 file_path。
         """
         if "callback" in kwargs and kwargs["callback"] is not self.save_file:
-            log.warning("download_request 的 callback 将被强制设为 save_file，用户传入的回调被忽略")
+            log.warning(
+                "download_request 的 callback 将被强制设为 save_file，用户传入的回调被忽略"
+            )
         kwargs["callback"] = self.save_file
         kwargs["stream"] = True
         request = Request(
@@ -244,8 +243,7 @@ class FileSpider(TaskSpider):
         return request
 
     def dedup_key(self, request):
-        """
-        返回用于跨任务/任务内去重的稳定键，用户可重写。
+        """返回用于跨任务/任务内去重的稳定键，用户可重写。
         默认返回 request.url。
 
         典型场景：URL 带时效签名（如阿里云 OSS、AWS S3、腾讯云 COS）时，
@@ -268,8 +266,7 @@ class FileSpider(TaskSpider):
         return request.url
 
     def file_path(self, request):
-        """
-        返回文件最终存储位置/标识，用户可重写
+        """返回文件最终存储位置/标识，用户可重写
         本地场景: 返回本地文件路径
         云存储场景: 返回存储标识/key
 
@@ -296,8 +293,7 @@ class FileSpider(TaskSpider):
         return os.path.join(self._save_dir, str(request.task.id), filename)
 
     def file_chunks(self, response, chunk_size=1024 * 1024):
-        """
-        返回文件内容的字节流迭代器，用户可重写以插入自定义校验
+        """返回文件内容的字节流迭代器，用户可重写以插入自定义校验
 
         整个流读完仍为零字节时抛异常触发重试：文件下载场景下的空响应几乎总是异常
         （鉴权失败返回空体、直链已过期、上游截断），静默落地空文件会污染存储。
@@ -318,8 +314,7 @@ class FileSpider(TaskSpider):
             raise Exception(f"文件内容为空 url={response.url}")
 
     def process_file(self, request, response):
-        """
-        将下载内容落地到 request.file_path 指定位置。用户按需重写
+        """将下载内容落地到 request.file_path 指定位置。用户按需重写
         默认实现: 流式保存到本地磁盘
         云存储场景: 重写此方法流式上传到 COS/OSS/S3 等
 
@@ -345,11 +340,10 @@ class FileSpider(TaskSpider):
         with open(file_path, "wb") as f:
             for chunk in self.file_chunks(response):
                 f.write(chunk)
-        return None
+        return
 
     def validate(self, request, response):
-        """
-        默认校验: 404 直接判失败不重试，其余 4xx/5xx 仍抛异常触发重试。用户可重写
+        """默认校验: 404 直接判失败不重试，其余 4xx/5xx 仍抛异常触发重试。用户可重写
 
         本钩子是所有请求的兜底校验。接口模式下接口响应与文件响应性质不同（JSON 业务
         错误码 vs 二进制流），不必在此做分支判断，在各自的请求上传 validate=你的方法
@@ -359,39 +353,32 @@ class FileSpider(TaskSpider):
         4xx/5xx 响应本身为假值，写成 if response 会让整段校验失效。
         """
         if response is None:
-            return
+            return None
 
         if response.status_code == 404:
             log.warning(f"资源404，丢弃当前请求 url={request.url}")
             return False
 
         if response.status_code >= 400:
-            raise Exception(
-                f"文件下载HTTP {response.status_code} url={request.url}"
-            )
+            raise Exception(f"文件下载HTTP {response.status_code} url={request.url}")
 
     def on_file_downloaded(self, request):
-        """
-        单个文件下载成功的回调，用户可重写
+        """单个文件下载成功的回调，用户可重写
         @param request: 当前下载请求；可访问 request.url / request.file_path /
             request.task / request.task_id / request.index 等
         """
-        pass
 
     def on_file_failed(self, request, error):
-        """
-        单个文件失败的回调，用户可重写
+        """单个文件失败的回调，用户可重写
 
         @param request: 失败的请求。接口模式下若失败发生在接口阶段（重试耗尽或
             validate 返回 False），这里是槽位请求，其 url 为接口地址；
             失败发生在下载阶段则是下载请求，url 为直链
         @param error: 异常对象
         """
-        pass
 
     def on_task_all_done(self, task, result, stats):
-        """
-        任务所有文件处理完毕的回调
+        """任务所有文件处理完毕的回调
         用户应在此方法中 yield Item 写入结果表、yield self.update_task_batch() 更新任务状态
         @param task: PerfectDict - 任务对象，包含 task_keys 指定的字段
         @param result: List[str|None] - 每个文件的处理结果，
@@ -407,13 +394,11 @@ class FileSpider(TaskSpider):
             - 不变式: total == success + fail + skipped + dup
             - 支持元组解包: success, fail, skipped, dup, total = stats
         """
-        pass
 
     # ===================== 框架内部方法 =====================
 
     def _resolve_dedup_key(self, request):
-        """
-        解析下载请求的去重键并回写到 request.dedup_key，避免重复计算。
+        """解析下载请求的去重键并回写到 request.dedup_key，避免重复计算。
         优先级：request.dedup_key（显式参数） > self.dedup_key(request)（钩子，默认返回 request.url）
 
         钩子异常直接向上抛、返回空值抛 ValueError，均不回落 request.url：
@@ -467,7 +452,9 @@ end
 return {0, total, success, fail, skipped, dup}
 """
 
-    def record_and_check_done(self, progress_key, result_key, field, file_index, result_value, run_id):
+    def record_and_check_done(
+        self, progress_key, result_key, field, file_index, result_value, run_id
+    ):
         """原子操作: 轮次校验 + 幂等写入结果 + 递增计数 + 检查完成
         run_id 不匹配时视为过期回调直接丢弃，防止跨轮次数据污染。
         同一 file_index 仅首次写入时递增计数器。
@@ -476,22 +463,33 @@ return {0, total, success, fail, skipped, dup}
         """
         try:
             result = self._redisdb._redis.evalsha(
-                self._lua_record_and_check_sha, 2,
-                progress_key, result_key, field, file_index, result_value, run_id,
+                self._lua_record_and_check_sha,
+                2,
+                progress_key,
+                result_key,
+                field,
+                file_index,
+                result_value,
+                run_id,
             )
         except NoScriptError:
             self._lua_record_and_check_sha = self._redisdb._redis.script_load(
                 self._LUA_RECORD_AND_CHECK
             )
             result = self._redisdb._redis.evalsha(
-                self._lua_record_and_check_sha, 2,
-                progress_key, result_key, field, file_index, result_value, run_id,
+                self._lua_record_and_check_sha,
+                2,
+                progress_key,
+                result_key,
+                field,
+                file_index,
+                result_value,
+                run_id,
             )
         return result[0], result[1], result[2], result[3], result[4], result[5]
 
     def distribute_task(self, tasks):
-        """
-        重写父类分发逻辑：
+        """重写父类分发逻辑：
         - 调用用户 start_requests 拿到全部产出
         - 每个 Request 视为一个文件槽位，按序补齐 task_id/index/file_path/run_id
         - 任务内去重键去重 + 跨任务 file_dedup 缓存命中处理
@@ -594,7 +592,11 @@ return {0, total, success, fail, skipped, dup}
             # 直链模式下 url 就是文件身份，可作为默认去重键；接口模式下 url 是接口地址，
             # 各文件往往完全相同，必须由用户提供去重键，否则该槽位不参与任何去重
             is_download = getattr(request, "is_file_download", False)
-            if is_download or getattr(request, "dedup_key", None) or self._dedup_key_overridden:
+            if (
+                is_download
+                or getattr(request, "dedup_key", None)
+                or self._dedup_key_overridden
+            ):
                 dedup_key = self._resolve_dedup_key(request)
             elif self._file_dedup:
                 raise ValueError(
@@ -610,7 +612,9 @@ return {0, total, success, fail, skipped, dup}
                 if dedup_key in seen_keys:
                     dup_to_source[index] = seen_keys[dedup_key]
                     dup_count += 1
-                    log.debug(f"任务{task_id} 任务内去重 index={index} -> {seen_keys[dedup_key]} key={dedup_key}")
+                    log.debug(
+                        f"任务{task_id} 任务内去重 index={index} -> {seen_keys[dedup_key]} key={dedup_key}"
+                    )
                     continue
                 seen_keys[dedup_key] = index
 
@@ -618,7 +622,9 @@ return {0, total, success, fail, skipped, dup}
                 try:
                     cached_result = self._file_dedup.get(dedup_key)
                 except Exception as e:
-                    log.error(f"任务{task_id} 去重缓存查询异常 key={dedup_key} error={e}")
+                    log.error(
+                        f"任务{task_id} 去重缓存查询异常 key={dedup_key} error={e}"
+                    )
                     cached_result = None
                 if cached_result is not None:
                     result_mapping[str(index)] = cached_result
@@ -628,7 +634,9 @@ return {0, total, success, fail, skipped, dup}
                     try:
                         self.on_file_downloaded(request)
                     except Exception as e:
-                        log.error(f"任务{task_id} on_file_downloaded回调异常 url={url} error={e}")
+                        log.error(
+                            f"任务{task_id} on_file_downloaded回调异常 url={url} error={e}"
+                        )
                     continue
 
             try:
@@ -655,8 +663,11 @@ return {0, total, success, fail, skipped, dup}
         pipe.delete(result_key)
         pipe.delete(dup_key)
         progress_fields = {
-            "total": total, "success": cached_count,
-            "fail": 0, "skipped": skipped_count, "dup": dup_count,
+            "total": total,
+            "success": cached_count,
+            "fail": 0,
+            "skipped": skipped_count,
+            "dup": dup_count,
             "run_id": run_id,
         }
         for field, value in progress_fields.items():
@@ -686,8 +697,11 @@ return {0, total, success, fail, skipped, dup}
             try:
                 result = self._assemble_results(task_id, total)
                 stats = FileTaskStats(
-                    success=cached_count, fail=0,
-                    skipped=skipped_count, dup=dup_count, total=total,
+                    success=cached_count,
+                    fail=0,
+                    skipped=skipped_count,
+                    dup=dup_count,
+                    total=total,
                 )
                 done_iter = self.on_task_all_done(task, result, stats)
                 for done_item in done_iter or []:
@@ -720,11 +734,7 @@ return {0, total, success, fail, skipped, dup}
         """将非下载产出按其类型推入对应的 buffer，规则与父类 distribute_task 保持一致"""
         if isinstance(produced, Request):
             self._request_buffer.put_request(produced)
-        elif isinstance(produced, Item):
-            self._item_buffer.put_item(produced)
-            if self._item_buffer.get_items_count() >= setting.ITEM_MAX_CACHED_COUNT:
-                self._item_buffer.flush()
-        elif callable(produced):
+        elif isinstance(produced, Item) or callable(produced):
             self._item_buffer.put_item(produced)
             if self._item_buffer.get_items_count() >= setting.ITEM_MAX_CACHED_COUNT:
                 self._item_buffer.flush()
@@ -734,8 +744,7 @@ return {0, total, success, fail, skipped, dup}
             )
 
     def _on_slot_response(self, request, response):
-        """
-        框架内部回调，接口模式槽位的响应分派器。用户不应重写此方法。
+        """框架内部回调，接口模式槽位的响应分派器。用户不应重写此方法。
 
         调用用户在槽位请求上声明的 callback，取出其唯一的下载请求，在当前线程内
         紧邻执行下载，使加签直链从签发到使用的间隔最小。下载链路上的任何异常都
@@ -782,8 +791,7 @@ return {0, total, success, fail, skipped, dup}
         yield from self._download_sync(download_request)
 
     def _download_sync(self, request):
-        """
-        在当前线程执行下载请求并交给 save_file 处理
+        """在当前线程执行下载请求并交给 save_file 处理
 
         复用 ParserControl 的 fetch / validate_response，使 download_midware 与
         per-request validate 在接口模式下与直链模式行为一致。
@@ -800,7 +808,9 @@ return {0, total, success, fail, skipped, dup}
 
         try:
             if validate_response(request, self, response) == False:
-                log.warning(f"任务{request.task_id} 文件校验未通过，丢弃当前请求 url={request.url}")
+                log.warning(
+                    f"任务{request.task_id} 文件校验未通过，丢弃当前请求 url={request.url}"
+                )
                 error = Exception(f"validate返回False, 丢弃文件下载 url={request.url}")
                 yield from self._record_file_failure(request, error, "文件校验失败")
                 return
@@ -819,8 +829,7 @@ return {0, total, success, fail, skipped, dup}
                 log.debug(f"关闭下载响应异常 url={request.url} error={e}")
 
     def save_file(self, request, response):
-        """
-        框架内部回调，处理文件保存和进度追踪。用户不应重写此方法。
+        """框架内部回调，处理文件保存和进度追踪。用户不应重写此方法。
 
         process_file 返回值语义：
         - True / None: 成功，写入 result_key（值为 file_path）和 file_dedup 缓存
@@ -853,7 +862,12 @@ return {0, total, success, fail, skipped, dup}
             return
 
         status, total, success, fail, skipped, dup = self.record_and_check_done(
-            progress_key, result_key, "success", str(file_index), file_path, run_id,
+            progress_key,
+            result_key,
+            "success",
+            str(file_index),
+            file_path,
+            run_id,
         )
 
         if status == -1:
@@ -871,7 +885,9 @@ return {0, total, success, fail, skipped, dup}
             except Exception as e:
                 log.error(f"任务{task_id} 去重缓存写入异常 key={dedup_key} error={e}")
 
-        log.info(f"任务{task_id} 文件下载成功 [{success + fail + skipped + dup}/{total}] url={url}")
+        log.info(
+            f"任务{task_id} 文件下载成功 [{success + fail + skipped + dup}/{total}] url={url}"
+        )
 
         try:
             self.on_file_downloaded(request)
@@ -884,8 +900,7 @@ return {0, total, success, fail, skipped, dup}
             )
 
     def _record_file_failure(self, request, error, reason):
-        """
-        记录单个文件失败：递增 fail 计数、调 on_file_failed，并在任务收尾时触发 on_task_all_done
+        """记录单个文件失败：递增 fail 计数、调 on_file_failed，并在任务收尾时触发 on_task_all_done
 
         @param request: 失败的请求（槽位请求或下载请求）
         @param error: 异常对象，透传给 on_file_failed
@@ -902,19 +917,28 @@ return {0, total, success, fail, skipped, dup}
             redis_key=self._redis_key, task_id=task_id
         )
         status, total, success, fail, skipped, dup = self.record_and_check_done(
-            progress_key, result_key, "fail", str(request.index), "", run_id,
+            progress_key,
+            result_key,
+            "fail",
+            str(request.index),
+            "",
+            run_id,
         )
 
         if status == -1:
             log.debug(f"任务{task_id} 过期回调已丢弃 url={request.url}")
             return
 
-        log.error(f"任务{task_id} {reason} [{success + fail + skipped + dup}/{total}] url={request.url}")
+        log.error(
+            f"任务{task_id} {reason} [{success + fail + skipped + dup}/{total}] url={request.url}"
+        )
 
         try:
             self.on_file_failed(request, error)
         except Exception as e_cb:
-            log.error(f"任务{task_id} on_file_failed回调异常 url={request.url} error={e_cb}")
+            log.error(
+                f"任务{task_id} on_file_failed回调异常 url={request.url} error={e_cb}"
+            )
 
         if status == 1:
             yield from self._fire_task_all_done(
@@ -922,8 +946,7 @@ return {0, total, success, fail, skipped, dup}
             )
 
     def _fire_task_all_done(self, task, task_id, total, success, fail, skipped, dup):
-        """
-        触发用户的任务收尾回调并清理任务的 Redis 状态
+        """触发用户的任务收尾回调并清理任务的 Redis 状态
 
         @return: 生成器，产出 on_task_all_done 的结果与 Redis 清理回调
         """
@@ -941,8 +964,7 @@ return {0, total, success, fail, skipped, dup}
             yield lambda: self._cleanup_task_redis(task_id)
 
     def failed_request(self, request, response, e):
-        """
-        请求失败（重试耗尽或 validate 返回 False）的处理。
+        """请求失败（重试耗尽或 validate 返回 False）的处理。
 
         接口模式下槽位请求在此计入 fail，此时该文件从未拿到直链，
         on_file_failed 收到的是 url 为接口地址的槽位请求。
@@ -958,8 +980,7 @@ return {0, total, success, fail, skipped, dup}
         yield request
 
     def _assemble_results(self, task_id, total):
-        """
-        从 Redis 中拉取文件处理结果和任务内重复映射，
+        """从 Redis 中拉取文件处理结果和任务内重复映射，
         按 0~total-1 顺序组装为有序列表，重复索引继承首次出现的结果。
         使用 hscan_iter 分批读取，避免超大任务时 hgetall 的内存峰值。
         """
@@ -976,9 +997,15 @@ return {0, total, success, fail, skipped, dup}
         dup_key = setting.TAB_FILE_DUP.format(
             redis_key=self._redis_key, task_id=task_id
         )
-        for dup_idx_raw, src_idx_raw in self._redisdb._redis.hscan_iter(dup_key, count=1000):
-            dup_idx = int(dup_idx_raw.decode() if isinstance(dup_idx_raw, bytes) else dup_idx_raw)
-            src_idx = int(src_idx_raw.decode() if isinstance(src_idx_raw, bytes) else src_idx_raw)
+        for dup_idx_raw, src_idx_raw in self._redisdb._redis.hscan_iter(
+            dup_key, count=1000
+        ):
+            dup_idx = int(
+                dup_idx_raw.decode() if isinstance(dup_idx_raw, bytes) else dup_idx_raw
+            )
+            src_idx = int(
+                src_idx_raw.decode() if isinstance(src_idx_raw, bytes) else src_idx_raw
+            )
             result[dup_idx] = result[src_idx]
 
         return result
@@ -1014,9 +1041,7 @@ return {0, total, success, fail, skipped, dup}
 
 
 class DebugFileSpider(FileSpider):
-    """
-    Debug 文件下载爬虫
-    """
+    """Debug 文件下载爬虫"""
 
     __debug_custom_setting__ = dict(
         COLLECTOR_TASK_COUNT=1,
@@ -1042,8 +1067,7 @@ class DebugFileSpider(FileSpider):
         *args,
         **kwargs,
     ):
-        """
-        @param task_id: 任务 id
+        """@param task_id: 任务 id
         @param task: 任务，task 与 task_id 二者选一即可。如 task = {"url":""}
         @param save_to_db: 数据是否入库，默认否
         @param update_task: 是否更新任务，默认否
@@ -1066,7 +1090,7 @@ class DebugFileSpider(FileSpider):
             self.__class__.__debug_custom_setting__
         )
 
-        super(DebugFileSpider, self).__init__(*args, **kwargs)
+        super().__init__(*args, **kwargs)
 
         self._task_id = task_id
         self._task = task

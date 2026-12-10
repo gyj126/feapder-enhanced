@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018-08-28 17:38:43
+"""Created on 2018-08-28 17:38:43
 ---------
 @summary: 字符串转json
 ---------
@@ -15,13 +13,14 @@ import feapder.utils.tools as tools
 
 class CreateJson:
     def get_data(self):
-        """
-        @summary: 从控制台读取多行
+        """@summary: 从控制台读取多行
         ---------
         ---------
         @result:
         """
-        input("请复制需要转换的内容（xxx:xxx格式，支持多行），复制后按任意键读取剪切板内容\n")
+        input(
+            "请复制需要转换的内容（xxx:xxx格式，支持多行），复制后按任意键读取剪切板内容\n"
+        )
 
         text = pyperclip.paste()
         print(text + "\n")

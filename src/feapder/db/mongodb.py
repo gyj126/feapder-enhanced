@@ -1,21 +1,20 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2021-04-18 14:12:21
+"""Created on 2021-04-18 14:12:21
 ---------
 @summary: 操作mongo数据库
 ---------
 @author: Mkdir700
 @email:  mkdir700@gmail.com
 """
+
 import re
-from typing import List, Dict, Optional
+from typing import Dict, List, Optional
 from urllib import parse
 
 import pymongo
-from pymongo import MongoClient, UpdateOne, UpdateMany
+from pymongo import MongoClient, UpdateMany
 from pymongo.collection import Collection
 from pymongo.database import Database
-from pymongo.errors import DuplicateKeyError, BulkWriteError
+from pymongo.errors import BulkWriteError, DuplicateKeyError
 
 import feapder.setting as setting
 from feapder.utils.log import log
@@ -23,14 +22,14 @@ from feapder.utils.log import log
 
 class MongoDB:
     def __init__(
-            self,
-            ip=None,
-            port=None,
-            db=None,
-            user_name=None,
-            user_pass=None,
-            url=None,
-            **kwargs,
+        self,
+        ip=None,
+        port=None,
+        db=None,
+        user_name=None,
+        user_pass=None,
+        url=None,
+        **kwargs,
     ):
         if not ip:
             ip = setting.MONGO_IP
@@ -59,8 +58,7 @@ class MongoDB:
 
     @classmethod
     def from_url(cls, url, **kwargs):
-        """
-        Args:
+        """Args:
             url: mongodb://[username:password@]host1[:port1][,host2[:port2],...[,hostN[:portN]]][/[database][?options]]
                  参考：http://mongodb.github.io/mongo-java-driver/3.4/javadoc/com/mongodb/MongoClientURI.html
             **kwargs:
@@ -73,34 +71,29 @@ class MongoDB:
         db_type = url_parsed.scheme.strip()
         if db_type != "mongodb":
             raise Exception(
-                "url error, expect mongodb://[username:password@]host1[:port1][,host2[:port2],...[,hostN[:portN]]][/[database][?options]], but get {}".format(
-                    url
-                )
+                f"url error, expect mongodb://[username:password@]host1[:port1][,host2[:port2],...[,hostN[:portN]]][/[database][?options]], but get {url}"
             )
 
         return cls(url=url, **kwargs)
 
     def get_database(self, database, **kwargs) -> Database:
-        """
-        获取数据库对象
+        """获取数据库对象
         @param database: 数据库名
         @return:
         """
         return self.client.get_database(database, **kwargs)
 
     def get_collection(self, coll_name, **kwargs) -> Collection:
-        """
-        根据集合名获取集合对象
+        """根据集合名获取集合对象
         @param coll_name: 集合名
         @return:
         """
         return self.db.get_collection(coll_name, **kwargs)
 
     def find(
-            self, coll_name: str, condition: Optional[Dict] = None, limit: int = 0, **kwargs
+        self, coll_name: str, condition: Optional[Dict] = None, limit: int = 0, **kwargs
     ) -> List[Dict]:
-        """
-        @summary:
+        """@summary:
         无数据： 返回[]
         有数据： [{'_id': 'xx', ...}, ...]
         ---------
@@ -136,16 +129,15 @@ class MongoDB:
         return dataset
 
     def add(
-            self,
-            coll_name,
-            data: Dict,
-            replace=False,
-            update_columns=(),
-            update_columns_value=(),
-            insert_ignore=False,
+        self,
+        coll_name,
+        data: Dict,
+        replace=False,
+        update_columns=(),
+        update_columns_value=(),
+        insert_ignore=False,
     ):
-        """
-        添加单条数据
+        """添加单条数据
         Args:
             coll_name: 集合名
             data: 单条数据
@@ -198,16 +190,15 @@ class MongoDB:
         return affect_count
 
     def add_batch(
-            self,
-            coll_name: str,
-            datas: List[Dict],
-            replace=False,
-            update_columns=(),
-            update_columns_value=(),
-            condition_fields: dict = None,
+        self,
+        coll_name: str,
+        datas: List[Dict],
+        replace=False,
+        update_columns=(),
+        update_columns_value=(),
+        condition_fields: dict = None,
     ):
-        """
-        批量添加数据
+        """批量添加数据
         Args:
             coll_name: 集合名
             datas: 数据 [{'_id': 'xx'}, ... ]
@@ -283,8 +274,7 @@ class MongoDB:
         return add_count
 
     def count(self, coll_name, condition: Optional[Dict], limit=0, **kwargs):
-        """
-        计数
+        """计数
         @param coll_name: 集合名
         @param condition: 查询条件
         @param limit: 限制数量
@@ -308,8 +298,7 @@ class MongoDB:
         return result["n"]
 
     def update(self, coll_name, data: Dict, condition: Dict, upsert: bool = False):
-        """
-        更新
+        """更新
         Args:
             coll_name: 集合名
             data: 单条数据 {"xxx":"xxx"}
@@ -323,20 +312,17 @@ class MongoDB:
             collection.update_one(condition, {"$set": data}, upsert=upsert)
         except Exception as e:
             log.error(
-                """
-                error:{}
-                condition: {}
-            """.format(
-                    e, condition
-                )
+                f"""
+                error:{e}
+                condition: {condition}
+            """
             )
             return False
         else:
             return True
 
     def update_many(self, coll_name, data: Dict, condition: Dict, upsert: bool = False):
-        """
-        批量更新
+        """批量更新
         Args:
             coll_name: 集合名
             data: 单条数据 {"xxx":"xxx"}
@@ -350,26 +336,23 @@ class MongoDB:
             collection.update_many(condition, {"$set": data}, upsert=upsert)
         except Exception as e:
             log.error(
-                """
-                error:{}
-                condition: {}
-            """.format(
-                    e, condition
-                )
+                f"""
+                error:{e}
+                condition: {condition}
+            """
             )
             return False
         else:
             return True
 
     def update_batch(
-            self,
-            coll_name: str,
-            update_data_list: List[Dict],
-            condition_field: str,
-            upsert: bool = False,
+        self,
+        coll_name: str,
+        update_data_list: List[Dict],
+        condition_field: str,
+        upsert: bool = False,
     ):
-        """
-        批量更新数据
+        """批量更新数据
         Args:
             coll_name: 集合名
             update_data_list: 更新数据列表
@@ -399,8 +382,7 @@ class MongoDB:
             return 0
 
     def delete(self, coll_name, condition: Dict) -> bool:
-        """
-        删除
+        """删除
         Args:
             coll_name: 集合名
             condition: 查找条件
@@ -412,20 +394,17 @@ class MongoDB:
             collection.delete_one(condition)
         except Exception as e:
             log.error(
-                """
-                error:{}
-                condition: {}
-            """.format(
-                    e, condition
-                )
+                f"""
+                error:{e}
+                condition: {condition}
+            """
             )
             return False
         else:
             return True
 
     def run_command(self, command: Dict):
-        """
-        运行指令
+        """运行指令
         参考文档 https://www.geek-book.com/src/docs/mongodb/mongodb/docs.mongodb.com/manual/reference/command/index.html
         @param command:
         @return:
@@ -444,8 +423,7 @@ class MongoDB:
         return self.db.drop_collection(coll_name)
 
     def get_index_key(self, coll_name, index_name):
-        """
-        获取参与索引的key
+        """获取参与索引的key
         Args:
             index_name: 索引名
 
@@ -468,10 +446,9 @@ class MongoDB:
         return index_keys
 
     def __get_update_condition(
-            self, coll_name: str, data: dict, duplicate_errmsg: str
+        self, coll_name: str, data: dict, duplicate_errmsg: str
     ) -> dict:
-        """
-        根据索引冲突的报错信息 获取更新条件
+        """根据索引冲突的报错信息 获取更新条件
         Args:
             duplicate_errmsg: E11000 duplicate key error collection: feapder.test index: a_1_b_1 dup key: { : 1, : "你好" }
             data: {"a": 1, "b": "你好", "c": "嘻嘻"}
