@@ -820,12 +820,12 @@ class RedisDB:
         while True:
             try:
                 retry_count += 1
-                log.error(f"redis 连接断开, 重新连接 {retry_count}")
+                log.error("redis 连接断开, 重新连接 %s", retry_count)
                 if self.get_connect():
                     log.info("redis 连接成功")
                     return True
             except (ConnectionError, TimeoutError) as e:
-                log.error(f"连接失败 e: {e}")
+                log.error("连接失败 e: %s", e)
 
             time.sleep(2)
 

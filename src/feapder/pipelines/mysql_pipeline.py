@@ -40,8 +40,10 @@ class MysqlPipeline(BasePipeline):
         datas_size = len(datas)
         if add_count:
             log.info(
-                "共导出 %s 条数据 到 %s, 重复 %s 条"
-                % (datas_size, table, datas_size - add_count)
+                "共导出 %s 条数据 到 %s, 重复 %s 条",
+                datas_size,
+                table,
+                datas_size - add_count,
             )
         else:
             log.debug("没有插入数据，可能全部重复")

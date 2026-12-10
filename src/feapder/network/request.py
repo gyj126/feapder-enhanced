@@ -364,27 +364,25 @@ class Request:
                 url  = %s
                 method = %s
                 args = %s
-                """
+                """,
+            ""
+            if not self.parser_name
+            else "%s.%s "
             % (
-                ""
-                if not self.parser_name
-                else "%s.%s "
-                % (
-                    self.parser_name,
+                self.parser_name,
+                (
                     (
-                        (
-                            self.callback
-                            and callable(self.callback)
-                            and self.callback.__name__
-                        )
-                        or self.callback
+                        self.callback
+                        and callable(self.callback)
+                        and self.callback.__name__
                     )
-                    or "parse",
-                ),
-                self.url,
-                self.method,
-                self.requests_kwargs,
-            )
+                    or self.callback
+                )
+                or "parse",
+            ),
+            self.url,
+            self.method,
+            self.requests_kwargs,
         )
 
         # def hooks(response, *args, **kwargs):

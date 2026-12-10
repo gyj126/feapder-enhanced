@@ -208,7 +208,10 @@ class ItemBuffer(threading.Thread):
                 dup_items_count += 1
 
         log.info(
-            f"待入库数据 {items_count} 条， 重复 {dup_items_count} 条，实际待入库数据 {dedup_items_count} 条"
+            "待入库数据 %s 条， 重复 %s 条，实际待入库数据 %s 条",
+            items_count,
+            dup_items_count,
+            dedup_items_count,
         )
 
         return dedup_items, dedup_items_fingerprints
@@ -257,14 +260,14 @@ class ItemBuffer(threading.Thread):
 
                 if not pipeline.update_items(table, datas, update_keys=update_keys):
                     log.error(
-                        f"{pipeline.__class__.__name__} 更新数据失败. table: {table}"
+                        "%s 更新数据失败. table: %s", pipeline.__class__.__name__, table
                     )
                     return False
 
             else:
                 if not pipeline.save_items(table, datas):
                     log.error(
-                        f"{pipeline.__class__.__name__} 保存数据失败. table: {table}"
+                        "%s 保存数据失败. table: %s", pipeline.__class__.__name__, table
                     )
                     return False
 
@@ -274,7 +277,9 @@ class ItemBuffer(threading.Thread):
                 table, datas, update_keys=update_keys
             ):
                 log.error(
-                    f"{self.mysql_pipeline.__class__.__name__} 更新数据失败. table: {table}"
+                    "%s 更新数据失败. table: %s",
+                    self.mysql_pipeline.__class__.__name__,
+                    table,
                 )
                 return False
 
@@ -302,7 +307,9 @@ class ItemBuffer(threading.Thread):
             used_pipelines = self._item_pipelines.get(table)
 
             log.debug(
-                f"item批量入库 表名: {table} datas: {tools.dumps_json(datas, indent=None)}"
+                "item批量入库 表名: %s datas: %s",
+                table,
+                tools.dumps_json(datas, indent=None),
             )
 
             if not self.__export_to_db(table, datas, used_pipelines=used_pipelines):
@@ -315,7 +322,9 @@ class ItemBuffer(threading.Thread):
             used_pipelines = self._item_pipelines.get(table)
 
             log.debug(
-                f"item批量更新 表名: {table} datas: {tools.dumps_json(datas, indent=None)}"
+                "item批量更新 表名: %s datas: %s",
+                table,
+                tools.dumps_json(datas, indent=None),
             )
 
             update_keys = self._item_update_keys.get(table)
@@ -361,7 +370,8 @@ class ItemBuffer(threading.Thread):
                         self.redis_db.zrem(self._table_request, requests)
 
                     log.error(
-                        f"入库超过最大重试次数，不再重试，数据记录到redis {self._table_failed_items}"
+                        "入库超过最大重试次数，不再重试，数据记录到redis %s",
+                        self._table_failed_items,
                     )
                 self.export_retry_times = 0
 

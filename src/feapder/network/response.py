@@ -187,7 +187,9 @@ class Response(res):
                 return urlunparse(parsed)
 
         except Exception as e:
-            log.error(f"Invalid URL <{link}> can't make absolute_link. exception: {e}")
+            log.error(
+                "Invalid URL <%s> can't make absolute_link. exception: %s", link, e
+            )
 
         # Link is absolute and complete with scheme; nothing to be done here.
         return link

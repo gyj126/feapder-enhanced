@@ -85,7 +85,7 @@ class EmailSender:
         msg = message.as_string()
         # 此处直接发送多个邮箱有问题，改成一个个发送
         for receiver in receivers:
-            log.debug(f"发送邮件到 {receiver}")
+            log.debug("发送邮件到 %s", receiver)
             self.smtp_client.sendmail(self.username, receiver, msg)
         log.debug("邮件发送成功！！！")
         return True

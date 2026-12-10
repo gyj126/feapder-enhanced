@@ -61,9 +61,9 @@ class CsvPipeline(BasePipeline):
         if not os.path.exists(self.csv_dir):
             try:
                 os.makedirs(self.csv_dir, exist_ok=True)
-                log.info(f"创建CSV保存目录: {self.csv_dir}")
+                log.info("创建CSV保存目录: %s", self.csv_dir)
             except Exception as e:
-                log.error(f"创建CSV目录失败: {e}")
+                log.error("创建CSV目录失败: %s", e)
                 raise
 
     @staticmethod
@@ -114,7 +114,7 @@ class CsvPipeline(BasePipeline):
         if fieldnames:
             # 缓存字段名（使用静态变量，跨实例共享）
             CsvPipeline._table_fieldnames[table] = fieldnames
-            log.info(f"表 {table} 的字段名已缓存: {fieldnames}")
+            log.info("表 %s 的字段名已缓存: %s", table, fieldnames)
 
         return fieldnames
 
@@ -164,7 +164,7 @@ class CsvPipeline(BasePipeline):
         fieldnames = self._get_and_cache_fieldnames(table, items)
 
         if not fieldnames:
-            log.warning(f"无法提取字段名，items: {items}")
+            log.warning("无法提取字段名，items: %s", items)
             return False
 
         try:
@@ -192,12 +192,14 @@ class CsvPipeline(BasePipeline):
 
             # 记录导出日志
             log.info(
-                f"共导出 {len(items)} 条数据 到 {table}.csv (文件路径: {csv_file})"
+                "共导出 %s 条数据 到 %s.csv (文件路径: %s)", len(items), table, csv_file
             )
             return True
 
         except Exception as e:
-            log.error(f"CSV写入失败. table: {table}, csv_file: {csv_file}, error: {e}")
+            log.error(
+                "CSV写入失败. table: %s, csv_file: %s, error: %s", table, csv_file, e
+            )
             return False
 
     def update_items(self, table, items: List[Dict], update_keys=Tuple) -> bool:
@@ -233,4 +235,4 @@ class CsvPipeline(BasePipeline):
             # 在长期运行的场景下，可能需要定期清理
             pass
         except Exception as e:
-            log.error(f"关闭CSV Pipeline时出错: {e}")
+            log.error("关闭CSV Pipeline时出错: %s", e)

@@ -155,7 +155,7 @@ class GoldUser(NormalUser):
 
     def is_overwork(self):
         if self.use_times > self.max_use_times:
-            log.info(f"账号 {self.username} 请求次数超限制")
+            log.info("账号 %s 请求次数超限制", self.username)
             return True
 
         return False
@@ -164,7 +164,7 @@ class GoldUser(NormalUser):
         if datetime.now().hour in list(range(*self.work_time)):
             return True
 
-        log.info(f"账号 {self.username} 不再工作时间内")
+        log.info("账号 %s 不再工作时间内", self.username)
         return False
 
 

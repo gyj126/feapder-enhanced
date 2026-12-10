@@ -201,8 +201,8 @@ class Scheduler(TailThread):
         todo_task_count = self._collector.get_requests_count()
         if todo_task_count:
             log.info(
-                "检查到有待做任务 %s 条，不重下发新任务，将接着上回异常终止处继续抓取"
-                % todo_task_count
+                "检查到有待做任务 %s 条，不重下发新任务，将接着上回异常终止处继续抓取",
+                todo_task_count,
             )
         else:
             for parser in self._parsers:
@@ -428,7 +428,7 @@ class Scheduler(TailThread):
                 delete_key = self._redis_key + delete_key
             keys = self._redisdb.getkeys(delete_key)
             for key in keys:
-                log.debug("正在删除key %s" % key)
+                log.debug("正在删除key %s", key)
                 self._redisdb.clear(key)
 
     def _stop_all_thread(self):
@@ -536,7 +536,10 @@ class Scheduler(TailThread):
 
             if time_interval < self._batch_interval * 86400:
                 log.info(
-                    f"上次运行结束时间为 {tools.timestamp_to_date(last_spider_end_time)} 与当前时间间隔 为 {tools.format_seconds(time_interval)}, 小于规定的抓取时间间隔 {tools.format_seconds(self._batch_interval * 86400)}。爬虫不执行，退出～"
+                    "上次运行结束时间为 %s 与当前时间间隔 为 %s, 小于规定的抓取时间间隔 %s。爬虫不执行，退出～",
+                    tools.timestamp_to_date(last_spider_end_time),
+                    tools.format_seconds(time_interval),
+                    tools.format_seconds(self._batch_interval * 86400),
                 )
                 return False
 
@@ -558,7 +561,7 @@ class Scheduler(TailThread):
                     tools.get_current_timestamp(),
                 )
             except Exception as e:
-                log.error(f"心跳异常: {e}")
+                log.error("心跳异常: %s", e)
             time.sleep(5)
 
     def heartbeat_start(self):
@@ -592,7 +595,7 @@ class Scheduler(TailThread):
             )
             lose_count = len(datas)
             if lose_count:
-                log.info(f"重置丢失任务完毕，共{len(datas)}条")
+                log.info("重置丢失任务完毕，共%s条", len(datas))
 
     def stop_spider(self):
         self._stop_spider = True

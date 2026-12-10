@@ -30,8 +30,9 @@ def auto_retry(func):
                     """
                     error:%s
                     sql:  %s
-                    """
-                    % (e, kwargs.get("sql") or args[1])
+                    """,
+                    e,
+                    kwargs.get("sql") or args[1],
                 )
 
     return wapper
@@ -82,18 +83,24 @@ class MysqlDB:
 
         except Exception:
             log.error(
-                f"""
+                """
             连接失败：
-            ip: {ip}
-            port: {port}
-            db: {db}
-            user_name: {user_name}
-            user_pass: {user_pass}
-            exception: {charset}
-            """
+            ip: %s
+            port: %s
+            db: %s
+            user_name: %s
+            user_pass: %s
+            exception: %s
+            """,
+                ip,
+                port,
+                db,
+                user_name,
+                user_pass,
+                charset,
             )
         else:
-            log.debug("连接到mysql数据库 %s : %s" % (ip, db))
+            log.debug("连接到mysql数据库 %s : %s", ip, db)
 
     @classmethod
     def from_url(cls, url, **kwargs):
@@ -245,8 +252,9 @@ class MysqlDB:
                 """
                 error:%s
                 sql:  %s
-            """
-                % (e, sql)
+            """,
+                e,
+                sql,
             )
             if exception_callfunc:
                 exception_callfunc(e)
@@ -290,8 +298,9 @@ class MysqlDB:
                 """
                 error:%s
                 sql:  %s
-                """
-                % (e, sql)
+                """,
+                e,
+                sql,
             )
         finally:
             self.close_connection(conn, cursor)
@@ -325,8 +334,9 @@ class MysqlDB:
                 """
                 error:%s
                 sql:  %s
-            """
-                % (e, sql)
+            """,
+                e,
+                sql,
             )
         finally:
             self.close_connection(conn, cursor)
@@ -365,8 +375,9 @@ class MysqlDB:
                 """
                 error:%s
                 sql:  %s
-            """
-                % (e, sql)
+            """,
+                e,
+                sql,
             )
         finally:
             self.close_connection(conn, cursor)
@@ -391,8 +402,9 @@ class MysqlDB:
                 """
                 error:%s
                 sql:  %s
-            """
-                % (e, sql)
+            """,
+                e,
+                sql,
             )
         finally:
             self.close_connection(conn, cursor)

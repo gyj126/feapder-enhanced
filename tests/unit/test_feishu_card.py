@@ -81,7 +81,8 @@ def test_failed_response_returns_false(post, monkeypatch):
     monkeypatch.setattr(tools, "log", log)
 
     assert tools.feishu_warning("msg") is False
-    assert "param invalid" in log.error.call_args.args[0]
+    msg, *args = log.error.call_args.args
+    assert "param invalid" in msg % tuple(args)
 
 
 def test_send_msg_passes_level_to_feishu(monkeypatch):

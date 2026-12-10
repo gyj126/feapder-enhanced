@@ -38,7 +38,7 @@ class KafkaPipeline(BasePipeline):
     def delivery_callback(self, err, msg):
         if err is not None:
             self._failed_count += 1
-            log.error(f"Kafka消息投递失败, topic: {msg.topic()}, error: {err}")
+            log.error("Kafka消息投递失败, topic: %s, error: %s", msg.topic(), err)
 
     def save_items(self, table, items: List[Dict]) -> bool:
         """保存数据到Kafka
@@ -80,11 +80,17 @@ class KafkaPipeline(BasePipeline):
             failed_count = self._failed_count + remain_count
 
             if failed_count == 0:
-                log.info(f"共导出 {datas_size} 条数据 到 Kafka topic: {table}")
+                log.info("共导出 %s 条数据 到 Kafka topic: %s", datas_size, table)
             else:
                 success_count = max(datas_size - failed_count, 0)
                 log.error(
-                    f"导出 {datas_size} 条数据到 Kafka topic: {table}, 成功 {success_count} 条, 失败 {failed_count} 条(回调失败 {self._failed_count} 条, flush后剩余 {remain_count} 条未投递)"
+                    "导出 %s 条数据到 Kafka topic: %s, 成功 %s 条, 失败 %s 条(回调失败 %s 条, flush后剩余 %s 条未投递)",
+                    datas_size,
+                    table,
+                    success_count,
+                    failed_count,
+                    self._failed_count,
+                    remain_count,
                 )
 
             return failed_count == 0

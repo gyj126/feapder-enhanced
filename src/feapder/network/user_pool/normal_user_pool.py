@@ -115,7 +115,7 @@ class NormalUserPool(UserPoolInterface):
         raise NotImplementedError
 
     def add_user(self, user: NormalUser):
-        log.debug(f"add {user}")
+        log.debug("add %s", user)
         self._redisdb.hset(self._tab_user_pool, user.user_id, user.to_dict())
 
         sql = f"update {self._table_userbase} set {self._login_state_key} = 1 where id = {user.user_id}"
@@ -180,13 +180,16 @@ class NormalUserPool(UserPoolInterface):
                                         break
                                     except NotImplementedError:
                                         log.error(
-                                            f"{self.__class__.__name__} must be implementation login method！"
+                                            "%s must be implementation login method！",
+                                            self.__class__.__name__,
                                         )
                                         os._exit(0)
                                     except Exception as e:
                                         self.handel_exception(e)
                                     log.debug(
-                                        f"login failed, user: {user} retry_times: {retry_times}"
+                                        "login failed, user: %s retry_times: %s",
+                                        user,
+                                        retry_times,
                                     )
                                     retry_times += 1
                                 else:
@@ -195,7 +198,7 @@ class NormalUserPool(UserPoolInterface):
                             now_user_count = self._redisdb.hget_count(
                                 self._tab_user_pool
                             )
-                            log.info(f"当前在线user数为 {now_user_count}")
+                            log.info("当前在线user数为 %s", now_user_count)
 
                 except Exception as e:
                     log.exception(e)

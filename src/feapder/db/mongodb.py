@@ -312,10 +312,12 @@ class MongoDB:
             collection.update_one(condition, {"$set": data}, upsert=upsert)
         except Exception as e:
             log.error(
-                f"""
-                error:{e}
-                condition: {condition}
-            """
+                """
+                error:%s
+                condition: %s
+            """,
+                e,
+                condition,
             )
             return False
         else:
@@ -336,10 +338,12 @@ class MongoDB:
             collection.update_many(condition, {"$set": data}, upsert=upsert)
         except Exception as e:
             log.error(
-                f"""
-                error:{e}
-                condition: {condition}
-            """
+                """
+                error:%s
+                condition: %s
+            """,
+                e,
+                condition,
             )
             return False
         else:
@@ -378,7 +382,7 @@ class MongoDB:
             result = collection.bulk_write(bulk_operations, ordered=False)
             return result.modified_count + result.upserted_count
         except BulkWriteError as e:
-            log.error(f"Bulk write error: {e.details}")
+            log.error("Bulk write error: %s", e.details)
             return 0
 
     def delete(self, coll_name, condition: Dict) -> bool:
@@ -394,10 +398,12 @@ class MongoDB:
             collection.delete_one(condition)
         except Exception as e:
             log.error(
-                f"""
-                error:{e}
-                condition: {condition}
-            """
+                """
+                error:%s
+                condition: %s
+            """,
+                e,
+                condition,
             )
             return False
         else:
