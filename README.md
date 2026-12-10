@@ -54,6 +54,7 @@ uv add feapder-enhanced
 - **InfluxDB 2.x + Grafana 监控**：按项目、爬虫、主机维度打点，含 HTTP 状态码、请求耗时、心跳与内存，附带 [Grafana 看板](monitoring/grafana/README.md)。详见 [docs/monitoring.md](docs/monitoring.md)。
 - **飞书卡片报警**：按报警级别着色，支持按 `user_id` @指定人。
 - **请求级 validate**：`Request(validate=...)` 为单个请求指定响应校验函数。详见 [docs/request-validate.md](docs/request-validate.md)。
+- **完整的类型注解**：全部公开接口带类型注解并附带 `py.typed`（PEP 561），可以直接用 mypy、pyright、ty 检查爬虫代码。
 - **指定配置模块**：通过环境变量 `FEAPDER_SETTINGS_MODULE` 指定用户配置模块（如 `FEAPDER_SETTINGS_MODULE=conf.prod`），便于区分开发、生产等多套配置；未设置时仍读取项目根目录的 `setting.py`。
 
 ### 不兼容变更

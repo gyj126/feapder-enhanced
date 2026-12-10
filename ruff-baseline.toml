@@ -1,4 +1,0 @@
-# 存量代码的 ruff 违规豁免基线，由 pyproject.toml 中的 [tool.ruff] extend 引入。
-# 只允许删除条目，不允许新增：文件清理达标后删掉对应条目。
-
-[lint.per-file-ignores]
