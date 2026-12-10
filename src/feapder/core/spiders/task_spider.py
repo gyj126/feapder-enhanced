@@ -192,7 +192,7 @@ class TaskSpider(TaskParser, Scheduler):
 
                 else:
                     log.info(
-                        "redis 中尚有%s条积压任务，暂时不派发新任务" % todo_task_count
+                        "redis 中尚有%s条积压任务，暂时不派发新任务", todo_task_count
                     )
 
                 if not tasks:
@@ -200,11 +200,11 @@ class TaskSpider(TaskParser, Scheduler):
                         # log.info('任务正在进行 redis中剩余任务 %s' % todo_task_count)
                         pass
                     else:
-                        log.info("无待做种子 redis中剩余任务 %s" % todo_task_count)
+                        log.info("无待做种子 redis中剩余任务 %s", todo_task_count)
                 else:
                     # make start requests
                     self.distribute_task(tasks)
-                    log.info(f"添加任务到redis成功 共{len(tasks)}条")
+                    log.info("添加任务到redis成功 共%s条", len(tasks))
 
             except Exception as e:
                 log.exception(e)
@@ -222,9 +222,7 @@ class TaskSpider(TaskParser, Scheduler):
         tasks = []
         if self._task_table_type == "mysql":
             # 从mysql中取任务
-            log.info(
-                "redis 中剩余任务%s 数量过小 从mysql中取任务追加" % todo_task_count
-            )
+            log.info("redis 中剩余任务%s 数量过小 从mysql中取任务追加", todo_task_count)
             tasks = self.get_todo_task_from_mysql()
             if not tasks:  # 状态为0的任务已经做完，需要检查状态为2的任务是否丢失
                 # redis 中无待做任务，此时mysql中状态为2的任务为丢失任务。需重新做
@@ -233,8 +231,8 @@ class TaskSpider(TaskParser, Scheduler):
                     tasks = self.get_doing_task_from_mysql()
         elif self._task_table_type == "redis":
             log.info(
-                "redis 中剩余任务%s 数量过小 从redis种子任务表中取任务追加"
-                % todo_task_count
+                "redis 中剩余任务%s 数量过小 从redis种子任务表中取任务追加",
+                todo_task_count,
             )
             tasks = self.get_task_from_redis()
         else:
@@ -439,7 +437,7 @@ class TaskSpider(TaskParser, Scheduler):
         """
         for related_redis_task_table in self._related_task_tables:
             if self._redisdb.exists_key(related_redis_task_table):
-                log.info(f"依赖的爬虫还未结束，任务表为：{related_redis_task_table}")
+                log.info("依赖的爬虫还未结束，任务表为：%s", related_redis_task_table)
                 return False
 
         if self._related_batch_record:
@@ -452,7 +450,7 @@ class TaskSpider(TaskParser, Scheduler):
                 return True
 
             if not is_done:
-                log.info(f"依赖的爬虫还未结束，批次表为：{self._related_batch_record}")
+                log.info("依赖的爬虫还未结束，批次表为：%s", self._related_batch_record)
                 return False
 
         return True

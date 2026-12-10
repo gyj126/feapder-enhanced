@@ -25,7 +25,7 @@ class ConsolePipeline(BasePipeline):
                  若False，不会将本批数据入到去重库，以便再次入库
 
         """
-        log.info("【调试输出】共导出 %s 条数据 到 %s" % (len(items), table))
+        log.info("【调试输出】共导出 %s 条数据 到 %s", len(items), table)
         return True
 
     def update_items(self, table, items: List[Dict], update_keys=Tuple) -> bool:
@@ -39,5 +39,5 @@ class ConsolePipeline(BasePipeline):
                  若False，不会将本批数据入到去重库，以便再次入库
 
         """
-        log.info("【调试输出】共导出 %s 条数据 到 %s" % (len(items), table))
+        log.info("【调试输出】共导出 %s 条数据 到 %s", len(items), table)
         return True

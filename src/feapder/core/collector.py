@@ -87,8 +87,9 @@ class Collector(threading.Thread):
                     """
                 error %s
                 request %s
-                """
-                    % (e, request)
+                """,
+                    e,
+                    request,
                 )
 
                 request_dict = None

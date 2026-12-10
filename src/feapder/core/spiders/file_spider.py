@@ -356,7 +356,7 @@ class FileSpider(TaskSpider):
             return None
 
         if response.status_code == 404:
-            log.warning(f"资源404，丢弃当前请求 url={request.url}")
+            log.warning("资源404，丢弃当前请求 url=%s", request.url)
             return False
 
         if response.status_code >= 400:
@@ -532,7 +532,7 @@ return {0, total, success, fail, skipped, dup}
         try:
             produced = parser.start_requests(task)
         except Exception as e:
-            log.error(f"任务{task.id} start_requests调用异常 error={e}")
+            log.error("任务%s start_requests调用异常 error=%s", task.id, e)
             return
 
         if produced and not isinstance(produced, Iterable):
@@ -547,7 +547,7 @@ return {0, total, success, fail, skipped, dup}
                 non_slot_items.append(produced_item)
 
         if not slot_requests:
-            log.warning(f"任务{task.id} start_requests未产出任何文件请求")
+            log.warning("任务%s start_requests未产出任何文件请求", task.id)
             self._fire_empty_task_done(task, non_slot_items)
             return
 
@@ -577,7 +577,7 @@ return {0, total, success, fail, skipped, dup}
             if not url or not isinstance(url, str) or not url.strip():
                 result_mapping[str(index)] = ""
                 skipped_count += 1
-                log.warning(f"任务{task_id} 跳过无效URL index={index}")
+                log.warning("任务%s 跳过无效URL index=%s", task_id, index)
                 continue
 
             url = url.strip()
@@ -613,7 +613,11 @@ return {0, total, success, fail, skipped, dup}
                     dup_to_source[index] = seen_keys[dedup_key]
                     dup_count += 1
                     log.debug(
-                        f"任务{task_id} 任务内去重 index={index} -> {seen_keys[dedup_key]} key={dedup_key}"
+                        "任务%s 任务内去重 index=%s -> %s key=%s",
+                        task_id,
+                        index,
+                        seen_keys[dedup_key],
+                        dedup_key,
                     )
                     continue
                 seen_keys[dedup_key] = index
@@ -623,19 +627,22 @@ return {0, total, success, fail, skipped, dup}
                     cached_result = self._file_dedup.get(dedup_key)
                 except Exception as e:
                     log.error(
-                        f"任务{task_id} 去重缓存查询异常 key={dedup_key} error={e}"
+                        "任务%s 去重缓存查询异常 key=%s error=%s", task_id, dedup_key, e
                     )
                     cached_result = None
                 if cached_result is not None:
                     result_mapping[str(index)] = cached_result
                     cached_count += 1
                     request.file_path = cached_result
-                    log.debug(f"任务{task_id} 文件去重命中 key={dedup_key}")
+                    log.debug("任务%s 文件去重命中 key=%s", task_id, dedup_key)
                     try:
                         self.on_file_downloaded(request)
                     except Exception as e:
                         log.error(
-                            f"任务{task_id} on_file_downloaded回调异常 url={url} error={e}"
+                            "任务%s on_file_downloaded回调异常 url=%s error=%s",
+                            task_id,
+                            url,
+                            e,
                         )
                     continue
 
@@ -644,7 +651,7 @@ return {0, total, success, fail, skipped, dup}
             except Exception as e:
                 result_mapping[str(index)] = ""
                 skipped_count += 1
-                log.error(f"任务{task_id} file_path异常 url={url} error={e}")
+                log.error("任务%s file_path异常 url=%s error=%s", task_id, url, e)
                 continue
 
             if is_download:
@@ -684,9 +691,9 @@ return {0, total, success, fail, skipped, dup}
         pipe.execute()
 
         if dup_count > 0:
-            log.info(f"任务{task_id} 任务内去重{dup_count}个")
+            log.info("任务%s 任务内去重%s个", task_id, dup_count)
         if cached_count > 0:
-            log.info(f"任务{task_id} 去重缓存命中{cached_count}/{total}个文件")
+            log.info("任务%s 去重缓存命中%s/%s个文件", task_id, cached_count, total)
 
         # 先派发用户在 start_requests 中产出的非请求项（如 Item / update_task_batch / lambda）
         for non_slot in non_slot_items:
@@ -707,8 +714,8 @@ return {0, total, success, fail, skipped, dup}
                 for done_item in done_iter or []:
                     self._dispatch_non_download(done_item)
             except Exception as e:
-                log.error(f"任务{task_id} on_task_all_done异常 error={e}")
-                log.warning(f"任务{task_id} 状态未更新, 请检查on_task_all_done实现")
+                log.error("任务%s on_task_all_done异常 error=%s", task_id, e)
+                log.warning("任务%s 状态未更新, 请检查on_task_all_done实现", task_id)
             finally:
                 self._cleanup_task_redis(task_id)
             return
@@ -727,8 +734,8 @@ return {0, total, success, fail, skipped, dup}
             for done_item in done_iter or []:
                 self._dispatch_non_download(done_item)
         except Exception as e:
-            log.error(f"任务{task.id} on_task_all_done异常 error={e}")
-            log.warning(f"任务{task.id} 状态未更新, 请检查on_task_all_done实现")
+            log.error("任务%s on_task_all_done异常 error=%s", task.id, e)
+            log.warning("任务%s 状态未更新, 请检查on_task_all_done实现", task.id)
 
     def _dispatch_non_download(self, produced):
         """将非下载产出按其类型推入对应的 buffer，规则与父类 distribute_task 保持一致"""
@@ -809,7 +816,9 @@ return {0, total, success, fail, skipped, dup}
         try:
             if validate_response(request, self, response) == False:
                 log.warning(
-                    f"任务{request.task_id} 文件校验未通过，丢弃当前请求 url={request.url}"
+                    "任务%s 文件校验未通过，丢弃当前请求 url=%s",
+                    request.task_id,
+                    request.url,
                 )
                 error = Exception(f"validate返回False, 丢弃文件下载 url={request.url}")
                 yield from self._record_file_failure(request, error, "文件校验失败")
@@ -822,11 +831,11 @@ return {0, total, success, fail, skipped, dup}
                 if getattr(response, "browser", None):
                     request.render_downloader.put_back(response.browser)
             except Exception as e:
-                log.debug(f"归还下载浏览器异常 url={request.url} error={e}")
+                log.debug("归还下载浏览器异常 url=%s error=%s", request.url, e)
             try:
                 response.close()
             except Exception as e:
-                log.debug(f"关闭下载响应异常 url={request.url} error={e}")
+                log.debug("关闭下载响应异常 url=%s error=%s", request.url, e)
 
     def save_file(self, request, response):
         """框架内部回调，处理文件保存和进度追踪。用户不应重写此方法。
@@ -852,7 +861,7 @@ return {0, total, success, fail, skipped, dup}
         try:
             ok = self.process_file(request, response)
         except Exception as e:
-            log.error(f"任务{task_id} process_file异常 url={url} error={e}")
+            log.error("任务%s process_file异常 url=%s error=%s", task_id, url, e)
             raise
 
         if ok is False:
@@ -871,7 +880,7 @@ return {0, total, success, fail, skipped, dup}
         )
 
         if status == -1:
-            log.debug(f"任务{task_id} 过期回调已丢弃 url={url}")
+            log.debug("任务%s 过期回调已丢弃 url=%s", task_id, url)
             return
 
         # 仅在 run_id 校验通过、结果被正式接受时写入跨任务去重缓存，
@@ -883,16 +892,24 @@ return {0, total, success, fail, skipped, dup}
             try:
                 self._file_dedup.set(dedup_key, file_path)
             except Exception as e:
-                log.error(f"任务{task_id} 去重缓存写入异常 key={dedup_key} error={e}")
+                log.error(
+                    "任务%s 去重缓存写入异常 key=%s error=%s", task_id, dedup_key, e
+                )
 
         log.info(
-            f"任务{task_id} 文件下载成功 [{success + fail + skipped + dup}/{total}] url={url}"
+            "任务%s 文件下载成功 [%s/%s] url=%s",
+            task_id,
+            success + fail + skipped + dup,
+            total,
+            url,
         )
 
         try:
             self.on_file_downloaded(request)
         except Exception as e:
-            log.error(f"任务{task_id} on_file_downloaded回调异常 url={url} error={e}")
+            log.error(
+                "任务%s on_file_downloaded回调异常 url=%s error=%s", task_id, url, e
+            )
 
         if status == 1:
             yield from self._fire_task_all_done(
@@ -926,18 +943,26 @@ return {0, total, success, fail, skipped, dup}
         )
 
         if status == -1:
-            log.debug(f"任务{task_id} 过期回调已丢弃 url={request.url}")
+            log.debug("任务%s 过期回调已丢弃 url=%s", task_id, request.url)
             return
 
         log.error(
-            f"任务{task_id} {reason} [{success + fail + skipped + dup}/{total}] url={request.url}"
+            "任务%s %s [%s/%s] url=%s",
+            task_id,
+            reason,
+            success + fail + skipped + dup,
+            total,
+            request.url,
         )
 
         try:
             self.on_file_failed(request, error)
         except Exception as e_cb:
             log.error(
-                f"任务{task_id} on_file_failed回调异常 url={request.url} error={e_cb}"
+                "任务%s on_file_failed回调异常 url=%s error=%s",
+                task_id,
+                request.url,
+                e_cb,
             )
 
         if status == 1:
@@ -958,8 +983,8 @@ return {0, total, success, fail, skipped, dup}
             for item in self.on_task_all_done(task, result, stats) or []:
                 yield item
         except Exception as e:
-            log.error(f"任务{task_id} on_task_all_done异常 error={e}")
-            log.warning(f"任务{task_id} 状态未更新, 请检查on_task_all_done实现")
+            log.error("任务%s on_task_all_done异常 error=%s", task_id, e)
+            log.warning("任务%s 状态未更新, 请检查on_task_all_done实现", task_id)
         finally:
             yield lambda: self._cleanup_task_redis(task_id)
 
@@ -1031,7 +1056,7 @@ return {0, total, success, fail, skipped, dup}
             try:
                 self._file_dedup.close()
             except Exception as e:
-                log.error(f"文件去重缓存关闭异常 error={e}")
+                log.error("文件去重缓存关闭异常 error=%s", e)
 
     @classmethod
     def to_DebugFileSpider(cls, *args, **kwargs):

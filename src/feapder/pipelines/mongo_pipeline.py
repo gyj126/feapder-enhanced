@@ -38,8 +38,11 @@ class MongoPipeline(BasePipeline):
             add_count = self.to_db.add_batch(coll_name=table, datas=items)
             datas_size = len(items)
             log.info(
-                "共导出 %s 条数据到 %s,  新增 %s条, 重复 %s 条"
-                % (datas_size, table, add_count, datas_size - add_count)
+                "共导出 %s 条数据到 %s,  新增 %s条, 重复 %s 条",
+                datas_size,
+                table,
+                add_count,
+                datas_size - add_count,
             )
             return True
         except Exception as e:

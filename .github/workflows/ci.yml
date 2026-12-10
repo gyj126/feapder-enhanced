@@ -35,7 +35,7 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: uv sync --locked --all-extras
-      - run: uv run pytest
+      - run: uv run pytest --cov --cov-report=term-missing:skip-covered
       - name: 干净环境安装 wheel 并执行命令行
         run: |
           uv build --wheel -o dist

@@ -72,7 +72,7 @@ class HandleFailedItems:
                 log.exception(e)
 
         if total_count:
-            log.debug("导入%s条失败item到数库" % total_count)
+            log.debug("导入%s条失败item到数库", total_count)
         else:
             log.debug("没有失败的item")
 

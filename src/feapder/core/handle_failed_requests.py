@@ -50,4 +50,4 @@ class HandleFailedRequests:
 
         self._request_buffer.flush()
 
-        log.debug("重置%s条失败requests为待抓取requests" % total_count)
+        log.debug("重置%s条失败requests为待抓取requests", total_count)

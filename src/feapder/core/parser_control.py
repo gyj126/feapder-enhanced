@@ -313,24 +313,22 @@ class ParserControl(threading.Thread):
                         error          %s
                         response       %s
                         deal request   %s
-                        """
-                        % (
-                            parser.name,
+                        """,
+                        parser.name,
+                        (
                             (
-                                (
-                                    request.callback
-                                    and callable(request.callback)
-                                    and request.callback.__name__
-                                )
-                                or request.callback
+                                request.callback
+                                and callable(request.callback)
+                                and request.callback.__name__
                             )
-                            or "parse",
-                            str(e),
-                            response,
-                            tools.dumps_json(request.to_dict, indent=28)
-                            if setting.LOG_LEVEL == "DEBUG"
-                            else request,
+                            or request.callback
                         )
+                        or "parse",
+                        str(e),
+                        response,
+                        tools.dumps_json(request.to_dict, indent=28)
+                        if setting.LOG_LEVEL == "DEBUG"
+                        else request,
                     )
 
                     request.error_msg = "%s: %s" % (exception_type, e)
@@ -385,12 +383,10 @@ class ParserControl(threading.Thread):
                                 入库 等待重试
                                 url     %s
                                 重试次数 %s
-                                最大允许重试次数 %s"""
-                                % (
-                                    request.url,
-                                    request.retry_times,
-                                    setting.SPIDER_MAX_RETRY_TIMES,
-                                )
+                                最大允许重试次数 %s""",
+                                request.url,
+                                request.retry_times,
+                                setting.SPIDER_MAX_RETRY_TIMES,
                             )
                             if used_download_midware_enable:
                                 # 去掉download_midware 添加的属性 使用原来的requests
@@ -482,7 +478,7 @@ class ParserControl(threading.Thread):
                 )
                 metrics.emit_timer(spider, duration, classify="latency")
         except Exception as e:
-            log.warning(f"记录响应监控失败: {e}")
+            log.warning("记录响应监控失败: %s", e)
 
     @staticmethod
     def abandon_invalid_request(request, response):
@@ -499,7 +495,7 @@ class ParserControl(threading.Thread):
             try:
                 response.close()
             except Exception as e:
-                log.warning(f"关闭响应失败: {e}")
+                log.warning("关闭响应失败: %s", e)
 
     def put_failed_results(
         self, parser, request, results, request_redis, used_download_midware_enable
@@ -726,24 +722,22 @@ class AirSpiderParserControl(ParserControl):
                             error          %s
                             response       %s
                             deal request   %s
-                            """
-                        % (
-                            parser.name,
+                            """,
+                        parser.name,
+                        (
                             (
-                                (
-                                    request.callback
-                                    and callable(request.callback)
-                                    and request.callback.__name__
-                                )
-                                or request.callback
+                                request.callback
+                                and callable(request.callback)
+                                and request.callback.__name__
                             )
-                            or "parse",
-                            str(e),
-                            response,
-                            tools.dumps_json(request.to_dict, indent=28)
-                            if setting.LOG_LEVEL == "DEBUG"
-                            else request,
+                            or request.callback
                         )
+                        or "parse",
+                        str(e),
+                        response,
+                        tools.dumps_json(request.to_dict, indent=28)
+                        if setting.LOG_LEVEL == "DEBUG"
+                        else request,
                     )
 
                     request.error_msg = "%s: %s" % (exception_type, e)
@@ -780,12 +774,10 @@ class AirSpiderParserControl(ParserControl):
                                 任务超过最大重试次数，丢弃
                                 url     %s
                                 重试次数 %s
-                                最大允许重试次数 %s"""
-                                % (
-                                    request.url,
-                                    request.retry_times,
-                                    setting.SPIDER_MAX_RETRY_TIMES,
-                                )
+                                最大允许重试次数 %s""",
+                                request.url,
+                                request.retry_times,
+                                setting.SPIDER_MAX_RETRY_TIMES,
                             )
 
                         else:
@@ -797,12 +789,10 @@ class AirSpiderParserControl(ParserControl):
                                     入库 等待重试
                                     url     %s
                                     重试次数 %s
-                                    最大允许重试次数 %s"""
-                                % (
-                                    request.url,
-                                    request.retry_times,
-                                    setting.SPIDER_MAX_RETRY_TIMES,
-                                )
+                                    最大允许重试次数 %s""",
+                                request.url,
+                                request.retry_times,
+                                setting.SPIDER_MAX_RETRY_TIMES,
                             )
                             self._request_buffer.put_request(request)
 

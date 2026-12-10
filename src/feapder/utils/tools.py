@@ -108,7 +108,7 @@ def log_function_time(func):
             began_time = time.time()
             callfunc = func(*args, **kw)
             end_time = time.time()
-            log.debug(func.__name__ + " run time  = " + str(end_time - began_time))
+            log.debug("%s run time  = %s", func.__name__, end_time - began_time)
             return callfunc
 
         return calculate_time
@@ -127,13 +127,13 @@ def run_safe_model(module_name):
                 try:
                     callfunc = func(*args, **kw)
                 except Exception as e:
-                    log.error(module_name + ": " + func.__name__ + " - " + str(e))
+                    log.error("%s: %s - %s", module_name, func.__name__, e)
                     traceback.print_exc()
                 return callfunc
 
             return run_func
         except Exception as e:
-            log.error(module_name + ": " + func.__name__ + " - " + str(e))
+            log.error("%s: %s - %s", module_name, func.__name__, e)
             traceback.print_exc()
             return func
 
@@ -173,7 +173,7 @@ def retry(retry_times=3, interval=0):
                     return func(*args, **kwargs)
                 except Exception as e:
                     log.error(
-                        f"函数 {func.__name__} 执行失败 重试 {i + 1} 次. error {e}"
+                        "函数 %s 执行失败 重试 %s 次. error %s", func.__name__, i + 1, e
                     )
                     time.sleep(interval)
                     if i + 1 >= retry_times:
@@ -202,7 +202,7 @@ def retry_asyncio(retry_times=3, interval=0):
                     return await func(*args, **kwargs)
                 except Exception as e:
                     log.error(
-                        f"函数 {func.__name__} 执行失败 重试 {i + 1} 次. error {e}"
+                        "函数 %s 执行失败 重试 %s 次. error %s", func.__name__, i + 1, e
                     )
                     await asyncio.sleep(interval)
                     if i + 1 >= retry_times:
@@ -902,7 +902,7 @@ def is_valid_proxy(proxy, check_url=None):
             is_valid = True
 
         except Exception as e:
-            log.error(f"check proxy failed: {e} {proxy}")
+            log.error("check proxy failed: %s %s", e, proxy)
 
         finally:
             if response:
@@ -917,7 +917,7 @@ def is_valid_proxy(proxy, check_url=None):
                 is_valid = True
 
             except Exception as e:
-                log.error(f"check proxy failed: {e} {ip}:{port}")
+                log.error("check proxy failed: %s %s:%s", e, ip, port)
 
     return is_valid
 
@@ -1041,8 +1041,10 @@ def get_json(json_str):
                 e1: %s
                 format json_str: %s
                 e2: %s
-                """
-                % (e1, json_str, e2)
+                """,
+                e1,
+                json_str,
+                e2,
             )
 
         return {}
@@ -1379,8 +1381,9 @@ def del_file(path, ignore=()):
                 """
                 删除出错: %s
                 Exception : %s
-                """
-                % (file, str(e))
+                """,
+                file,
+                str(e),
             )
         finally:
             pass
@@ -1733,7 +1736,7 @@ def format_date(date, old_format="", new_format="%Y-%m-%d %H:%M:%S"):
             date_str = datetime.datetime.strftime(date_obj, new_format)
 
     except Exception:
-        log.error("日期格式化出错，old_format = %s 不符合 %s 格式" % (old_format, date))
+        log.error("日期格式化出错，old_format = %s 不符合 %s 格式", old_format, date)
         date_str = date
 
     return date_str
@@ -2071,7 +2074,7 @@ def get_method(obj, name):
     try:
         return getattr(obj, name)
     except AttributeError:
-        log.error("Method %r not found in: %s" % (name, obj))
+        log.error("Method %r not found in: %s", name, obj)
         return None
 
 
@@ -2496,7 +2499,7 @@ def dingding_warning(
         return None
 
     if reach_freq_limit(rate_limit, url, user_phone, message_prefix or message):
-        log.info(f"报警时间间隔过短，此次报警忽略。 内容 {message}")
+        log.info("报警时间间隔过短，此次报警忽略。 内容 %s", message)
         return None
 
     if isinstance(user_phone, str):
@@ -2527,7 +2530,7 @@ def dingding_warning(
             return True
         raise Exception(result.get("errmsg"))
     except Exception as e:
-        log.error(f"报警发送失败。 报警内容 {message}, error: {e}")
+        log.error("报警发送失败。 报警内容 %s, error: %s", message, e)
         return False
 
 
@@ -2554,7 +2557,7 @@ def email_warning(
     if reach_freq_limit(
         rate_limit, email_receiver, email_sender, message_prefix or message
     ):
-        log.info(f"报警时间间隔过短，此次报警忽略。 内容 {message}")
+        log.info("报警时间间隔过短，此次报警忽略。 内容 %s", message)
         return None
 
     if isinstance(email_receiver, str):
@@ -2582,7 +2585,7 @@ def linkedsee_warning(message, rate_limit=3600, message_prefix=None, token=None)
         return None
 
     if reach_freq_limit(rate_limit, token, message_prefix or message):
-        log.info(f"报警时间间隔过短，此次报警忽略。 内容 {message}")
+        log.info("报警时间间隔过短，此次报警忽略。 内容 %s", message)
         return None
 
     headers = {"servicetoken": token, "Content-Type": "application/json"}
@@ -2619,7 +2622,7 @@ def wechat_warning(
         return None
 
     if reach_freq_limit(rate_limit, url, user_phone, message_prefix or message):
-        log.info(f"报警时间间隔过短，此次报警忽略。 内容 {message}")
+        log.info("报警时间间隔过短，此次报警忽略。 内容 %s", message)
         return None
 
     data = {
@@ -2639,7 +2642,7 @@ def wechat_warning(
             return True
         raise Exception(result.get("errmsg"))
     except Exception as e:
-        log.error(f"报警发送失败。 报警内容 {message}, error: {e}")
+        log.error("报警发送失败。 报警内容 %s, error: %s", message, e)
         return False
 
 
@@ -2667,7 +2670,7 @@ def feishu_warning(
         return None
 
     if reach_freq_limit(rate_limit, url, user, message_prefix or message):
-        log.info(f"报警时间间隔过短，此次报警忽略。 内容 {message}")
+        log.info("报警时间间隔过短，此次报警忽略。 内容 %s", message)
         return None
 
     if isinstance(user, dict):
@@ -2723,7 +2726,7 @@ def feishu_warning(
             return True
         raise Exception(result.get("msg"))
     except Exception as e:
-        log.error(f"报警发送失败。 报警内容 {message}, error: {e}")
+        log.error("报警发送失败。 报警内容 %s, error: %s", message, e)
         return False
 
 
@@ -2744,7 +2747,7 @@ def qmsg_warning(
         return None
 
     if reach_freq_limit(rate_limit, url, user_qq, message_prefix or message):
-        log.info(f"报警时间间隔过短，此次报警忽略。 内容 {message}")
+        log.info("报警时间间隔过短，此次报警忽略。 内容 %s", message)
         return None
 
     data = {
@@ -2765,7 +2768,7 @@ def qmsg_warning(
             return True
         raise Exception(result.get("reason"))
     except Exception as e:
-        log.error(f"报警发送失败。 报警内容 {message}, error: {e}")
+        log.error("报警发送失败。 报警内容 %s, error: %s", message, e)
         return False
 
 

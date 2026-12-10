@@ -407,7 +407,7 @@ def init(
                 org=influxdb_org,
             )
     except Exception as e:
-        log.warning(f"自动创建 bucket 失败, 将假定 bucket 已存在: {e}")
+        log.warning("自动创建 bucket 失败, 将假定 bucket 已存在: %s", e)
 
     _emitter = MetricsEmitter(
         influxdb_client,
@@ -588,7 +588,7 @@ class SpiderStatusReporter(threading.Thread):
                 memory = int(round(self._process.memory_info().rss / 1024 / 1024))
                 emit_store("memory", memory, classify="runtime")
             except Exception as e:
-                log.error(f"运行状态打点异常: {e}")
+                log.error("运行状态打点异常: %s", e)
             self._stop_event.wait(self._interval)
 
     def stop(self):

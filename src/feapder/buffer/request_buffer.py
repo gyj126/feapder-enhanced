@@ -43,7 +43,7 @@ class AirSpiderRequestBuffer:
             and setting.REQUEST_FILTER_ENABLE
             and not self.__class__.dedup.add(request.fingerprint)
         ):
-            log.debug("request已存在  url = %s" % request.url)
+            log.debug("request已存在  url = %s", request.url)
             return True
         return False
 

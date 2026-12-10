@@ -147,28 +147,31 @@ class GoldUserPool(UserPoolInterface):
                     wait_time = time.time() - user.get_last_use_time()
                     if wait_time < user.exclusive_time:
                         log.info(
-                            f"用户{user.username} 被 {user.get_used_for_spider_name()} 爬虫独占，需等待 {user.exclusive_time - wait_time} 秒后才可使用"
+                            "用户%s 被 %s 爬虫独占，需等待 %s 秒后才可使用",
+                            user.username,
+                            user.get_used_for_spider_name(),
+                            user.exclusive_time - wait_time,
                         )
                         time.sleep(1)
                         continue
 
                 if not user.is_overwork() and user.is_at_work_time():
                     if not user.cookies:
-                        log.debug(f"用户 {user.username} 未登录，尝试登录")
+                        log.debug("用户 %s 未登录，尝试登录", user.username)
                         self._keep_alive = False
                         self.run(username)
                         continue
 
                     if not_limit_use_interval or user.is_time_to_use():
                         user.set_used_for_spider_name(used_for_spider_name)
-                        log.debug(f"使用用户 {user.username}")
+                        log.debug("使用用户 %s", user.username)
                         self.record_user_status(user.user_id, GoldUserStatus.USED)
                         return user
-                    log.debug(f"{user.username} 用户使用间隔过短 查看下一个用户")
+                    log.debug("%s 用户使用间隔过短 查看下一个用户", user.username)
                     time.sleep(1)
                     continue
                 if not user.is_at_work_time():
-                    log.info(f"用户 {user.username} 不在工作时间 sleep 60s")
+                    log.info("用户 %s 不在工作时间 sleep 60s", user.username)
                     if block:
                         time.sleep(60)
                         continue
@@ -221,7 +224,9 @@ class GoldUserPool(UserPoolInterface):
                                 # 预检查
                                 if not user.is_time_to_login():
                                     log.info(
-                                        f"账号{user.username}与上次登录时间间隔过短，暂不登录: 将在{user.next_login_time()}登录使用"
+                                        "账号%s与上次登录时间间隔过短，暂不登录: 将在%s登录使用",
+                                        user.username,
+                                        user.next_login_time(),
                                     )
                                     continue
 
@@ -233,16 +238,17 @@ class GoldUserPool(UserPoolInterface):
                                     self.record_user_status(
                                         user.user_id, GoldUserStatus.LOGIN_SUCCESS
                                     )
-                                    log.debug(f"登录成功 {user.username}")
+                                    log.debug("登录成功 %s", user.username)
                                     online_user += 1
                                 else:
-                                    log.info(f"登录失败 {user.username}")
+                                    log.info("登录失败 %s", user.username)
                                     self.record_user_status(
                                         user.user_id, GoldUserStatus.LOGIN_FALIED
                                     )
                             except NotImplementedError:
                                 log.error(
-                                    f"{self.__class__.__name__} must be implementation login method！"
+                                    "%s must be implementation login method！",
+                                    self.__class__.__name__,
                                 )
                                 os._exit(0)
                             except Exception as e:
@@ -259,7 +265,7 @@ class GoldUserPool(UserPoolInterface):
                                     message_prefix=f"{user.username} 账号登陆失败",
                                 )
 
-                        log.info(f"当前在线user数为 {online_user}")
+                        log.info("当前在线user数为 %s", online_user)
 
                 if self._keep_alive:
                     time.sleep(10)

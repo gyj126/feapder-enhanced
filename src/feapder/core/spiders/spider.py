@@ -101,7 +101,7 @@ class Spider(
 
                 else:
                     log.info(
-                        "redis 中尚有%s条积压任务，暂时不派发新任务" % todo_task_count
+                        "redis 中尚有%s条积压任务，暂时不派发新任务", todo_task_count
                     )
 
             except Exception as e:

@@ -86,7 +86,7 @@ class RedisLock:
             else:
                 log.debug("获取锁失败")
                 break
-            log.debug(f"等待锁: {self} wait:{time.time() - start}")
+            log.debug("等待锁: %s wait:%s", self, time.time() - start)
             if self.wait_timeout > 10:
                 time.sleep(5)
             else:

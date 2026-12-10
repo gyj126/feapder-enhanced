@@ -87,11 +87,11 @@ class GuestUserPool(UserPoolInterface):
                 user = GuestUser(user_agent=driver.user_agent, cookies=cookies)
                 return user
 
-            log.error(f"获取cookie失败 cookies = {cookies}")
+            log.error("获取cookie失败 cookies = %s", cookies)
             return None
 
     def add_user(self, user: GuestUser):
-        log.debug(f"add {user}")
+        log.debug("add %s", user)
         self._redisdb.hset(self._tab_user_pool, user.user_id, user.to_dict())
 
     def get_user(self, block=True) -> Optional[GuestUser]:
@@ -135,7 +135,9 @@ class GuestUserPool(UserPoolInterface):
 
                 if need_user_count > 0:
                     log.info(
-                        f"当前在线user数为 {now_user_count} 小于 {self._min_users}, 生产user"
+                        "当前在线user数为 %s 小于 %s, 生产user",
+                        now_user_count,
+                        self._min_users,
                     )
                     try:
                         user = self.login()
@@ -144,7 +146,7 @@ class GuestUserPool(UserPoolInterface):
                     except Exception as e:
                         log.exception(e)
                 else:
-                    log.debug(f"当前user数为 {now_user_count} 数量足够 暂不生产")
+                    log.debug("当前user数为 %s 数量足够 暂不生产", now_user_count)
 
                     if self._keep_alive:
                         tools.delay_time(10)

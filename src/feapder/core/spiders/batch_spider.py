@@ -221,8 +221,8 @@ class BatchSpider(BatchParser, Scheduler):
                 tasks = []
                 if todo_task_count < self._min_task_count:  # 从mysql中取任务
                     log.info(
-                        "redis 中剩余任务%s 数量过小 从mysql中取任务追加"
-                        % todo_task_count
+                        "redis 中剩余任务%s 数量过小 从mysql中取任务追加",
+                        todo_task_count,
                     )
                     tasks = self.get_todo_task_from_mysql()
                     if (
@@ -241,7 +241,7 @@ class BatchSpider(BatchParser, Scheduler):
                                 lose_task_count > self._task_limit * 5
                             ):  # 丢失任务太多，直接重置，否则每次等redis任务消耗完再取下一批丢失任务，速度过慢
                                 log.info(
-                                    f"正在重置丢失任务为待做 共 {lose_task_count} 条"
+                                    "正在重置丢失任务为待做 共 %s 条", lose_task_count
                                 )
                                 # 重置正在做的任务为待做
                                 if self.reset_lose_task_from_mysql():
@@ -253,21 +253,18 @@ class BatchSpider(BatchParser, Scheduler):
 
                             # 丢失任务少，直接取
                             log.info(
-                                "正在取丢失任务 共 {} 条, 取 {} 条".format(
-                                    lose_task_count,
-                                    self._task_limit
-                                    if self._task_limit <= lose_task_count
-                                    else lose_task_count,
-                                )
+                                "正在取丢失任务 共 %s 条, 取 %s 条",
+                                lose_task_count,
+                                min(self._task_limit, lose_task_count),
                             )
                             tasks = self.get_doing_task_from_mysql()
 
                     else:
-                        log.info("mysql 中取到待做任务 %s 条" % len(tasks))
+                        log.info("mysql 中取到待做任务 %s 条", len(tasks))
 
                 else:
                     log.info(
-                        "redis 中尚有%s条积压任务，暂时不派发新任务" % todo_task_count
+                        "redis 中尚有%s条积压任务，暂时不派发新任务", todo_task_count
                     )
 
                 if not tasks:
@@ -276,7 +273,7 @@ class BatchSpider(BatchParser, Scheduler):
                         pass
                     else:
                         log.info(
-                            "mysql 中无待做任务 redis中剩余任务 %s" % todo_task_count
+                            "mysql 中无待做任务 redis中剩余任务 %s", todo_task_count
                         )
                 else:
                     # make start requests
@@ -680,7 +677,7 @@ class BatchSpider(BatchParser, Scheduler):
                         return True  # 下一批次不开始。先不派发任务，因为批次表新批次插入失败了，需要插入成功后再派发任务
 
                 else:
-                    log.info(f"《{self._batch_name}》下次批次时间未到")
+                    log.info("《%s》下次批次时间未到", self._batch_name)
                     if not is_first_check:
                         self.send_msg(
                             f"《{self._batch_name}》下次批次时间未到", level="info"
@@ -869,14 +866,12 @@ class BatchSpider(BatchParser, Scheduler):
             ]  # 更新self._batch_date_cache, 防止新批次已经开始了，但self._batch_date_cache还是原来的批次时间
 
             log.info(
-                "《%s》 批次时间%s 批次进度 %s/%s 完成状态 %d"
-                % (
-                    self._batch_name,
-                    self._batch_date_cache,
-                    done_count,
-                    total_count,
-                    is_done,
-                )
+                "《%s》 批次时间%s 批次进度 %s/%s 完成状态 %d",
+                self._batch_name,
+                self._batch_date_cache,
+                done_count,
+                total_count,
+                is_done,
             )
             os.environ["batch_date"] = (
                 self._batch_date_cache
