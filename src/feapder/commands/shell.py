@@ -97,7 +97,7 @@ def parse_curl(curl_str):
         method = "head"
     elif args.get:
         method = "get"
-        params.update(data)
+        params.update(tools.get_all_params(data))
     elif args.request:
         method = (
             args.request[0].lower()
