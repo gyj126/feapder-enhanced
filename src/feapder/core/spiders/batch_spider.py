@@ -51,7 +51,7 @@ class _BatchProgress(NamedTuple):
     elapsed: datetime.timedelta
 
 
-class BatchSpider(BatchParser, Scheduler):
+class BatchSpider(BatchParser, Scheduler):  # ty: ignore[incompatible-property-override] BaseParser.name 是公开的 parser 名，有意覆盖 Thread.name
     """批次爬虫，按批次周期从 mysql 任务表下发任务并记录批次进度。"""
 
     def __init__(
@@ -207,15 +207,15 @@ class BatchSpider(BatchParser, Scheduler):
             parser: BatchParser 子类。
             **kwargs: 透传给 parser 构造函数的其他参数。
         """
-        parser = parser(
+        parser_instance = parser(
             self._task_table,
             self._batch_record_table,
             self._task_state,
             self._date_format,
             self._mysqldb,
             **kwargs,
-        )  # parser 实例化
-        self._parsers.append(parser)
+        )
+        self._parsers.append(parser_instance)
 
     def start_monitor_task(self) -> None:
         """监控任务状态，检查批次并从 mysql 向 redis 补充任务。
@@ -515,15 +515,16 @@ class BatchSpider(BatchParser, Scheduler):
             时表示提前多少秒完成）及统计速度的时间；尚无法统计速度时为 None。
         """
         now_date = datetime.datetime.now()
-        if self._spider_last_done_count is None:
+        last_done_count = self._spider_last_done_count
+        last_done_time = self._spider_last_done_time
+        # 两个字段同时赋值，任一为空都视为尚未开始统计
+        if last_done_count is None or last_done_time is None:
             self._spider_last_done_count = done_count
             self._spider_last_done_time = now_date
 
-        elif done_count > self._spider_last_done_count:
-            time_interval = (now_date - self._spider_last_done_time).total_seconds()
-            deal_speed = (
-                done_count - self._spider_last_done_count
-            ) / time_interval  # 条/秒
+        elif done_count > last_done_count:
+            time_interval = (now_date - last_done_time).total_seconds()
+            deal_speed = (done_count - last_done_count) / time_interval  # 条/秒
             need_time = (total_count - done_count) / deal_speed  # 单位秒
             overflow_time = (
                 (now_date - last_batch_date).total_seconds()

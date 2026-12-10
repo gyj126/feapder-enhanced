@@ -148,7 +148,7 @@ class TaskParser(BaseParser):
     def add_task(self) -> None:
         """添加任务，每次启动 start_monitor 都会调用，且在 init_task 之前调用。"""
 
-    def start_requests(
+    def start_requests(  # ty: ignore[incompatible-method-override] 任务爬虫必须把任务传给 start_requests
         self, task: PerfectDict
     ) -> Iterable[Request | Item | Callable[[], object] | None] | None:
         """根据任务生成请求。

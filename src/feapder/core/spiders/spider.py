@@ -29,7 +29,7 @@ CONSOLE_PIPELINE_PATH = "feapder.pipelines.console_pipeline.ConsolePipeline"
 
 # threading 中有 name 函数，必须先继承 BaseParser，
 # 否则其内部的 name 会被 Scheduler 的基类 threading.Thread 的 name 覆盖
-class Spider(BaseParser, Scheduler):
+class Spider(BaseParser, Scheduler):  # ty: ignore[incompatible-property-override] BaseParser.name 是公开的 parser 名，有意覆盖 Thread.name
     """分布式爬虫，parser 与调度器合一，简化爬虫搭建。"""
 
     def __init__(

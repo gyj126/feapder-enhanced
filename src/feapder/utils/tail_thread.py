@@ -12,6 +12,9 @@ import threading
 class TailThread(threading.Thread):
     """所有子线程结束后，主线程才会退出。"""
 
+    # CPython Thread.__init__ 创建，类型存根未声明。clear 后线程可再次 start。
+    _started: threading.Event
+
     def start(self) -> None:
         """启动线程，并在 Python 3.12+ 上等待其余非守护线程结束。
 

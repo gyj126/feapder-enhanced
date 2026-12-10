@@ -32,6 +32,9 @@ if TYPE_CHECKING:
 class Collector(threading.Thread):
     """后台线程，按批从 redis 任务表中取出到期的请求放入本地队列。"""
 
+    # CPython Thread.__init__ 创建，类型存根未声明。clear 后线程可再次 start。
+    _started: threading.Event
+
     def __init__(self, redis_key: str) -> None:
         """初始化收集器。
 

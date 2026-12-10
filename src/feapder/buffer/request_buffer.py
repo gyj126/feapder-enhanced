@@ -88,6 +88,11 @@ class AirSpiderRequestBuffer:
 class RequestBuffer(AirSpiderRequestBuffer, threading.Thread):
     """分布式爬虫的 request 缓冲，由后台线程批量写入 Redis。"""
 
+    # 父类 _db 是 MemoryDB | RedisDB，本类只使用 RedisDB。
+    _db: RedisDB
+    # CPython Thread.__init__ 创建，类型存根未声明。clear 后线程可再次 start。
+    _started: threading.Event
+
     def __init__(self, redis_key: str) -> None:
         """初始化缓冲并连接 Redis。
 
@@ -126,7 +131,9 @@ class RequestBuffer(AirSpiderRequestBuffer, threading.Thread):
         self._thread_stop = True
         self._started.clear()
 
-    def put_request(self, request: Request | Callable[[], object]) -> None:
+    def put_request(  # ty: ignore[incompatible-method-override] Redis 缓冲额外接收入库后执行的回调
+        self, request: Request | Callable[[], object]
+    ) -> None:
         """将 request 或回调放入缓冲，超过最大缓存数时立即写入 Redis。
 
         Args:

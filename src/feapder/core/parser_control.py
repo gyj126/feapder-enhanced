@@ -13,7 +13,7 @@ import threading
 import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
@@ -134,6 +134,9 @@ class _DealState:
 
 class ParserControl(threading.Thread):
     """分布式爬虫的 parser 控制线程，从 Collector 取请求并下载、解析。"""
+
+    # CPython Thread.__init__ 创建，类型存根未声明。clear 后线程可再次 start。
+    _started: threading.Event
 
     DOWNLOAD_EXCEPTION = "download_exception"
     DOWNLOAD_SUCCESS = "download_success"
@@ -721,15 +724,20 @@ class ParserControl(threading.Thread):
         if parser not in self.__class__._hook_parsers:
             self.__class__._hook_parsers.add(parser)
             if len(inspect.getfullargspec(parser.exception_request).args) == 3:
-                _exception_request = parser.exception_request
-                parser.exception_request = lambda request, response, e: (
-                    _exception_request(request, response)
+                # 运行时已确认是旧版两参数回调，类型存根仍是三参数
+                legacy_exception = cast(Callable[..., object], parser.exception_request)
+                parser.exception_request = (  # ty: ignore[invalid-assignment] 适配只接收 request、response 的旧回调
+                    lambda request, response, e, legacy=legacy_exception: legacy(
+                        request, response
+                    )
                 )
 
             if len(inspect.getfullargspec(parser.failed_request).args) == 3:
-                _failed_request = parser.failed_request
-                parser.failed_request = lambda request, response, e: _failed_request(
-                    request, response
+                legacy_failed = cast(Callable[..., object], parser.failed_request)
+                parser.failed_request = (  # ty: ignore[invalid-assignment] 适配只接收 request、response 的旧回调
+                    lambda request, response, e, legacy=legacy_failed: legacy(
+                        request, response
+                    )
                 )
 
         self._parsers.append(parser)

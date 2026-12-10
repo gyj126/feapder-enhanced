@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 CONSOLE_PIPELINE_PATH = "feapder.pipelines.console_pipeline.ConsolePipeline"
 
 
-class TaskSpider(TaskParser, Scheduler):
+class TaskSpider(TaskParser, Scheduler):  # ty: ignore[incompatible-property-override] BaseParser.name 是公开的 parser 名，有意覆盖 Thread.name
     """任务爬虫，从 mysql 任务表或 redis 种子表取任务并下发。"""
 
     def __init__(
@@ -169,13 +169,13 @@ class TaskSpider(TaskParser, Scheduler):
             parser: TaskParser 子类。
             **kwargs: 透传给 parser 构造函数的其他参数。
         """
-        parser = parser(
+        parser_instance = parser(
             self._task_table,
             self._task_state,
             self._mysqldb,
             **kwargs,
-        )  # parser 实例化
-        self._parsers.append(parser)
+        )
+        self._parsers.append(parser_instance)
 
     def start_monitor_task(self) -> None:
         """监控任务状态，从种子表向 redis 补充任务。
@@ -310,7 +310,29 @@ class TaskSpider(TaskParser, Scheduler):
         """把任务包装为 PerfectDict，mysql 任务行按 task_keys 映射字段名。"""
         if isinstance(task, dict):
             return PerfectDict(_dict=task)
-        return PerfectDict(_dict=dict(zip(self._task_keys, task)), _values=list(task))
+        return PerfectDict(
+            _dict=dict(zip(self._task_key_names(), task)), _values=list(task)
+        )
+
+    def _mysql(self) -> MysqlDB:
+        """返回 mysql 连接。
+
+        Raises:
+            RuntimeError: 构造时 use_mysql 为 False。
+        """
+        if self._mysqldb is None:
+            raise RuntimeError("未启用 mysql，不能执行 mysql 任务操作")
+        return self._mysqldb
+
+    def _task_key_names(self) -> list[str]:
+        """返回任务字段名。
+
+        Raises:
+            Exception: 未指定 task_keys。mysql 任务表在构造时已经要求指定。
+        """
+        if not self._task_keys:
+            raise Exception("需指定任务字段 使用task_keys")
+        return self._task_keys
 
     def get_task_from_redis(self) -> list[dict]:
         """从 redis 种子表中弹出任务。
@@ -329,13 +351,13 @@ class TaskSpider(TaskParser, Scheduler):
         """
         # TODO 分批取数据 每批最大取 1000000个，防止内存占用过大
         # 查询任务
-        task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
+        task_keys = ", ".join([f"`{key}`" for key in self._task_key_names()])
         sql = (
             f"select {task_keys} from {self._task_table} where {self._task_state} = "
             f"0{self._task_condition_prefix_and}{self._task_order_by} limit "
             f"{self._task_limit}"
         )
-        tasks = self._mysqldb.find(sql)
+        tasks = self._mysql().find(sql)
 
         if tasks:
             # 更新任务状态
@@ -347,7 +369,7 @@ class TaskSpider(TaskParser, Scheduler):
                     f"update {self._task_table} set {self._task_state} = 2 where id in "
                     f"{task_ids}"
                 )
-                self._mysqldb.update(sql)
+                self._mysql().update(sql)
 
         return tasks
 
@@ -358,13 +380,13 @@ class TaskSpider(TaskParser, Scheduler):
             任务行，字段顺序与 task_keys 一致。
         """
         # 查询任务
-        task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
+        task_keys = ", ".join([f"`{key}`" for key in self._task_key_names()])
         sql = (
             f"select {task_keys} from {self._task_table} where {self._task_state} = "
             f"2{self._task_condition_prefix_and}{self._task_order_by} limit "
             f"{self._task_limit}"
         )
-        return self._mysqldb.find(sql)
+        return self._mysql().find(sql)
 
     def get_lose_task_count(self) -> int:
         """统计丢失（状态为 2）的任务数。
@@ -376,7 +398,7 @@ class TaskSpider(TaskParser, Scheduler):
             f"select count(1) from {self._task_table} where {self._task_state} = "
             f"2{self._task_condition_prefix_and}"
         )
-        return self._mysqldb.find(sql)[0][0]
+        return self._mysql().find(sql)[0][0]
 
     def reset_lose_task_from_mysql(self) -> int | None:
         """将丢失（状态为 2）的任务重置为待做。
@@ -388,7 +410,7 @@ class TaskSpider(TaskParser, Scheduler):
             f"update {self._task_table} set {self._task_state} = 0 where "
             f"{self._task_state} = 2{self._task_condition_prefix_and}"
         )
-        return self._mysqldb.update(sql)
+        return self._mysql().update(sql)
 
     def related_spider_is_done(self) -> bool:
         """检查相关联的爬虫是否跑完。
@@ -407,7 +429,7 @@ class TaskSpider(TaskParser, Scheduler):
                 f"select is_done from {self._related_batch_record} order by id desc "
                 "limit 1"
             )
-            is_done = self._mysqldb.find(sql)
+            is_done = self._mysql().find(sql)
             is_done = is_done[0][0] if is_done else None
 
             if is_done is None:
@@ -437,7 +459,7 @@ class TaskSpider(TaskParser, Scheduler):
                 f"select 1 from {self._task_table} where ({self._task_state} = 0 or "
                 f"{self._task_state}=2){self._task_condition_prefix_and} limit 1"
             )
-            count = self._mysqldb.find(sql)  # [(1,)]  / []
+            count = self._mysql().find(sql)  # [(1,)]  / []
         elif self._task_table_type == "redis":
             count = self._redisdb.zget_count(self._task_table)
         else:
@@ -621,9 +643,9 @@ class DebugTaskSpider(TaskSpider):
             查询到的任务行，未查到时为空列表。
         """
         # 查询任务
-        task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
+        task_keys = ", ".join([f"`{key}`" for key in self._task_key_names()])
         sql = f"select {task_keys} from {self._task_table} where id={self._task_id}"
-        return self._mysqldb.find(sql)
+        return self._mysql().find(sql)
 
     def save_cached(self, request: Request, response: Response, table: str) -> None:
         """Debug 模式不缓存响应。"""

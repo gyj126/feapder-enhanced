@@ -31,6 +31,9 @@ MYSQL_PIPELINE_PATH = "feapder.pipelines.mysql_pipeline.MysqlPipeline"
 class ItemBuffer(threading.Thread):
     """item 缓冲，由后台线程按表批量导出到各 pipeline。"""
 
+    # CPython Thread.__init__ 创建，类型存根未声明。clear 后线程可再次 start。
+    _started: threading.Event
+
     dedup: ClassVar[Dedup | None] = None
     __redis_db: ClassVar[RedisDB | None] = None
 
@@ -235,7 +238,10 @@ class ItemBuffer(threading.Thread):
         if not items:
             return items, items_fingerprints
 
-        is_exists = self.__class__.dedup.get(items_fingerprints)
+        dedup = self.__class__.dedup
+        if dedup is None:
+            raise RuntimeError("item 去重未初始化")
+        is_exists = dedup.get(items_fingerprints)
         is_exists = is_exists if isinstance(is_exists, list) else [is_exists]
 
         dedup_items = []
@@ -295,6 +301,8 @@ class ItemBuffer(threading.Thread):
                 self._item_pipelines[table_name] = item.pipelines
 
             if is_update_item and table_name not in self._item_update_keys:
+                if not isinstance(item, UpdateItem):
+                    raise TypeError("更新数据必须是 UpdateItem")
                 self._item_update_keys[table_name] = item.update_key
 
             if table_name not in datas_dict:

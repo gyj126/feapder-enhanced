@@ -56,6 +56,17 @@ class ExpireFilter(BaseFilter):
 
         self.del_expire_key()
 
+    def _redis(self) -> RedisDB:
+        """返回共享的 Redis 连接。
+
+        Raises:
+            RuntimeError: 连接尚未创建。
+        """
+        redis_db = self.__class__.redis_db
+        if redis_db is None:
+            raise RuntimeError("Redis 连接未初始化")
+        return redis_db
+
     def __repr__(self) -> str:
         """返回包含 Redis key 的描述。"""
         return f"<ExpireSet: {self.name}>"
@@ -84,7 +95,7 @@ class ExpireFilter(BaseFilter):
         ):
             self.del_expire_key()
 
-        return self.redis_db.zadd(self.name, keys, self.current_timestamp)
+        return self._redis().zadd(self.name, keys, self.current_timestamp)
 
     def get(self, keys: list[str] | str) -> list[int] | int:
         """检查数据是否存在。
@@ -96,9 +107,9 @@ class ExpireFilter(BaseFilter):
             与 keys 形式一致的单个值或列表，数据已存在返回 1，否则返回 0。
         """
         if not isinstance(keys, list):
-            return self.redis_db.zexists(self.name, keys)
+            return self._redis().zexists(self.name, keys)
 
-        is_exist = self.redis_db.zexists(self.name, keys)
+        is_exist = self._redis().zexists(self.name, keys)
         # 判断数据本身是否重复
         temp_set = set()
         for i, key in enumerate(keys):
@@ -111,7 +122,7 @@ class ExpireFilter(BaseFilter):
 
     def del_expire_key(self) -> None:
         """删除已过期的数据，并记录本次清理时间。"""
-        self.redis_db.zremrangebyscore(
+        self._redis().zremrangebyscore(
             self.name, "-inf", self.current_timestamp - self.expire_time
         )
         self.del_expire_key_time = self.current_timestamp
@@ -119,6 +130,6 @@ class ExpireFilter(BaseFilter):
     def record_expire_time(self) -> None:
         """将过期时间记录到 expire_time_record_key 指定的 Redis Hash 中。"""
         if self.expire_time_record_key:
-            self.redis_db.hset(
+            self._redis().hset(
                 self.expire_time_record_key, key=self.name, value=self.expire_time
             )
