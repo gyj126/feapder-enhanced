@@ -12,6 +12,7 @@ import time
 from types import TracebackType
 
 import redis
+from redis.cluster import RedisCluster
 
 from feapder.db.redisdb import RedisDB
 from feapder.utils.log import log
@@ -26,7 +27,7 @@ class RedisLock:
         ...         pass  # 加锁成功后执行
     """
 
-    redis_cli: redis.Redis | None = None
+    redis_cli: redis.Redis | RedisCluster | None = None
 
     def __init__(
         self,
@@ -34,7 +35,7 @@ class RedisLock:
         *,
         wait_timeout: float = 0,
         lock_timeout: float = 86400,
-        redis_cli: redis.Redis | None = None,
+        redis_cli: redis.Redis | RedisCluster | None = None,
         redis_url: str | None = None,
     ) -> None:
         """初始化锁。
@@ -55,15 +56,17 @@ class RedisLock:
         self.stop_prolong_life = False
 
     @property
-    def redis_conn(self) -> redis.Redis:
+    def redis_conn(self) -> redis.Redis | RedisCluster:
         """所有实例共享的 Redis 客户端，首次使用时按 redis_url 创建。"""
-        if not self.__class__.redis_cli:
-            self.__class__.redis_cli = RedisDB(url=self.redis_url).get_redis_obj()
+        cli = self.__class__.redis_cli
+        if not cli:
+            cli = RedisDB(url=self.redis_url).get_redis_obj()
+            self.__class__.redis_cli = cli
 
-        return self.__class__.redis_cli
+        return cli
 
     @redis_conn.setter
-    def redis_conn(self, cli: redis.Redis | None) -> None:
+    def redis_conn(self, cli: redis.Redis | RedisCluster | None) -> None:
         if cli:
             self.__class__.redis_cli = cli
 
