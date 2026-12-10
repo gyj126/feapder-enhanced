@@ -12,11 +12,20 @@ from typing import TYPE_CHECKING, Any, overload
 import redis
 from redis.cluster import ClusterNode, RedisCluster
 from redis.connection import Encoder as _Encoder
-from redis.exceptions import ConnectionError, DataError, TimeoutError
+from redis.exceptions import (
+    AuthenticationError,
+    AuthorizationError,
+    ConnectionError,
+    DataError,
+    TimeoutError,
+)
 from redis.sentinel import Sentinel
 
 import feapder.setting as setting
 from feapder.utils.log import log
+
+# redis-py 中它们是 ConnectionError 的子类，但属于配置错误，重连无法恢复
+_UNRECOVERABLE_CONNECTION_ERRORS = (AuthenticationError, AuthorizationError)
 
 if TYPE_CHECKING:
     from redis.typing import EncodableT, ZScoreBoundT
@@ -148,10 +157,18 @@ class RedisDB:
 
     @property
     def _redis(self) -> redis.Redis | RedisCluster:
+        """返回可用的 redis 客户端，连接断开或超时时先重连。
+
+        Raises:
+            AuthenticationError: 认证失败，重试无法恢复。
+            AuthorizationError: 无权限，重试无法恢复。
+        """
         try:
             if not self.__redis.ping():
                 raise ConnectionError("unable to connect to redis")
-        except:
+        except _UNRECOVERABLE_CONNECTION_ERRORS:
+            raise
+        except (ConnectionError, TimeoutError):
             self._reconnect()
 
         return self.__redis
@@ -1171,7 +1188,15 @@ class RedisDB:
         return self._redis
 
     def _reconnect(self) -> bool:
-        # 检测连接状态, 当数据库重启或设置 timeout 导致断开连接时自动重连
+        """数据库重启或设置 timeout 导致断开连接时，每 2 秒重连一次直到成功。
+
+        Returns:
+            恒为 True。
+
+        Raises:
+            AuthenticationError: 认证失败，重试无法恢复。
+            AuthorizationError: 无权限，重试无法恢复。
+        """
         retry_count = 0
         while True:
             try:
@@ -1180,6 +1205,8 @@ class RedisDB:
                 if self.get_connect():
                     log.info("redis 连接成功")
                     return True
+            except _UNRECOVERABLE_CONNECTION_ERRORS:
+                raise
             except (ConnectionError, TimeoutError) as e:
                 log.error("连接失败 e: %s", e)
 

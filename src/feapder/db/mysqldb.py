@@ -78,7 +78,8 @@ class MysqlDB:
     ) -> None:
         """初始化连接池。
 
-        未传入的连接参数从 setting 中读取。连接失败时只记录日志，不抛出异常。
+        未传入的连接参数从 setting 中读取。数据库连接失败（pymysql.MySQLError）时
+        只记录日志，不抛出异常；其他异常（如参数错误）照常抛出。
 
         Args:
             ip: 数据库地址。
@@ -121,7 +122,7 @@ class MysqlDB:
                 **kwargs,
             )  # cursorclass 使用服务的游标，默认的在多线程下大批量插入数据会使内存递增
 
-        except Exception:
+        except pymysql.MySQLError as e:
             log.error(
                 """
             连接失败：
@@ -137,7 +138,7 @@ class MysqlDB:
                 db,
                 user_name,
                 user_pass,
-                charset,
+                e,
             )
         else:
             log.debug("连接到mysql数据库 %s : %s", ip, db)
@@ -292,7 +293,7 @@ class MysqlDB:
                     try:
                         # col = self.unescape_string(col)
                         return json.loads(col)
-                    except:
+                    except json.JSONDecodeError:
                         return col
                 else:
                     # col = self.unescape_string(col)

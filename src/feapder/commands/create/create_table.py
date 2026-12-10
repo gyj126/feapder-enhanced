@@ -39,7 +39,7 @@ class CreateTable:
             else:
                 time.strptime(date, "%Y-%m-%d")
             return True
-        except:
+        except ValueError:
             return False
 
     def get_key_type(self, value: object) -> str:

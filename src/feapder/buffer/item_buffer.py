@@ -501,10 +501,13 @@ class ItemBuffer(threading.Thread):
         metrics.emit_counter("total count", total_count, classify=table)
 
     def close(self) -> None:
-        """关闭全部 pipeline，忽略关闭时的异常。"""
-        # 调用pipeline的close方法
+        """关闭全部 pipeline。
+
+        单个 pipeline 关闭失败时记录日志并继续关闭其余 pipeline。
+        """
         for pipeline in self._pipelines:
             try:
                 pipeline.close()
-            except:
-                pass
+            except Exception:
+                # 用户自定义 pipeline 可能抛出任意异常，不能因此跳过其余 pipeline 的关闭
+                log.exception("关闭 pipeline %s 失败", pipeline)

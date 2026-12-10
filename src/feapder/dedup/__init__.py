@@ -61,8 +61,8 @@ class Dedup:
         if filter_type == Dedup.ExpireFilter:
             try:
                 expire_time = kwargs["expire_time"]
-            except:
-                raise ValueError("需传参数 expire_time")
+            except KeyError as e:
+                raise ValueError("需传参数 expire_time") from e
 
             name = (
                 kwargs.get("absolute_name")

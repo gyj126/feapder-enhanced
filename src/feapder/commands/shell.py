@@ -63,8 +63,9 @@ def parse_curl(curl_str: str) -> dict[str, object]:
     curl_split = shlex.split(curl_str)
     try:
         args = parser.parse_known_args(curl_split[1:])[0]
-    except:
-        raise ValueError("Could not parse arguments.")
+    except SystemExit as e:
+        # argparse 解析失败时打印用法并抛出 SystemExit，这里转为 ValueError 交给调用方
+        raise ValueError("Could not parse arguments.") from e
 
     # 请求地址
     url = args.target_url

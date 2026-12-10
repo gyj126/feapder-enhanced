@@ -13,6 +13,7 @@ import base64
 import calendar
 import codecs
 import configparser  # 读配置文件的
+import contextlib
 import datetime
 import decimal
 import functools
@@ -70,10 +71,8 @@ if TYPE_CHECKING:
 
     from feapder.network.selector import Selector
 
-try:
+with contextlib.suppress(ImportError):
     import execjs  # pip install PyExecJS
-except Exception:
-    pass
 
 os.environ["EXECJS_RUNTIME"] = "Node"  # 设置使用node执行js
 
@@ -163,20 +162,16 @@ def log_function_time(func: FunctionType) -> Callable[..., Any]:
     Returns:
         包装后的函数，返回值与原函数一致。
     """
-    try:
 
-        @functools.wraps(func)  # 将函数的原来属性付给新函数
-        def calculate_time(*args: Any, **kw: Any) -> Any:  # noqa: ANN401 透传被装饰函数的返回值
-            began_time = time.time()
-            callfunc = func(*args, **kw)
-            end_time = time.time()
-            log.debug("%s run time  = %s", func.__name__, end_time - began_time)
-            return callfunc
+    @functools.wraps(func)  # 将函数的原来属性付给新函数
+    def calculate_time(*args: Any, **kw: Any) -> Any:  # noqa: ANN401 透传被装饰函数的返回值
+        began_time = time.time()
+        callfunc = func(*args, **kw)
+        end_time = time.time()
+        log.debug("%s run time  = %s", func.__name__, end_time - began_time)
+        return callfunc
 
-        return calculate_time
-    except:
-        log.debug("求取时间无效 因为函数参数不符")
-        return func
+    return calculate_time
 
 
 def run_safe_model(
@@ -1206,7 +1201,7 @@ def get_localhost_ip() -> str:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         s.connect(("8.8.8.8", 80))
         ip = s.getsockname()[0]
-    except:
+    except OSError:
         ip = ""
     finally:
         if s:
@@ -1475,11 +1470,15 @@ def jsonp2json(jsonp: str) -> Any:  # noqa: ANN401 返回任意 JSON 值
 
     Raises:
         ValueError: 输入不是合法的 jsonp。
+        TypeError: jsonp 不是字符串。
     """
-    try:
-        return json.loads(re.match(".*?({.*}).*", jsonp, re.S).group(1))
-    except:
+    match = re.match(".*?({.*}).*", jsonp, re.S)
+    if not match:
         raise ValueError("Invalid Input")
+    try:
+        return json.loads(match.group(1))
+    except json.JSONDecodeError as e:
+        raise ValueError("Invalid Input") from e
 
 
 def dumps_json(
@@ -3119,7 +3118,8 @@ def quick_to_json(text: str) -> dict[str, Any]:
         result = result[0] if isinstance(result[0], tuple) else result
         try:
             json[result[0]] = eval(result[1].strip())
-        except:
+        except (SyntaxError, NameError, TypeError, ValueError, AttributeError):
+            # 值不是 python 表达式（如 text/html、keep-alive）时保留原字符串
             json[result[0]] = result[1].strip()
 
     return json
