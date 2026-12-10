@@ -19,7 +19,6 @@ missing-union-attribute = "ignore"
 include = ["src/feapder/buffer/request_buffer.py"]
 [overrides.rules]
 incompatible-method-override = "ignore"
-invalid-parameter-default = "ignore"
 missing-attribute = "ignore"
 missing-union-attribute = "ignore"
 
@@ -96,7 +95,6 @@ unsupported-operator = "ignore"
 include = ["src/feapder/db/mongodb.py"]
 [overrides.rules]
 invalid-argument-type = "ignore"
-invalid-parameter-default = "ignore"
 missing-union-attribute = "ignore"
 not-iterable = "ignore"
 
@@ -112,12 +110,6 @@ import-not-found = "ignore"
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 missing-union-attribute = "ignore"
-
-[[overrides]]
-include = ["src/feapder/dedup/__init__.py"]
-[overrides.rules]
-invalid-parameter-default = "ignore"
-truthiness-test-of-callable = "ignore"
 
 [[overrides]]
 include = ["src/feapder/dedup/bitarray.py"]
@@ -174,14 +166,12 @@ include = ["src/feapder/network/request.py"]
 import-not-found = "ignore"
 invalid-assignment = "ignore"
 invalid-explicit-return = "ignore"
-invalid-implicit-return = "ignore"
 missing-attribute = "ignore"
 redundant-condition = "ignore"
 
 [[overrides]]
 include = ["src/feapder/network/response.py"]
 [overrides.rules]
-invalid-parameter-default = "ignore"
 no-matching-overload = "ignore"
 
 [[overrides]]
@@ -189,11 +179,6 @@ include = ["src/feapder/network/selector.py"]
 [overrides.rules]
 invalid-assignment = "ignore"
 missing-module-member = "ignore"
-
-[[overrides]]
-include = ["src/feapder/network/user_agent.py"]
-[overrides.rules]
-invalid-parameter-default = "ignore"
 
 [[overrides]]
 include = ["src/feapder/network/user_pool/base_user_pool.py"]
@@ -204,7 +189,6 @@ invalid-assignment = "ignore"
 include = ["src/feapder/network/user_pool/gold_user_pool.py"]
 [overrides.rules]
 invalid-argument-type = "ignore"
-invalid-implicit-return = "ignore"
 
 [[overrides]]
 include = ["src/feapder/network/user_pool/guest_user_pool.py"]
@@ -228,12 +212,10 @@ include = ["src/feapder/utils/email_sender.py"]
 [overrides.rules]
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-invalid-parameter-default = "ignore"
 
 [[overrides]]
 include = ["src/feapder/utils/log.py"]
 [overrides.rules]
-invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 missing-union-attribute = "ignore"
 
@@ -242,12 +224,6 @@ include = ["src/feapder/utils/metrics.py"]
 [overrides.rules]
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-invalid-parameter-default = "ignore"
-
-[[overrides]]
-include = ["src/feapder/utils/perfect_dict.py"]
-[overrides.rules]
-invalid-parameter-default = "ignore"
 
 [[overrides]]
 include = ["src/feapder/utils/tools.py"]
@@ -255,7 +231,6 @@ include = ["src/feapder/utils/tools.py"]
 deprecated = "ignore"
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-invalid-parameter-default = "ignore"
 missing-union-attribute = "ignore"
 redundant-condition = "ignore"
 unsupported-operator = "ignore"
@@ -272,10 +247,4 @@ invalid-parameter-default = "ignore"
 include = ["src/feapder/utils/webdriver/selenium_driver.py"]
 [overrides.rules]
 invalid-argument-type = "ignore"
-invalid-parameter-default = "ignore"
 lost-keyword-for-regular-parameter = "ignore"
-
-[[overrides]]
-include = ["src/feapder/utils/webdriver/webdriver_pool.py"]
-[overrides.rules]
-invalid-parameter-default = "ignore"

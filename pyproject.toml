@@ -96,6 +96,12 @@ allowed-confusables = ["，", "；", "：", "（", "）", "！", "？", "｜"]
 # 项目日志对象，使 flake8-logging-format 规则覆盖 log.info(...) 等调用
 logger-objects = ["feapder.utils.log.log"]
 
+[tool.ruff.lint.flake8-annotations]
+# 参数均已注解时 __init__ 可省略 -> None（与 mypy 行为一致）
+mypy-init-return = true
+# 透传参数的 *args / **kwargs 允许注解为 Any
+allow-star-arg-any = true
+
 [tool.ruff.lint.pep8-naming]
 # 公开 API 与上游保持兼容，或覆盖标准库方法，不能改名
 extend-ignore-names = [
@@ -119,6 +125,8 @@ max-complexity = 10
 "tests/**" = ["D", "ANN"]
 # User-Agent 数据表，每行一个完整的 UA 字符串
 "src/feapder/network/user_agent.py" = ["E501"]
+# 动态数据容器，值的类型由用户数据决定
+"src/feapder/utils/perfect_dict.py" = ["ANN401"]
 
 [tool.coverage.run]
 source = ["feapder"]
