@@ -155,7 +155,9 @@ class Response(res):
         return html_body_declared_encoding(self.content)
 
     def _get_unicode_html(self, html):
-        if not html or not isinstance(html, bytes):
+        if not html:
+            return ""
+        if not isinstance(html, bytes):
             return html
 
         converted = UnicodeDammit(html, is_html=True)
