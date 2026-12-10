@@ -71,7 +71,7 @@ uv add feapder-enhanced
 
 ### 问题修复
 
-修复了上游 1.9.3 中的若干问题，包括：干净环境缺少 `six`/`packaging` 依赖导致无法导入、Python 3.12 非法转义告警、`Decimal` 写入 MySQL 报错、AirSpider 丢弃 `failed_request` 返回值、流式响应未释放连接、BatchSpider 批次超时误报与建表竞态、报警重复发送等。完整列表见[提交历史](https://github.com/gyj126/feapder-enhanced/commits/master)。
+修复了上游 1.9.3 中的若干问题，包括：干净环境缺少 `six`/`packaging` 依赖导致无法导入、Python 3.12 非法转义告警、`Decimal` 写入 MySQL 报错、AirSpider 丢弃 `failed_request` 返回值、流式响应未释放连接、BatchSpider 批次超时误报与建表竞态、报警重复发送、Selenium 浏览器池从不关闭浏览器、AirSpider 未重写 `start_requests` 时崩溃、`mysqldb.auto_retry` 重试耗尽后吞掉异常、空响应体的 `text` 返回 bytes、昂贵账号池非阻塞取用户时死循环、多处裸 `except` 静默吞掉异常等。完整列表见[提交历史](https://github.com/gyj126/feapder-enhanced/commits/master)。
 
 ### 使用建议
 

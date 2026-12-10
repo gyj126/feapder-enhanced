@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "feapder-enhanced"
-version = "1.9.3.1"
+version = "1.9.3.2"
 description = "基于 feapder 的增强版：支持分布式、批次采集、数据防丢、报警丰富的 Python 爬虫框架"
 readme = "README.md"
 license = "MIT"
