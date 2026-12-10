@@ -1,3 +1,9 @@
+"""基于 InfluxDB 2.x 的打点监控。
+
+模块级维护一个 MetricsEmitter 单例：先调用 init 初始化，再用 emit_* 打点，
+结束时调用 close。feapder 爬虫会自动完成初始化与关闭。
+"""
+
 from __future__ import annotations
 
 import concurrent.futures
@@ -10,7 +16,7 @@ import string
 import threading
 import time
 from collections import Counter
-from typing import Any
+from typing import Any, Union
 
 import psutil
 from influxdb_client import BucketRetentionRules, InfluxDBClient
@@ -21,7 +27,12 @@ from feapder import setting
 from feapder.utils.log import log
 from feapder.utils.tools import aio_wrap, ensure_float, ensure_int, get_localhost_ip
 
-_inited_pid = None
+# 一个 InfluxDB 数据点：measurement、tags、fields、time
+Point = dict[str, Any]
+# InfluxDB 字段支持的值类型
+FieldValue = Union[int, float, str, bool]
+
+_inited_pid: int | None = None
 # this thread should stop running in the forked process
 _executor = concurrent.futures.ThreadPoolExecutor(
     max_workers=1, thread_name_prefix="metrics"
@@ -29,40 +40,45 @@ _executor = concurrent.futures.ThreadPoolExecutor(
 
 
 class MetricsEmitter:
+    """在本地缓冲、聚合数据点，并按数量或时间间隔批量写入 InfluxDB。"""
+
     def __init__(
         self,
-        influxdb,
+        influxdb: InfluxDBClient,
         *,
-        bucket=None,
-        org=None,
-        batch_size=10,
-        max_timer_seq=0,
-        emit_interval=10,
-        ratio=1.0,
-        debug=False,
-        add_hostname=False,
-        max_points=10240,
-        default_tags=None,
-    ):
-        """Args:
-        influxdb: influxdb 2.x client 实例
-        bucket: 写入的 bucket
-        org: 所属 org
-        batch_size: 打点的批次大小
-        max_timer_seq: 每个时间间隔内最多收集多少个 timer 类型点, 0 表示不限制
-        emit_interval: 最多等待多长时间必须打点
-        ratio: store 和 timer 类型采样率，比如 0.1 表示只有 10% 的点会留下
-        debug: 是否打印调试日志
-        add_hostname: 是否添加 hostname 作为 tag
-        max_points: 本地 buffer 最多累计多少个点
+        bucket: str | None = None,
+        org: str | None = None,
+        batch_size: int = 10,
+        max_timer_seq: int = 0,
+        emit_interval: float = 10,
+        ratio: float = 1.0,
+        debug: bool = False,
+        add_hostname: bool = False,
+        max_points: int = 10240,
+        default_tags: dict[str, str] | None = None,
+    ) -> None:
+        """初始化打点器。
+
+        Args:
+            influxdb: InfluxDB 2.x 客户端。
+            bucket: 写入的 bucket。
+            org: 所属 org。
+            batch_size: 打点的批次大小。
+            max_timer_seq: 每个时间间隔内最多收集多少个 timer 类型点，0 表示不限制。
+            emit_interval: 最多等待多长时间（秒）必须打点。
+            ratio: store 和 timer 类型的采样率，如 0.1 表示只保留 10% 的点。
+            debug: 是否打印调试日志。
+            add_hostname: 是否添加 hostname 作为 tag（已默认添加，保留以兼容旧参数）。
+            max_points: 本地缓冲最多累计多少个点。
+            default_tags: 所有点默认带上的 tag。
         """
-        self.pending_points = queue.Queue()
+        self.pending_points: queue.Queue[Point] = queue.Queue()
         self.batch_size = batch_size
         self.influxdb: InfluxDBClient = influxdb
         self.write_api = influxdb.write_api(write_options=SYNCHRONOUS)
         self.bucket = bucket
         self.org = org
-        self.tagkv = {}
+        self.tagkv: dict[str, set[str]] = {}
         self.max_timer_seq = max_timer_seq
         self.lock = threading.Lock()
         self.hostname = get_localhost_ip() or socket.gethostname()
@@ -74,39 +90,39 @@ class MetricsEmitter:
         self.ratio = ratio
         self.default_tags = default_tags or {}
         # 由 init() 写入，用于识别同进程内不同参数的重复初始化
-        self.init_signature = None
+        self.init_signature: tuple | None = None
         self.process_tags = {
             "hostname": self.hostname,
             "pid": str(os.getpid()),
         }
 
-    def define_tagkv(self, tagk, tagvs):
+    def define_tagkv(self, tagk: str, tagvs: list[str]) -> None:
+        """限定某个 tag 的取值范围，打点时取值不在范围内会抛出 ValueError。
+
+        Args:
+            tagk: tag 名。
+            tagvs: 允许的取值。
+        """
         self.tagkv[tagk] = set(tagvs)
 
-    def _point_tagset(self, p):
+    def _point_tagset(self, p: Point) -> str:
         return f"{p['measurement']}-{sorted(p['tags'].items())}-{p['time']}"
 
-    def _make_time_to_ns(self, _time):
-        """将时间转换为 ns 级别的时间戳，补足长度 19 位
-        Args:
-            _time:
-
-        Returns:
-
-        """
+    def _make_time_to_ns(self, _time: int) -> int:
+        """把时间戳用随机数字补足到 19 位，伪装成纳秒级时间戳。"""
         time_len = len(str(_time))
         random_str = "".join(random.sample(string.digits, 19 - time_len))
         return int(str(_time) + random_str)
 
-    def _accumulate_points(self, points):
-        """对于处于同一个 key 的点做聚合
+    def _accumulate_points(self, points: list[Point]) -> list[Point]:
+        """对同一个 key 的点做聚合。
 
         - 对于 counter 类型，同一个 key 的值(_count)可以累加
         - 对于 store 类型，不做任何操作，influxdb 会自行覆盖
         - 对于 timer 类型，通过添加一个 _seq 值来区分每个不同的点
         """
-        counters = {}  # 临时保留 counter 类型的值
-        timer_seqs = Counter()  # 记录不同 key 的 timer 序列号
+        counters: dict[str, Point] = {}  # 临时保留 counter 类型的值
+        timer_seqs: Counter[str] = Counter()  # 记录不同 key 的 timer 序列号
         new_points = []
 
         for point in points:
@@ -143,8 +159,8 @@ class MetricsEmitter:
             new_points.append(point)
         return new_points
 
-    def _get_ready_emit(self, force=False):
-        """把当前 pending 的值做聚合并返回"""
+    def _get_ready_emit(self, force: bool = False) -> list[Point]:
+        """取出缓冲中的点，聚合后返回。"""
         if self.debug:
             log.info("got %s raw points", self.pending_points.qsize())
 
@@ -165,14 +181,12 @@ class MetricsEmitter:
 
         return points
 
-    def emit(self, point=None, force=False):
-        """1. 添加新点到 pending
-        2. 如果符合条件，尝试聚合并打点
-        3. 更新打点时间
+    def emit(self, point: Point | None = None, force: bool = False) -> None:
+        """把点加入缓冲，达到数量或时间间隔时聚合并写入 InfluxDB。
 
-        :param point:
-        :param force: 强制提交所有点 默认False
-        :return:
+        Args:
+            point: 新的数据点。
+            force: 是否强制提交缓冲中的全部点。
         """
         if point:
             self.pending_points.put(point)
@@ -203,12 +217,14 @@ class MetricsEmitter:
 
             self.last_emit_ts = time.time()
 
-    def flush(self):
+    def flush(self) -> None:
+        """强制提交缓冲中的全部点。"""
         if self.debug:
             log.info("start draining points %s", self.pending_points.qsize())
         self.emit(force=True)
 
-    def close(self):
+    def close(self) -> None:
+        """提交剩余的点，并关闭 InfluxDB 客户端。"""
         self.flush()
         try:
             self.write_api.close()
@@ -219,8 +235,27 @@ class MetricsEmitter:
         except Exception as e:
             log.exception(e)
 
-    def make_point(self, measurement, tags: dict, fields: dict, timestamp=None):
-        """默认的时间戳是"秒"级别的"""
+    def make_point(
+        self,
+        measurement: str,
+        tags: dict | None,
+        fields: dict | None,
+        timestamp: int | None = None,
+    ) -> Point:
+        """构造数据点，补上默认 tag 与进程 tag。
+
+        Args:
+            measurement: 存储的表。
+            tags: tag 的字段和值。
+            fields: field 的字段和值。
+            timestamp: 秒级时间戳，默认为当前时间。
+
+        Returns:
+            数据点。
+
+        Raises:
+            ValueError: tag 取值不在 define_tagkv 限定的范围内。
+        """
         assert measurement, "measurement can't be null"
         tags = tags.copy() if tags else {}
         for tagk, tagv in self.default_tags.items():
@@ -252,8 +287,8 @@ class MetricsEmitter:
         count: int = 1,
         tags: dict | None = None,
         timestamp: int | None = None,
-    ):
-        """Counter 不能被覆盖"""
+    ) -> Point:
+        """构造 counter 类型的点，同一 key 的计数在提交前会被累加。"""
         tags = tags.copy() if tags else {}
         if key is not None:
             tags["_key"] = key
@@ -266,10 +301,11 @@ class MetricsEmitter:
         self,
         measurement: str,
         key: str | None = None,
-        value: Any = 0,
+        value: FieldValue = 0,
         tags: dict | None = None,
-        timestamp=None,
-    ):
+        timestamp: int | None = None,
+    ) -> Point:
+        """构造 store 类型的点，同一时间戳的值会被覆盖。"""
         tags = tags.copy() if tags else {}
         if key is not None:
             tags["_key"] = key
@@ -283,8 +319,9 @@ class MetricsEmitter:
         key: str | None = None,
         duration: float = 0,
         tags: dict | None = None,
-        timestamp=None,
-    ):
+        timestamp: int | None = None,
+    ) -> Point:
+        """构造 timer 类型的点，每个点单独保留。"""
         tags = tags.copy() if tags else {}
         if key is not None:
             tags["_key"] = key
@@ -292,29 +329,33 @@ class MetricsEmitter:
         fields = {"_duration": ensure_float(duration)}
         return self.make_point(measurement, tags, fields, timestamp=timestamp)
 
-    def emit_any(self, *args, **kwargs):
+    def emit_any(self, *args: Any, **kwargs: Any) -> None:
+        """用 make_point 构造点并打点。"""
         point = self.make_point(*args, **kwargs)
         self.emit(point)
 
-    def emit_counter(self, *args, **kwargs):
+    def emit_counter(self, *args: Any, **kwargs: Any) -> None:
+        """用 get_counter_point 构造点并打点。"""
         point = self.get_counter_point(*args, **kwargs)
         self.emit(point)
 
-    def emit_store(self, *args, **kwargs):
+    def emit_store(self, *args: Any, **kwargs: Any) -> None:
+        """用 get_store_point 构造点并打点。"""
         point = self.get_store_point(*args, **kwargs)
         self.emit(point)
 
-    def emit_timer(self, *args, **kwargs):
+    def emit_timer(self, *args: Any, **kwargs: Any) -> None:
+        """用 get_timer_point 构造点并打点。"""
         point = self.get_timer_point(*args, **kwargs)
         self.emit(point)
 
 
-_emitter: MetricsEmitter = None
-_measurement: str = None
+_emitter: MetricsEmitter | None = None
+_measurement: str | None = None
 
 
-def _duration_to_seconds(duration):
-    """将 180d / 24h / 30m / 60s / 2w 形式的保留时长转换为秒, 0 表示永久保留"""
+def _duration_to_seconds(duration: str | int | None) -> int:
+    """把 180d / 24h / 30m / 60s / 2w 形式的保留时长转换为秒，0 表示永久保留。"""
     if not duration:
         return 0
     if str(duration) == "0":
@@ -328,34 +369,35 @@ def _duration_to_seconds(duration):
 
 def init(
     *,
-    influxdb_url=None,
-    influxdb_token=None,
-    influxdb_org=None,
-    influxdb_bucket=None,
-    influxdb_measurement=None,
-    bucket_retention_duration="180d",
-    emit_interval=10,
-    batch_size=100,
-    debug=False,
-    timeout=22000,
-    **kwargs,
-):
-    """打点监控初始化
+    influxdb_url: str | None = None,
+    influxdb_token: str | None = None,
+    influxdb_org: str | None = None,
+    influxdb_bucket: str | None = None,
+    influxdb_measurement: str | None = None,
+    bucket_retention_duration: str | int = "180d",
+    emit_interval: float = 10,
+    batch_size: int = 100,
+    debug: bool = False,
+    timeout: int = 22000,
+    **kwargs: Any,
+) -> None:
+    """初始化打点监控，未传的连接参数使用 setting 中的值。
+
+    同一进程只初始化一次，重复调用时参数不同会记录警告并忽略；缺少连接
+    必需项时跳过初始化，此后的打点调用不做任何操作。
+
     Args:
-        influxdb_url: influxdb 2.x 地址, 如 http://localhost:8086
-        influxdb_token: 访问令牌
-        influxdb_org: 所属组织
-        influxdb_bucket: 写入的 bucket
-        influxdb_measurement: 存储的表, 也可以在打点的时候指定
-        bucket_retention_duration: bucket 保留时长, 如 180d, 0 表示永久
-        emit_interval: 打点最大间隔
-        batch_size: 打点的批次大小
-        debug: 是否开启调试
-        timeout: 与 influxdb 建立连接时的超时时间, 单位毫秒
-        **kwargs: 可传递 MetricsEmitter 类的参数
-
-    Returns:
-
+        influxdb_url: InfluxDB 2.x 地址，如 ``http://localhost:8086``。
+        influxdb_token: 访问令牌。
+        influxdb_org: 所属组织。
+        influxdb_bucket: 写入的 bucket，不存在时自动创建。
+        influxdb_measurement: 存储的表，也可以在打点时指定。
+        bucket_retention_duration: bucket 保留时长，如 180d，0 表示永久。
+        emit_interval: 打点最大间隔（秒）。
+        batch_size: 打点的批次大小。
+        debug: 是否开启调试日志。
+        timeout: 与 InfluxDB 建立连接的超时时间，单位毫秒。
+        **kwargs: 透传给 MetricsEmitter 的参数。
     """
     global _inited_pid, _emitter, _measurement
 
@@ -377,7 +419,7 @@ def init(
         timeout,
         repr(sorted(kwargs.items())),
     )
-    if _inited_pid == os.getpid():
+    if _emitter is not None and _inited_pid == os.getpid():
         if _emitter.init_signature != init_signature:
             log.warning(
                 "metrics already initialized in current process, new init args "
@@ -386,7 +428,7 @@ def init(
         return
 
     # 校验连接必需项, 缺失则跳过初始化
-    if not all([influxdb_url, influxdb_token, influxdb_org, influxdb_bucket]):
+    if not (influxdb_url and influxdb_token and influxdb_org and influxdb_bucket):
         return
 
     influxdb_client = InfluxDBClient(
@@ -436,18 +478,16 @@ def emit_any(
     *,
     classify: str = "",
     measurement: str | None = None,
-    timestamp=None,
-):
-    """原生的打点，不进行额外的处理
+    timestamp: int | None = None,
+) -> None:
+    """原生打点，不做额外处理。
+
     Args:
-        tags: influxdb的tag的字段和值
-        fields: influxdb的field的字段和值
-        classify: 点的类别
-        measurement: 存储的表
-        timestamp: 点的时间戳，默认为当前时间
-
-    Returns:
-
+        tags: tag 的字段和值。
+        fields: field 的字段和值。
+        classify: 点的类别。
+        measurement: 存储的表。
+        timestamp: 秒级时间戳，默认为当前时间。
     """
     if not _emitter:
         return
@@ -466,18 +506,16 @@ def emit_counter(
     tags: dict | None = None,
     measurement: str | None = None,
     timestamp: int | None = None,
-):
-    """聚合打点，即会将一段时间内的点求和，然后打一个点数和
+) -> None:
+    """聚合打点，一段时间内同一 key 的点数求和后打一个点。
+
     Args:
-        key: 与点绑定的key值
-        count: 点数
-        classify: 点的类别
-        tags: influxdb的tag的字段和值
-        measurement: 存储的表
-        timestamp: 点的时间戳，默认为当前时间
-
-    Returns:
-
+        key: 与点绑定的 key。
+        count: 点数。
+        classify: 点的类别。
+        tags: tag 的字段和值。
+        measurement: 存储的表。
+        timestamp: 秒级时间戳，默认为当前时间。
     """
     if not _emitter:
         return
@@ -495,19 +533,17 @@ def emit_timer(
     classify: str = "",
     tags: dict | None = None,
     measurement: str | None = None,
-    timestamp=None,
-):
-    """时间打点，用于监控程序的运行时长等，每个duration一个点，不会被覆盖
+    timestamp: int | None = None,
+) -> None:
+    """时长打点，用于监控运行耗时等，每个 duration 一个点，不会被覆盖。
+
     Args:
-        key: 与点绑定的key值
-        duration: 时长
-        classify: 点的类别
-        tags: influxdb的tag的字段和值
-        measurement: 存储的表
-        timestamp: 点的时间戳，默认为当前时间
-
-    Returns:
-
+        key: 与点绑定的 key。
+        duration: 时长（秒）。
+        classify: 点的类别。
+        tags: tag 的字段和值。
+        measurement: 存储的表。
+        timestamp: 秒级时间戳，默认为当前时间。
     """
     if not _emitter:
         return
@@ -520,24 +556,22 @@ def emit_timer(
 
 def emit_store(
     key: str | None = None,
-    value: Any = 0,
+    value: FieldValue = 0,
     *,
     classify: str = "",
     tags: dict | None = None,
     measurement: str | None = None,
-    timestamp=None,
-):
-    """直接打点，不进行额外的处理
+    timestamp: int | None = None,
+) -> None:
+    """快照打点，同一时间戳的值会被覆盖。
+
     Args:
-        key: 与点绑定的key值
-        value: 点的值
-        classify: 点的类别
-        tags: influxdb的tag的字段和值
-        measurement: 存储的表
-        timestamp: 点的时间戳，默认为当前时间
-
-    Returns:
-
+        key: 与点绑定的 key。
+        value: 点的值。
+        classify: 点的类别。
+        tags: tag 的字段和值。
+        measurement: 存储的表。
+        timestamp: 秒级时间戳，默认为当前时间。
     """
     if not _emitter:
         return
@@ -548,21 +582,15 @@ def emit_store(
     _emitter.emit_store(measurement, key, value, tags, timestamp)
 
 
-def flush():
-    """强刷点到influxdb
-    Returns:
-
-    """
+def flush() -> None:
+    """强制把缓冲中的点写入 InfluxDB。"""
     if not _emitter:
         return
     _emitter.flush()
 
 
-def close():
-    """关闭并清空，允许同一爬虫在同进程内重新初始化
-    Returns:
-
-    """
+def close() -> None:
+    """关闭并清空打点器，允许同一爬虫在同进程内重新初始化。"""
     global _emitter, _inited_pid, _measurement
     if not _emitter:
         return
@@ -573,9 +601,17 @@ def close():
 
 
 class SpiderStatusReporter(threading.Thread):
-    """周期上报爬虫运行状态：心跳 heartbeat、内存 memory(MB)"""
+    """周期上报爬虫运行状态：心跳 heartbeat、内存 memory（MB）。"""
 
-    def __init__(self, interval=10):
+    def __init__(self, interval: float = 10) -> None:
+        """初始化上报线程。
+
+        Args:
+            interval: 上报间隔（秒）。
+
+        Raises:
+            ValueError: interval 不大于 0。
+        """
         if interval <= 0:
             raise ValueError("interval must be greater than 0")
         super().__init__(daemon=True)
@@ -583,7 +619,8 @@ class SpiderStatusReporter(threading.Thread):
         self._stop_event = threading.Event()
         self._process = psutil.Process(os.getpid())
 
-    def run(self):
+    def run(self) -> None:
+        """按间隔上报心跳与内存，直到 stop 被调用。"""
         while not self._stop_event.is_set():
             try:
                 emit_store(
@@ -597,7 +634,8 @@ class SpiderStatusReporter(threading.Thread):
                 log.error("运行状态打点异常: %s", e)
             self._stop_event.wait(self._interval)
 
-    def stop(self):
+    def stop(self) -> None:
+        """停止上报。"""
         self._stop_event.set()
 
 

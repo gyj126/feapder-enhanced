@@ -223,7 +223,6 @@ missing-union-attribute = "ignore"
 include = ["src/feapder/utils/metrics.py"]
 [overrides.rules]
 invalid-argument-type = "ignore"
-invalid-assignment = "ignore"
 
 [[overrides]]
 include = ["src/feapder/utils/tools.py"]

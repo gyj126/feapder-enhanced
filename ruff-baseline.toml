@@ -78,7 +78,6 @@
 "src/feapder/templates/project_template/main.py" = ["ANN001", "ANN201", "D205", "F403", "F405", "F811"]
 "src/feapder/templates/project_template/spiders/__init__.py" = ["D104"]
 "src/feapder/utils/custom_argparse.py" = ["E712"]
-"src/feapder/utils/metrics.py" = ["ANN001", "ANN002", "ANN003", "ANN201", "ANN202", "ANN204", "ANN401", "D100", "D101", "D102", "D107", "D205", "D414"]
 "src/feapder/utils/tools.py" = ["ANN001", "ANN002", "ANN003", "ANN201", "ANN202", "ANN204", "B006", "B904", "C901", "D101", "D102", "D103", "D105", "D107", "D205", "D301", "D402", "D414", "E501", "E722", "SIM105"]
 "src/feapder/utils/webdriver/__init__.py" = ["D205"]
 "src/feapder/utils/webdriver/playwright_driver.py" = ["ANN001", "ANN003", "ANN201", "ANN202", "ANN204", "D101", "D102", "D105", "D205", "D414", "E501", "F403", "F405", "RUF013"]
