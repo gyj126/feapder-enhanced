@@ -1115,8 +1115,9 @@ def test_make_update_sql():
     assert sql == "update `t` set `a`=1, `b`='x', `c`=null where id=1"
 
 
-def test_make_batch_sql_empty():
-    assert tools.make_batch_sql("t", []) is None
+def test_make_batch_sql_empty_raises():
+    with pytest.raises(ValueError, match="datas 不能为空"):
+        tools.make_batch_sql("t", [])
 
 
 @pytest.mark.parametrize(

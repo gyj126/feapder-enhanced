@@ -2949,7 +2949,7 @@ def make_batch_sql(
     auto_update: bool = False,
     update_columns: object = (),
     update_columns_value: Sequence[object] = (),
-) -> Any:  # noqa: ANN401 实际为 tuple[str, list[list[object]]] | None，调用方尚未处理 None
+) -> tuple[str, list[list[object]]]:
     """生成批量插入的 sql 及对应的参数。
 
     Args:
@@ -2962,10 +2962,13 @@ def make_batch_sql(
             值为字符串时需要主动加单引号，如 ``update_columns_value=("'test'",)``。
 
     Returns:
-        (带 %s 占位符的 sql, 每条数据的值列表) 元组，datas 为空时返回 None。
+        (带 %s 占位符的 sql, 每条数据的值列表) 元组。
+
+    Raises:
+        ValueError: datas 为空。
     """
     if not datas:
-        return None
+        raise ValueError("datas 不能为空")
 
     keys = list({key for data in datas for key in data})
     values_placeholder = ["%s"] * len(keys)

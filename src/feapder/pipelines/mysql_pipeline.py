@@ -33,6 +33,8 @@ class MysqlPipeline(BasePipeline):
                  若False，不会将本批数据入到去重库，以便再次入库
 
         """
+        if not items:
+            return True
         sql, datas = tools.make_batch_sql(table, items)
         add_count = self.to_db.add_batch(sql, datas)
         datas_size = len(datas)
@@ -59,6 +61,8 @@ class MysqlPipeline(BasePipeline):
                  若False，不会将本批数据入到去重库，以便再次入库
 
         """
+        if not items:
+            return True
         sql, datas = tools.make_batch_sql(
             table, items, update_columns=update_keys or list(items[0].keys())
         )
