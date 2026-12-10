@@ -91,6 +91,8 @@ select = [
 ]
 # 中文 docstring 摘要行以“。”结尾
 ignore = ["D415"]
+# 中文注释、docstring 与字符串中的全角标点
+allowed-confusables = ["，", "；", "：", "（", "）", "！", "？", "｜"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
