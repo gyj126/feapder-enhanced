@@ -247,7 +247,7 @@ class RedisDB:
         """
         return cls(url=url)
 
-    def sadd(self, table: str, values: EncodableT | list[EncodableT]) -> int | None:
+    def sadd(self, table: str, values: RedisValue | list[Any]) -> int | None:
         """使用无序 set 集合存储数据，去重。
 
         Args:
@@ -267,7 +267,7 @@ class RedisDB:
             pipe.execute()
 
         else:
-            return self._redis.sadd(table, values)
+            return self._redis.sadd(table, values)  # ty: ignore[no-matching-overload]  Encoder 支持 list、dict、tuple
         return None
 
     def sget(self, table: str, count: int = 1, is_pop: bool = True) -> Any:  # noqa: ANN401 实际恒为列表，但 redis-py 对 spop/srandmember 的标注无法据此收窄
@@ -365,7 +365,7 @@ class RedisDB:
         return self._redis.sismember(table, key)
 
     @overload
-    def zadd(self, table: str, values: EncodableT, prioritys: float = 0) -> int: ...
+    def zadd(self, table: str, values: RedisValue, prioritys: float = 0) -> int: ...
 
     @overload
     def zadd(
@@ -375,7 +375,7 @@ class RedisDB:
     def zadd(
         self,
         table: str,
-        values: EncodableT | list[Any],
+        values: RedisValue | list[Any],
         prioritys: float | list[float] = 0,
     ) -> int | list[int]:
         """使用有序 set 集合存储数据，去重（值存在则更新）。
@@ -663,7 +663,7 @@ class RedisDB:
             return self._redis.zcount(table, priority_min, priority_max)
         return self._redis.zcard(table)
 
-    def zrem(self, table: str, values: EncodableT | list[EncodableT]) -> None:
+    def zrem(self, table: str, values: EncodableT | list[Any]) -> None:
         """移除有序集合中的指定元素。
 
         Args:

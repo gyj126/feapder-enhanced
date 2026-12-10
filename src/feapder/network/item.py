@@ -10,9 +10,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import feapder.utils.tools as tools
+
+if TYPE_CHECKING:
+    from feapder.pipelines import BasePipeline
 
 
 class ItemMetaclass(type):
@@ -48,7 +51,7 @@ class Item(metaclass=ItemMetaclass):
     """
 
     __unique_key__: list[str] | tuple[str, ...] | None = []
-    __pipelines__: list[str] | tuple[str, ...] | None = None
+    __pipelines__: list[BasePipeline] | tuple[BasePipeline, ...] | None = None
 
     def __init__(self, **kwargs: Any) -> None:
         """以关键字参数初始化字段。
@@ -193,12 +196,15 @@ class Item(metaclass=ItemMetaclass):
             self.__unique_key__ = (keys,)
 
     @property
-    def pipelines(self) -> list[str] | tuple[str, ...] | None:
-        """该 item 专用的 pipeline 名，为空时使用全局配置。"""
+    def pipelines(self) -> list[BasePipeline] | tuple[BasePipeline, ...] | None:
+        """该 item 专用的 pipeline 实例，为空时使用全局配置的 ITEM_PIPELINES。"""
         return self.__pipelines__ or self.__class__.__pipelines__
 
     @pipelines.setter
-    def pipelines(self, pipelines: str | list[str] | tuple[str, ...]) -> None:
+    def pipelines(
+        self,
+        pipelines: BasePipeline | list[BasePipeline] | tuple[BasePipeline, ...],
+    ) -> None:
         if isinstance(pipelines, (tuple, list)):
             self.__pipelines__ = pipelines
         else:
