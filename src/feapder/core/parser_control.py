@@ -224,8 +224,7 @@ class ParserControl(threading.Thread):
 
                     if results and not isinstance(results, Iterable):
                         raise Exception(
-                            "%s.%s返回值必须可迭代"
-                            % (parser.name, request.callback or "parse")
+                            f"{parser.name}.{request.callback or 'parse'}返回值必须可迭代"
                         )
 
                     # 标识上一个result是什么
@@ -331,7 +330,7 @@ class ParserControl(threading.Thread):
                         else request,
                     )
 
-                    request.error_msg = "%s: %s" % (exception_type, e)
+                    request.error_msg = f"{exception_type}: {e}"
                     request.response = str(response)
 
                     if "Invalid URL" in str(e):
@@ -342,7 +341,7 @@ class ParserControl(threading.Thread):
                     ]
                     if not isinstance(requests, Iterable):
                         raise Exception(
-                            "%s.%s返回值必须可迭代" % (parser.name, "exception_request")
+                            f"{parser.name}.exception_request返回值必须可迭代"
                         )
                     for request in requests:
                         if callable(request):
@@ -504,7 +503,7 @@ class ParserControl(threading.Thread):
         @return: 是否有 item 入库，有则 request_redis 需跟随 item 删除
         """
         if not isinstance(results, Iterable):
-            raise Exception("%s.%s返回值必须可迭代" % (parser.name, "failed_request"))
+            raise Exception(f"{parser.name}.failed_request返回值必须可迭代")
 
         has_item = False
         for result in results:
@@ -597,7 +596,7 @@ class AirSpiderParserControl(ParserControl):
     def dispatch_failed_results(self, parser, results):
         """处理 failed_request 的返回值。AirSpider 无失败队列，返回的 request 重新入队"""
         if not isinstance(results, Iterable):
-            raise Exception("%s.%s返回值必须可迭代" % (parser.name, "failed_request"))
+            raise Exception(f"{parser.name}.failed_request返回值必须可迭代")
 
         for result in results:
             if isinstance(result, Request):
@@ -657,8 +656,7 @@ class AirSpiderParserControl(ParserControl):
 
                     if results and not isinstance(results, Iterable):
                         raise Exception(
-                            "%s.%s返回值必须可迭代"
-                            % (parser.name, request.callback or "parse")
+                            f"{parser.name}.{request.callback or 'parse'}返回值必须可迭代"
                         )
 
                     # 此处判断是request 还是 item
@@ -740,7 +738,7 @@ class AirSpiderParserControl(ParserControl):
                         else request,
                     )
 
-                    request.error_msg = "%s: %s" % (exception_type, e)
+                    request.error_msg = f"{exception_type}: {e}"
                     request.response = str(response)
 
                     if "Invalid URL" in str(e):
@@ -751,7 +749,7 @@ class AirSpiderParserControl(ParserControl):
                     ]
                     if not isinstance(requests, Iterable):
                         raise Exception(
-                            "%s.%s返回值必须可迭代" % (parser.name, "exception_request")
+                            f"{parser.name}.exception_request返回值必须可迭代"
                         )
                     for request in requests:
                         if not isinstance(request, Request):

@@ -40,8 +40,8 @@ class Encoder(_Encoder):
             # a value we don't know how to deal with. throw an error
             typename = type(value).__name__
             raise DataError(
-                "Invalid input of type: '%s'. Convert to a "
-                "bytes, string, int or float first." % typename
+                f"Invalid input of type: '{typename}'. Convert to a "
+                "bytes, string, int or float first."
             )
         if isinstance(value, str):
             value = value.encode(self.encoding, self.encoding_errors)

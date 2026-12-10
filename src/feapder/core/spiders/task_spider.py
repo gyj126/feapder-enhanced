@@ -263,8 +263,7 @@ class TaskSpider(TaskParser, Scheduler):
                         requests = parser.start_requests(task)
                         if requests and not isinstance(requests, Iterable):
                             raise Exception(
-                                "%s.%s返回值必须可迭代"
-                                % (parser.name, "start_requests")
+                                f"{parser.name}.start_requests返回值必须可迭代"
                             )
 
                         result_type = 1
@@ -316,9 +315,7 @@ class TaskSpider(TaskParser, Scheduler):
                         )
                     requests = parser.start_requests(task)
                     if requests and not isinstance(requests, Iterable):
-                        raise Exception(
-                            "%s.%s返回值必须可迭代" % (parser.name, "start_requests")
-                        )
+                        raise Exception(f"{parser.name}.start_requests返回值必须可迭代")
 
                     result_type = 1
                     for request in requests or []:
@@ -368,14 +365,7 @@ class TaskSpider(TaskParser, Scheduler):
         # TODO 分批取数据 每批最大取 1000000个，防止内存占用过大
         # 查询任务
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
-        sql = "select %s from %s where %s = 0%s%s limit %s" % (
-            task_keys,
-            self._task_table,
-            self._task_state,
-            self._task_condition_prefix_and,
-            self._task_order_by,
-            self._task_limit,
-        )
+        sql = f"select {task_keys} from {self._task_table} where {self._task_state} = 0{self._task_condition_prefix_and}{self._task_order_by} limit {self._task_limit}"
         tasks = self._mysqldb.find(sql)
 
         if tasks:
@@ -384,11 +374,7 @@ class TaskSpider(TaskParser, Scheduler):
                 task_ids = str(
                     tuple([task[0] for task in tasks[i : i + 10000]])
                 ).replace(",)", ")")
-                sql = "update %s set %s = 2 where id in %s" % (
-                    self._task_table,
-                    self._task_state,
-                    task_ids,
-                )
+                sql = f"update {self._task_table} set {self._task_state} = 2 where id in {task_ids}"
                 self._mysqldb.update(sql)
 
         return tasks
@@ -401,24 +387,13 @@ class TaskSpider(TaskParser, Scheduler):
         """
         # 查询任务
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
-        sql = "select %s from %s where %s = 2%s%s limit %s" % (
-            task_keys,
-            self._task_table,
-            self._task_state,
-            self._task_condition_prefix_and,
-            self._task_order_by,
-            self._task_limit,
-        )
+        sql = f"select {task_keys} from {self._task_table} where {self._task_state} = 2{self._task_condition_prefix_and}{self._task_order_by} limit {self._task_limit}"
         tasks = self._mysqldb.find(sql)
 
         return tasks
 
     def get_lose_task_count(self):
-        sql = "select count(1) from %s where %s = 2%s" % (
-            self._task_table,
-            self._task_state,
-            self._task_condition_prefix_and,
-        )
+        sql = f"select count(1) from {self._task_table} where {self._task_state} = 2{self._task_condition_prefix_and}"
         doing_count = self._mysqldb.find(sql)[0][0]
         return doing_count
 
@@ -465,12 +440,7 @@ class TaskSpider(TaskParser, Scheduler):
         """
         is_done = False
         if self._task_table_type == "mysql":
-            sql = "select 1 from %s where (%s = 0 or %s=2)%s limit 1" % (
-                self._task_table,
-                self._task_state,
-                self._task_state,
-                self._task_condition_prefix_and,
-            )
+            sql = f"select 1 from {self._task_table} where ({self._task_state} = 0 or {self._task_state}=2){self._task_condition_prefix_and} limit 1"
             count = self._mysqldb.find(sql)  # [(1,)]  / []
         elif self._task_table_type == "redis":
             count = self._redisdb.zget_count(self._task_table)
@@ -638,11 +608,7 @@ class DebugTaskSpider(TaskSpider):
         """
         # 查询任务
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
-        sql = "select %s from %s where id=%s" % (
-            task_keys,
-            self._task_table,
-            self._task_id,
-        )
+        sql = f"select {task_keys} from {self._task_table} where id={self._task_id}"
         tasks = self._mysqldb.find(sql)
 
         return tasks

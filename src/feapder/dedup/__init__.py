@@ -44,8 +44,9 @@ class Dedup:
             except:
                 raise ValueError("需传参数 expire_time")
 
-            name = kwargs.get("absolute_name") or "dedup:expire_set:%s" % kwargs.get(
-                "name", expire_time
+            name = (
+                kwargs.get("absolute_name")
+                or f"dedup:expire_set:{kwargs.get('name', expire_time)}"
             )
             expire_time_record_key = "dedup:expire_set:expire_time"
 

@@ -36,7 +36,7 @@ class CreateProject:
 
     def create(self, project_name):
         if os.path.exists(project_name):
-            print("%s 项目已经存在" % project_name)
+            print(f"{project_name} 项目已经存在")
         else:
             template_path = os.path.abspath(
                 os.path.join(__file__, "../../../templates/project_template")
@@ -45,4 +45,4 @@ class CreateProject:
                 template_path, project_name, copy_function=self.copy_callback
             )
 
-            print("\n%s 项目生成成功" % project_name)
+            print(f"\n{project_name} 项目生成成功")

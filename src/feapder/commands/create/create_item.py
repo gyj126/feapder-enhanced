@@ -140,14 +140,14 @@ class CreateItem:
     def save_template_to_file(self, item_template, table_name):
         item_file = table_name + "_item.py"
         if os.path.exists(item_file):
-            confirm = input("%s 文件已存在 是否覆盖 (y/n).  " % item_file)
+            confirm = input(f"{item_file} 文件已存在 是否覆盖 (y/n).  ")
             if confirm != "y":
                 print("取消覆盖  退出")
                 return
 
         with open(item_file, "w", encoding="utf-8") as file:
             file.write(item_template)
-            print("\n%s 生成成功" % item_file)
+            print(f"\n{item_file} 生成成功")
 
         if os.path.basename(os.path.dirname(os.path.abspath(item_file))) == "items":
             self._create_init.create()
@@ -158,7 +158,7 @@ class CreateItem:
         tables_name = self.select_tables_name(tables_name)
         if not tables_name:
             print(tables_name)
-            tip = "mysql数据库中无 %s 表 " % input_tables_name
+            tip = f"mysql数据库中无 {input_tables_name} 表 "
             raise KeyError(tip)
 
         for table_name in tables_name:

@@ -159,8 +159,7 @@ class Response(res):
         converted = UnicodeDammit(html, is_html=True)
         if not converted.unicode_markup:
             raise Exception(
-                "Failed to detect encoding of article HTML, tried: %s"
-                % ", ".join(converted.tried_encodings)
+                f"Failed to detect encoding of article HTML, tried: {', '.join(converted.tried_encodings)}"
             )
 
         html = converted.unicode_markup

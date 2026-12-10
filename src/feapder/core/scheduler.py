@@ -210,9 +210,7 @@ class Scheduler(TailThread):
                 results = parser.start_requests()
                 # 添加request到请求队列，由请求队列统一入库
                 if results and not isinstance(results, Iterable):
-                    raise Exception(
-                        "%s.%s返回值必须可迭代" % (parser.name, "start_requests")
-                    )
+                    raise Exception(f"{parser.name}.start_requests返回值必须可迭代")
 
                 result_type = 1
                 for result in results or []:
@@ -500,11 +498,7 @@ class Scheduler(TailThread):
 
             spand_time = tools.get_current_timestamp() - begin_timestamp
 
-            msg = "《%s》爬虫%s，采集耗时 %s" % (
-                self._spider_name,
-                "被终止" if self._stop_spider else "结束",
-                tools.format_seconds(spand_time),
-            )
+            msg = f"《{self._spider_name}》爬虫{'被终止' if self._stop_spider else '结束'}，采集耗时 {tools.format_seconds(spand_time)}"
             log.info(msg)
 
             self.send_msg(msg, level="info")

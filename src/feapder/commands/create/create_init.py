@@ -24,5 +24,5 @@ class CreateInit:
         del os
 
         with open("__init__.py", "w", encoding="utf-8") as file:
-            text = "__all__ = %s" % dumps_json(__all__)
+            text = f"__all__ = {dumps_json(__all__)}"
             file.write(text)

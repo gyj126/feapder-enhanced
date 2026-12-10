@@ -68,7 +68,7 @@ class RotatingFileHandler(BaseRotatingHandler):
         if self.stream is None:  # delay was set...
             self.stream = self._open()
         if self.max_bytes > 0:  # are we rolling over?
-            msg = "%s\n" % self.format(record)
+            msg = f"{self.format(record)}\n"
             self.stream.seek(0, 2)  # due to non-posix-compliant Windows feature
             if self.stream.tell() + len(msg) >= self.max_bytes:
                 return 1

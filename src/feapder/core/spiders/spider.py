@@ -124,9 +124,7 @@ class Spider(
         for parser in self._parsers:
             requests = parser.start_requests(*args, **kws)
             if requests and not isinstance(requests, Iterable):
-                raise Exception(
-                    "%s.%s返回值必须可迭代" % (parser.name, "start_requests")
-                )
+                raise Exception(f"{parser.name}.start_requests返回值必须可迭代")
 
             result_type = 1
             for request in requests or []:
@@ -163,7 +161,7 @@ class Spider(
 
         elif not self._is_show_not_task:  # 无任务，且没推送过无任务信息
             # 发送无任务消息
-            msg = "《%s》start_requests无任务添加" % (self._spider_name)
+            msg = f"《{self._spider_name}》start_requests无任务添加"
             log.info(msg)
 
             # self.send_msg(msg)
@@ -274,9 +272,7 @@ class DebugSpider(Spider):
         for parser in self._parsers:
             requests = parser.__start_requests()
             if requests and not isinstance(requests, Iterable):
-                raise Exception(
-                    "%s.%s返回值必须可迭代" % (parser.name, "start_requests")
-                )
+                raise Exception(f"{parser.name}.start_requests返回值必须可迭代")
 
             result_type = 1
             for request in requests or []:
@@ -309,7 +305,7 @@ class DebugSpider(Spider):
 
         elif not self._is_show_not_task:  # 无任务，且没推送过无任务信息
             # 发送无任务消息
-            msg = "《%s》start_requests无任务添加" % (self._spider_name)
+            msg = f"《{self._spider_name}》start_requests无任务添加"
             log.info(msg)
 
             # self.send_msg(msg)
@@ -324,9 +320,7 @@ class DebugSpider(Spider):
             results = parser.__start_requests()
             # 添加request到请求队列，由请求队列统一入库
             if results and not isinstance(results, Iterable):
-                raise Exception(
-                    "%s.%s返回值必须可迭代" % (parser.name, "start_requests")
-                )
+                raise Exception(f"{parser.name}.start_requests返回值必须可迭代")
 
             result_type = 1
             for result in results or []:
