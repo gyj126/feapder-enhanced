@@ -64,7 +64,46 @@ testpaths = ["tests/unit", "tests/integration"]
 markers = ["integration: 依赖 tests/docker-compose.yml 中真实服务的集成测试"]
 addopts = "-m 'not integration'"
 
+[tool.ruff]
+target-version = "py39"
+line-length = 88
+extend = "ruff-baseline.toml"
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # pycodestyle（PEP 8）
+    "F",       # pyflakes
+    "I",       # isort（PEP 8 imports）
+    "N",       # pep8-naming
+    "UP",      # pyupgrade
+    "B",       # flake8-bugbear
+    "RET",     # flake8-return（PEP 8 返回语句一致性）
+    "SIM",     # flake8-simplify
+    "C4",      # flake8-comprehensions
+    "PIE",     # flake8-pie
+    "C90",     # mccabe 圈复杂度
+    "FA",      # flake8-future-annotations
+    "D",       # pydocstyle（PEP 257）
+    "ANN",     # flake8-annotations（PEP 484）
+    "G",       # flake8-logging-format
+    "PT",      # flake8-pytest-style
+    "RUF",     # ruff 自有规则
+]
+# 中文 docstring 摘要行以“。”结尾
+ignore = ["D415"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.extend-per-file-ignores]
+"__init__.py" = ["F401"]
+"tests/**" = ["D", "ANN"]
+
 [dependency-groups]
 dev = [
     "pytest>=8.4.2",
+    "ruff>=0.17.6",
 ]

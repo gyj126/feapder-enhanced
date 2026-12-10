@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 FileSpider 接口模式重试链路测试
 
@@ -54,7 +53,7 @@ class RetrySpySpider(FileSpider):
 
     def process_file(self, request, response):
         self.processed.append(request.url)
-        return None
+        return
 
     def validate(self, request, response):
         return None
@@ -138,6 +137,6 @@ def test_download_failure_retries_from_api(monkeypatch):
 
     assert len(spider.api_calls) == 3, "每次重试都应重新调下载接口"
     assert len(set(spider.downloads)) == 3, "每次重试都应使用新签发的直链"
-    assert spider.processed == [
-        "https://cdn.example.com/f1.pdf?sig=3"
-    ], "最终应落地最新直链的内容"
+    assert spider.processed == ["https://cdn.example.com/f1.pdf?sig=3"], (
+        "最终应落地最新直链的内容"
+    )

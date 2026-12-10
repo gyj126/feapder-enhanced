@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2021-02-08 16:02:02
 ---------
@@ -8,6 +7,7 @@ Created on 2021-02-08 16:02:02
 """
 
 from spiders import *
+
 from feapder import ArgumentParser
 
 
@@ -27,6 +27,7 @@ def crawl_test(args):
     else:
         spider.start()  # 采集
 
+
 def test_debug():
     spider = test_spider.TestSpider.to_DebugBatchSpider(
         task_id=1,
@@ -39,18 +40,18 @@ def test_debug():
         batch_interval=7,  # 批次周期 天为单位 若为小时 可写 1 / 24
     )
 
-
     spider.start()  # 采集
 
 
 if __name__ == "__main__":
-
     parser = ArgumentParser(description="批次爬虫测试")
 
     parser.add_argument(
         "--crawl_test", type=int, nargs=1, help="(1|2）", function=crawl_test
     )
-    parser.add_argument("--test_debug", action="store_true", help="测试debug", function=test_debug)
+    parser.add_argument(
+        "--test_debug", action="store_true", help="测试debug", function=test_debug
+    )
 
     parser.start()
 

@@ -90,7 +90,6 @@ from feapder import Item
 
 
 class SpiderDataItem(Item):
-
     def __init__(self, *args, **kwargs):
         # self.id = None
         self.title = None
@@ -105,13 +104,11 @@ class SpiderDataItem(Item):
 ## 指定入库使用的pipelines
 
 ```python
-
 from feapder import Item
 from feapder.pipelines.csv_pipeline import CsvPipeline
 
 
 class SpiderDataItem(Item):
-
     __pipelines__ = [CsvPipeline()]
 
     def __init__(self, *args, **kwargs):

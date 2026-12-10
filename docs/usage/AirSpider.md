@@ -140,7 +140,7 @@ def validate(self, request, response):
 ```python
 def validate(self, request, response):
     if response.status_code != 200:
-        raise Exception("response code not 200") # 重试
+        raise Exception("response code not 200")  # 重试
 
     # if "哈哈" not in response.text:
     #     return False # 抛弃当前请求
@@ -264,7 +264,7 @@ WEBDRIVER = dict(
     timeout=30,  # 请求超时时间
     window_size=(1024, 800),  # 窗口大小
     executable_path=None,  # 浏览器路径，默认为默认路径
-    render_time=0, # 渲染时长，即打开网页等待指定时间后再获取源码
+    render_time=0,  # 渲染时长，即打开网页等待指定时间后再获取源码
 )
 ```
 
@@ -299,7 +299,6 @@ if __name__ == "__main__":
 注意，解析函数里的response已经变成了下载中间件返回的response，而非默认的。若想用xpath、css等解析功能，写法如下
 
 ```python
-
 import feapder
 import httpx
 from feapder.network.selector import Selector

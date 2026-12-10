@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018-12-08 16:50
+"""Created on 2018-12-08 16:50
 ---------
 @summary:
 ---------
@@ -89,8 +87,7 @@ def get_logger(
     backup_count=None,
     encoding=None,
 ):
-    """
-    @summary: 获取log
+    """@summary: 获取log
     ---------
     @param name: log名
     @param path: log文件存储路径 如 D://xxx.log

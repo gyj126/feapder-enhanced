@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018/12/13 9:44 PM
+"""Created on 2018/12/13 9:44 PM
 ---------
 @summary: 带有有效期的去重集合
 ---------
@@ -38,15 +36,14 @@ class ExpireFilter(BaseFilter):
         self.del_expire_key()
 
     def __repr__(self):
-        return "<ExpireSet: {}>".format(self.name)
+        return f"<ExpireSet: {self.name}>"
 
     @property
     def current_timestamp(self):
         return int(time.time())
 
     def add(self, keys, *args, **kwargs):
-        """
-        @param keys: 检查关键词在zset中是否存在，支持列表批量
+        """@param keys: 检查关键词在zset中是否存在，支持列表批量
         @return: list / 单个值
         """
         if self.current_timestamp - self.del_expire_key_time > self.expire_time:

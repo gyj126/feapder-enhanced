@@ -1,12 +1,11 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018-07-29 22:48:30
+"""Created on 2018-07-29 22:48:30
 ---------
 @summary: 导出数据
 ---------
 @author: Boris
 @email:  boris_liu@foxmail.com
 """
+
 from typing import Dict, List, Tuple
 
 import feapder.utils.tools as tools
@@ -27,8 +26,7 @@ class MysqlPipeline(BasePipeline):
         return self._to_db
 
     def save_items(self, table, items: List[Dict]) -> bool:
-        """
-        保存数据
+        """保存数据
         Args:
             table: 表名
             items: 数据，[{},{},...]
@@ -37,13 +35,13 @@ class MysqlPipeline(BasePipeline):
                  若False，不会将本批数据入到去重库，以便再次入库
 
         """
-
         sql, datas = tools.make_batch_sql(table, items)
         add_count = self.to_db.add_batch(sql, datas)
         datas_size = len(datas)
         if add_count:
             log.info(
-                "共导出 %s 条数据 到 %s, 重复 %s 条" % (datas_size, table, datas_size - add_count)
+                "共导出 %s 条数据 到 %s, 重复 %s 条"
+                % (datas_size, table, datas_size - add_count)
             )
         else:
             log.debug("没有插入数据，可能全部重复")
@@ -51,8 +49,7 @@ class MysqlPipeline(BasePipeline):
         return add_count != None
 
     def update_items(self, table, items: List[Dict], update_keys=Tuple) -> bool:
-        """
-        更新数据
+        """更新数据
         Args:
             table: 表名
             items: 数据，[{},{},...]
@@ -62,14 +59,15 @@ class MysqlPipeline(BasePipeline):
                  若False，不会将本批数据入到去重库，以便再次入库
 
         """
-
         sql, datas = tools.make_batch_sql(
             table, items, update_columns=update_keys or list(items[0].keys())
         )
         # ON DUPLICATE KEY UPDATE 的影响行数：新增计 1、更新计 2、未变化计 0，无法换算成条数
         affected = self.to_db.add_batch(sql, datas)
         if affected is not None:
-            msg = f"共更新 {len(datas)} 条数据到 {table}，MySQL affected_rows={affected}"
+            msg = (
+                f"共更新 {len(datas)} 条数据到 {table}，MySQL affected_rows={affected}"
+            )
             if update_keys:
                 msg += f" 更新字段为 {update_keys}"
             log.info(msg)

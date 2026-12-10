@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018-06-19 17:17
+"""Created on 2018-06-19 17:17
 ---------
 @summary: request 管理器， 负责缓冲添加到数据库中的request
 ---------
@@ -52,8 +50,7 @@ class AirSpiderRequestBuffer:
     def put_request(self, request, ignore_max_size=True):
         if self.is_exist_request(request):
             return
-        else:
-            self._db.add(request, ignore_max_size=ignore_max_size)
+        self._db.add(request, ignore_max_size=ignore_max_size)
 
 
 class RequestBuffer(AirSpiderRequestBuffer, threading.Thread):
@@ -139,9 +136,8 @@ class RequestBuffer(AirSpiderRequestBuffer, threading.Thread):
             # 如果需要去重并且库中已重复 则continue
             if self.is_exist_request(request):
                 continue
-            else:
-                request_list.append(str(request.to_dict))
-                prioritys.append(priority)
+            request_list.append(str(request.to_dict))
+            prioritys.append(priority)
 
             if len(request_list) > MAX_URL_COUNT:
                 self._db.zadd(self._table_request, request_list, prioritys)

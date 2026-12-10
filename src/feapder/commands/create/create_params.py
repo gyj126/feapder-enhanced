@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2021/4/25 10:22 上午
+"""Created on 2021/4/25 10:22 上午
 ---------
 @summary: 将浏览器的cookie转为request的cookie
 ---------
@@ -15,8 +13,7 @@ from feapder.utils.tools import dumps_json
 
 class CreateParams:
     def get_data(self):
-        """
-        @summary: 从控制台读取多行
+        """@summary: 从控制台读取多行
         ---------
         ---------
         @result:

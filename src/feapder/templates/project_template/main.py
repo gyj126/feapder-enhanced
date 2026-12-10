@@ -1,35 +1,29 @@
-# -*- coding: utf-8 -*-
-"""
-Created on {DATE}
+"""Created on {DATE}
 ---------
 @summary: 爬虫入口
 ---------
 @author: {USER}
 """
 
-from feapder import ArgumentParser
-
 from spiders import *
 
+from feapder import ArgumentParser
+
+
 def crawl_xxx():
-    """
-    AirSpider爬虫
-    """
+    """AirSpider爬虫"""
     spider = xxx.XXXSpider()
     spider.start()
 
+
 def crawl_xxx():
-    """
-    Spider爬虫
-    """
+    """Spider爬虫"""
     spider = xxx.XXXSpider(redis_key="xxx:xxx")
     spider.start()
 
 
 def crawl_xxx(args):
-    """
-    BatchSpider爬虫
-    """
+    """BatchSpider爬虫"""
     spider = xxx_spider.XXXSpider(
         task_table="",  # mysql中的任务表
         batch_record_table="",  # mysql中的批次记录表
@@ -76,4 +70,3 @@ if __name__ == "__main__":
     # 1. 下发任务：python main.py --crawl_xxx 1
     # 2. 采集：python main.py --crawl_xxx 2
     # 3. 重置任务：python main.py --crawl_xxx 3
-

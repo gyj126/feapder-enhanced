@@ -36,16 +36,17 @@ ip:port
     
     ```python
     import feapder
+
+
     class TestProxy(feapder.AirSpider):
         def start_requests(self):
             yield feapder.Request("https://www.baidu.com")
-        
+
         def parse(self, request, response):
             print(response)
-        
+
         def exception_request(self, request, response, e):
             request.del_proxy()
-            
     ```
     
 ## 方式2. 自定义代理池
@@ -53,8 +54,9 @@ ip:port
 1. 编写代理池：例如在你的项目下创建个my_proxypool.py，实现下面的函数
     
     ```python
-    from feapder.network.proxy_pool import BaseProxyPool 
-        
+    from feapder.network.proxy_pool import BaseProxyPool
+
+
     class MyProxyPool(BaseProxyPool):
         def get_proxy(self):
             """
@@ -63,7 +65,7 @@ ip:port
                 {"http": "xxx", "https": "xxx"}
             """
             pass
-        
+
         def del_proxy(self, proxy):
             """
             @summary: 删除代理
@@ -90,13 +92,14 @@ ip:port
 ```python
 import feapder
 
+
 class TestProxy(feapder.AirSpider):
     def start_requests(self):
         yield feapder.Request("https://www.baidu.com")
-        
+
     def download_midware(self, request):
         # 这里使用代理使用即可
-        request.proxies = {"https": "https://ip:port", "http": "http://ip:port"} 
+        request.proxies = {"https": "https://ip:port", "http": "http://ip:port"}
         return request
 
     def parse(self, request, response):

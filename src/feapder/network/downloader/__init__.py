@@ -1,5 +1,4 @@
-from ._requests import RequestsDownloader
-from ._requests import RequestsSessionDownloader
+from ._requests import RequestsDownloader, RequestsSessionDownloader
 
 # 下面是非必要依赖
 try:

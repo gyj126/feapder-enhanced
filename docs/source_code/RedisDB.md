@@ -27,7 +27,12 @@ db = RedisDB.from_url("redis://[[username]:[password]]@[host]:[port]/[db]")
 ```python
 from feapder.db.redisdb import RedisDB
 
-db = RedisDB(ip_ports="172.25.21.4:26379,172.25.21.5:26379,172.25.21.6:26379", db=0, user_pass=None, service_name="my_master")
+db = RedisDB(
+    ip_ports="172.25.21.4:26379,172.25.21.5:26379,172.25.21.6:26379",
+    db=0,
+    user_pass=None,
+    service_name="my_master",
+)
 ```
 
 注意：多个地址用逗号分隔，需传递`service_name`
@@ -46,7 +51,11 @@ REDISDB_SERVICE_NAME = "my_master"
 ```python
 from feapder.db.redisdb import RedisDB
 
-db = RedisDB(ip_ports="172.25.21.4:26379,172.25.21.5:26379,172.25.21.6:26379", db=0, user_pass=None)
+db = RedisDB(
+    ip_ports="172.25.21.4:26379,172.25.21.5:26379,172.25.21.6:26379",
+    db=0,
+    user_pass=None,
+)
 ```
 
 注意：多个地址用逗号分隔，不用传递`service_name`

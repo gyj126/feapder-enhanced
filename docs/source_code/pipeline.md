@@ -36,7 +36,9 @@ pip install "feapder-enhanced[kafka]"
 
 ```python
 # KAFKA
-KAFKA_BOOTSTRAP_SERVERS = "localhost:9092"  # Kafka broker地址，支持环境变量 KAFKA_BOOTSTRAP_SERVERS
+KAFKA_BOOTSTRAP_SERVERS = (
+    "localhost:9092"  # Kafka broker地址，支持环境变量 KAFKA_BOOTSTRAP_SERVERS
+)
 KAFKA_PRODUCER_CONFIG = {}  # confluent-kafka Producer 额外配置，如 {"acks": "all", "retries": 3}
 KAFKA_FLUSH_TIMEOUT = 10  # flush超时时间（秒），支持环境变量 KAFKA_FLUSH_TIMEOUT
 ```
@@ -83,6 +85,7 @@ class SpiderDataTopicItem(KafkaItem):
 
 ```python
 from items.spider_data_topic_item import SpiderDataTopicItem
+
 
 def parse(self, request, response):
     item = SpiderDataTopicItem()
@@ -157,9 +160,7 @@ class Pipeline(BasePipeline):
 
 ```python
 # 数据入库的pipeline，支持多个
-ITEM_PIPELINES = [
-    "pipeline.Pipeline"
-]
+ITEM_PIPELINES = ["pipeline.Pipeline"]
 ``` 
 
 将编写好的pipeline配置进来，值为类的模块路径，需要指定到具体的类名

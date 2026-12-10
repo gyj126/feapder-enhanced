@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2021/4/25 10:22 上午
+"""Created on 2021/4/25 10:22 上午
 ---------
 @summary: 将浏览器的cookie转为request的cookie
 ---------
@@ -17,8 +15,7 @@ from feapder.utils.tools import get_cookies_from_str, print_pretty
 
 class CreateCookies:
     def get_data(self):
-        """
-        @summary: 从剪切板中读取内容
+        """@summary: 从剪切板中读取内容
         ---------
         ---------
         @result:

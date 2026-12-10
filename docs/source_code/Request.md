@@ -76,12 +76,22 @@ Request除了支持requests的所有参数外，更需要关心的是框架中�
 
 ```python
 def start_requests(self):
-    yield feapder.Request("https://api.example.com/list", callback=self.parse_api, validate=self.validate_api)
-    yield feapder.Request("https://example.com/a.pdf", callback=self.parse_file, validate=self.validate_file)
+    yield feapder.Request(
+        "https://api.example.com/list",
+        callback=self.parse_api,
+        validate=self.validate_api,
+    )
+    yield feapder.Request(
+        "https://example.com/a.pdf",
+        callback=self.parse_file,
+        validate=self.validate_file,
+    )
+
 
 def validate_api(self, request, response):
     if response.json.get("code") != 0:
         return False
+
 
 def validate_file(self, request, response):
     if not response.content.startswith(b"%PDF"):
@@ -174,7 +184,7 @@ USE_SESSION = False
 PROXY_EXTRACT_API 为代理的提取地址，如
 
 ```python
-PROXY_EXTRACT_API="http://xxxx"
+PROXY_EXTRACT_API = "http://xxxx"
 ```
 
 返回的代理格式为：

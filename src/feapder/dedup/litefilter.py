@@ -1,13 +1,12 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2022/9/21 11:28 AM
+"""Created on 2022/9/21 11:28 AM
 ---------
 @summary:
 ---------
 @author: Boris
 @email: boris_liu@foxmail.com
 """
-from typing import List, Union, Set
+
+from typing import List, Set, Union
 
 from feapder.dedup.basefilter import BaseFilter
 
@@ -19,9 +18,7 @@ class LiteFilter(BaseFilter):
     def add(
         self, keys: Union[List[str], str], *args, **kwargs
     ) -> Union[List[int], int]:
-        """
-
-        Args:
+        """Args:
             keys: list / 单个值
             *args:
             **kwargs:
@@ -46,8 +43,7 @@ class LiteFilter(BaseFilter):
         return is_add
 
     def get(self, keys: Union[List[str], str]) -> Union[List[int], int]:
-        """
-        检查数据是否存在
+        """检查数据是否存在
         Args:
             keys: list / 单个值
 
@@ -66,5 +62,4 @@ class LiteFilter(BaseFilter):
                     temp_set.add(key)
 
             return is_exist
-        else:
-            return int(keys in self.datas)
+        return int(keys in self.datas)

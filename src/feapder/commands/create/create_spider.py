@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018-08-28 17:38:43
+"""Created on 2018-08-28 17:38:43
 ---------
 @summary: 创建spider
 ---------
@@ -13,6 +11,7 @@ import os
 import re
 
 import feapder.utils.tools as tools
+
 from .create_init import CreateInit
 
 
@@ -60,12 +59,14 @@ class CreateSpider:
         elif spider_type == "FileSpider":
             template_path = "file_spider_template.tmpl"
         else:
-            raise ValueError("spider type error, only support AirSpider、Spider、TaskSpider、BatchSpider、FileSpider")
+            raise ValueError(
+                "spider type error, only support AirSpider、Spider、TaskSpider、BatchSpider、FileSpider"
+            )
 
         template_path = os.path.abspath(
             os.path.join(__file__, "../../../templates", template_path)
         )
-        with open(template_path, "r", encoding="utf-8") as file:
+        with open(template_path, encoding="utf-8") as file:
             spider_template = file.read()
 
         return spider_template

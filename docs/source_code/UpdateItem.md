@@ -24,8 +24,7 @@ from feapder import UpdateItem
 
 
 class SpiderDataItem(UpdateItem):
-    
-    __update_key__ = ["title"] # 更新title字段
+    __update_key__ = ["title"]  # 更新title字段
 
     def __init__(self, *args, **kwargs):
         # self.id = None
@@ -40,15 +39,14 @@ from feapder import UpdateItem
 
 
 class SpiderDataItem(UpdateItem):
-
-
     def __init__(self, *args, **kwargs):
         # self.id = None
         self.title = None
         self.url = None
 
+
 item = SpiderDataItem()
-item.update_key = "title" # 支持列表、元组、字符串
+item.update_key = "title"  # 支持列表、元组、字符串
 ```
 
 方式3：将普通的item转为UpdateItem，然后再指定更新的key
@@ -58,12 +56,11 @@ from feapder import Item
 
 
 class SpiderDataItem(Item):
-
-
     def __init__(self, *args, **kwargs):
         # self.id = None
         self.title = None
         self.url = None
+
 
 item = SpiderDataItem()
 item = item.to_UpdateItem()

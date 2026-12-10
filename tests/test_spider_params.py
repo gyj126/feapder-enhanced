@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2021-03-07 21:27:00
 ---------
@@ -17,7 +16,7 @@ class TestSpiderParams(feapder.Spider):
     )
 
     def start_requests(self):
-        yield feapder.Request(f"https://www.baidu.com")
+        yield feapder.Request("https://www.baidu.com")
 
     def parse(self, request, response):
         print(request.url)

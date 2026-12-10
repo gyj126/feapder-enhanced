@@ -1,12 +1,11 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2022/9/7 4:27 PM
+"""Created on 2022/9/7 4:27 PM
 ---------
 @summary:
 ---------
 @author: Boris
 @email: boris_liu@foxmail.com
 """
+
 import abc
 
 from feapder import setting
@@ -45,8 +44,7 @@ class WebDriver:
         use_stealth_js=True,
         **kwargs,
     ):
-        """
-        webdirver 封装，支持chrome、phantomjs 和 firefox
+        """Webdirver 封装，支持chrome、phantomjs 和 firefox
         Args:
             load_images: 是否加载图片
             user_agent: 字符串 或 无参函数，返回值为user_agent

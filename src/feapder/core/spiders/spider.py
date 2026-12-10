@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2020/4/22 12:05 AM
+"""Created on 2020/4/22 12:05 AM
 ---------
 @summary:
 ---------
@@ -27,8 +25,7 @@ CONSOLE_PIPELINE_PATH = "feapder.pipelines.console_pipeline.ConsolePipeline"
 class Spider(
     BaseParser, Scheduler
 ):  # threading 中有name函数， 必须先继承BaseParser 否则其内部的name会被Schedule的基类threading.Thread的name覆盖
-    """
-    @summary: 为了简化搭建爬虫
+    """@summary: 为了简化搭建爬虫
     ---------
     """
 
@@ -45,10 +42,9 @@ class Spider(
         auto_start_requests=None,
         batch_interval=0,
         wait_lock=True,
-        **kwargs
+        **kwargs,
     ):
-        """
-        @summary: 爬虫
+        """@summary: 爬虫
         ---------
         @param redis_key: 任务等数据存放在redis中的key前缀
         @param min_task_count: 任务队列中最少任务数, 少于这个数量才会添加任务，默认1。start_monitor_task 模式下生效
@@ -64,7 +60,7 @@ class Spider(
         ---------
         @result:
         """
-        super(Spider, self).__init__(
+        super().__init__(
             redis_key=redis_key,
             thread_count=thread_count,
             begin_callback=begin_callback,
@@ -74,7 +70,7 @@ class Spider(
             auto_start_requests=auto_start_requests,
             batch_interval=batch_interval,
             wait_lock=wait_lock,
-            **kwargs
+            **kwargs,
         )
 
         self._min_task_count = min_task_count
@@ -104,7 +100,9 @@ class Spider(
                     self.distribute_task(*args, **kws)
 
                 else:
-                    log.info("redis 中尚有%s条积压任务，暂时不派发新任务" % todo_task_count)
+                    log.info(
+                        "redis 中尚有%s条积压任务，暂时不派发新任务" % todo_task_count
+                    )
 
             except Exception as e:
                 log.exception(e)
@@ -115,8 +113,7 @@ class Spider(
             time.sleep(self._check_task_interval)
 
     def distribute_task(self, *args, **kws):
-        """
-        @summary: 分发任务 并将返回的request入库
+        """@summary: 分发任务 并将返回的request入库
         ---------
         @param tasks:
         ---------
@@ -127,7 +124,9 @@ class Spider(
         for parser in self._parsers:
             requests = parser.start_requests(*args, **kws)
             if requests and not isinstance(requests, Iterable):
-                raise Exception("%s.%s返回值必须可迭代" % (parser.name, "start_requests"))
+                raise Exception(
+                    "%s.%s返回值必须可迭代" % (parser.name, "start_requests")
+                )
 
             result_type = 1
             for request in requests or []:
@@ -149,9 +148,7 @@ class Spider(
                         self._item_buffer.put_item(request)
                 else:
                     raise TypeError(
-                        "start_requests yield result type error, expect Request、Item、callback func, bug get type: {}".format(
-                            type(request)
-                        )
+                        f"start_requests yield result type error, expect Request、Item、callback func, bug get type: {type(request)}"
                     )
 
             self._request_buffer.flush()
@@ -211,9 +208,7 @@ class Spider(
 
 
 class DebugSpider(Spider):
-    """
-    Debug爬虫
-    """
+    """Debug爬虫"""
 
     __debug_custom_setting__ = dict(
         COLLECTOR_TASK_COUNT=1,
@@ -236,14 +231,14 @@ class DebugSpider(Spider):
     def __init__(
         self, request=None, request_dict=None, save_to_db=False, *args, **kwargs
     ):
-        """
-        @param request: request 类对象
+        """@param request: request 类对象
         @param request_dict: request 字典。 request 与 request_dict 二者选一即可
         @param save_to_db: 数据是否入库 默认否
         @param kwargs:
         """
         warnings.warn(
-            "您正处于debug模式下，该模式下不会更新任务状态及数据入库，仅用于调试。正式发布前请更改为正常模式", category=Warning
+            "您正处于debug模式下，该模式下不会更新任务状态及数据入库，仅用于调试。正式发布前请更改为正常模式",
+            category=Warning,
         )
 
         if not request and not request_dict:
@@ -258,7 +253,7 @@ class DebugSpider(Spider):
             self.__class__.__debug_custom_setting__
         )
 
-        super(DebugSpider, self).__init__(*args, **kwargs)
+        super().__init__(*args, **kwargs)
 
         self._request = request or Request.from_dict(request_dict)
 
@@ -269,8 +264,7 @@ class DebugSpider(Spider):
         yield self._request
 
     def distribute_task(self):
-        """
-        @summary: 分发任务 并将返回的request入库
+        """@summary: 分发任务 并将返回的request入库
         ---------
         ---------
         @result:
@@ -280,7 +274,9 @@ class DebugSpider(Spider):
         for parser in self._parsers:
             requests = parser.__start_requests()
             if requests and not isinstance(requests, Iterable):
-                raise Exception("%s.%s返回值必须可迭代" % (parser.name, "start_requests"))
+                raise Exception(
+                    "%s.%s返回值必须可迭代" % (parser.name, "start_requests")
+                )
 
             result_type = 1
             for request in requests or []:
@@ -328,7 +324,9 @@ class DebugSpider(Spider):
             results = parser.__start_requests()
             # 添加request到请求队列，由请求队列统一入库
             if results and not isinstance(results, Iterable):
-                raise Exception("%s.%s返回值必须可迭代" % (parser.name, "start_requests"))
+                raise Exception(
+                    "%s.%s返回值必须可迭代" % (parser.name, "start_requests")
+                )
 
             result_type = 1
             for result in results or []:

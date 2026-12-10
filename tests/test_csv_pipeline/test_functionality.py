@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 CSV Pipeline 功能测试
 
@@ -15,8 +14,8 @@ Created on 2025-10-16
 
 import csv
 import os
-import sys
 import shutil
+import sys
 from pathlib import Path
 
 # 添加项目路径
@@ -45,7 +44,7 @@ class FunctionalityTester:
         csv_dir = os.path.join(self.test_dir, "csv")
         self.pipeline = CsvPipeline(csv_dir=csv_dir)
 
-        print(f"✅ 测试环境准备完成")
+        print("✅ 测试环境准备完成")
 
     def teardown(self):
         """测试后清理"""
@@ -90,7 +89,7 @@ class FunctionalityTester:
         self.assert_true(os.path.exists(csv_file), "CSV 文件已创建")
 
         # 检查数据是否正确
-        with open(csv_file, 'r', encoding='utf-8', newline='') as f:
+        with open(csv_file, encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f)
             rows = list(reader)
             self.assert_equal(len(rows), 1, "文件中有 1 条数据")
@@ -107,18 +106,20 @@ class FunctionalityTester:
         # 生成测试数据
         items = []
         for i in range(10):
-            items.append({
-                "id": i + 1,
-                "name": f"Product_{i + 1}",
-                "price": 100 + i,
-            })
+            items.append(
+                {
+                    "id": i + 1,
+                    "name": f"Product_{i + 1}",
+                    "price": 100 + i,
+                }
+            )
 
         result = self.pipeline.save_items("batch_test", items)
         self.assert_true(result, "批量保存 10 条数据")
 
         # 检查数据行数
         csv_file = os.path.join(self.pipeline.csv_dir, "batch_test.csv")
-        with open(csv_file, 'r', encoding='utf-8', newline='') as f:
+        with open(csv_file, encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f)
             rows = list(reader)
             self.assert_equal(len(rows), 10, "批量保存数据行数正确")
@@ -153,16 +154,12 @@ class FunctionalityTester:
 
         # 读取并检查
         csv_file = os.path.join(self.pipeline.csv_dir, "special_chars.csv")
-        with open(csv_file, 'r', encoding='utf-8', newline='') as f:
+        with open(csv_file, encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f)
             rows = list(reader)
             if rows:
                 self.assert_equal(rows[0]["name"], "产品名称", "中文字符正确")
-                self.assert_equal(
-                    rows[0].get("emoji", ""),
-                    "😀🎉🚀",
-                    "Emoji 正确"
-                )
+                self.assert_equal(rows[0].get("emoji", ""), "😀🎉🚀", "Emoji 正确")
 
     def test_multiple_tables(self):
         """测试多表存储"""
@@ -199,7 +196,7 @@ class FunctionalityTester:
 
         # 检查表头行数
         csv_file = os.path.join(self.pipeline.csv_dir, f"{table}.csv")
-        with open(csv_file, 'r', encoding='utf-8', newline='') as f:
+        with open(csv_file, encoding="utf-8", newline="") as f:
             lines = f.readlines()
             # 应该是：1 个表头 + 2 条数据
             self.assert_equal(len(lines), 3, "文件中只有 1 行表头和 2 行数据")
@@ -225,7 +222,7 @@ class FunctionalityTester:
 
         # 读取并检查
         csv_file = os.path.join(self.pipeline.csv_dir, "numeric_test.csv")
-        with open(csv_file, 'r', encoding='utf-8', newline='') as f:
+        with open(csv_file, encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f)
             rows = list(reader)
             if rows:
@@ -253,14 +250,12 @@ class FunctionalityTester:
 
         # 检查数据完整性
         csv_file = os.path.join(self.pipeline.csv_dir, "large_test.csv")
-        with open(csv_file, 'r', encoding='utf-8', newline='') as f:
+        with open(csv_file, encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f)
             rows = list(reader)
             if rows:
                 self.assert_equal(
-                    len(rows[0]["content"]),
-                    len(large_text),
-                    "大内容数据完整"
+                    len(rows[0]["content"]), len(large_text), "大内容数据完整"
                 )
 
     def test_update_items_fallback(self):
@@ -293,7 +288,7 @@ class FunctionalityTester:
 
         # 检查文件是否可读
         try:
-            with open(csv_file, 'r', encoding='utf-8') as f:
+            with open(csv_file, encoding="utf-8") as f:
                 f.read()
             self.assert_true(True, "CSV 文件可读")
         except Exception as e:
@@ -338,7 +333,7 @@ class FunctionalityTester:
 
         # 检查数据完整性
         csv_file = os.path.join(self.pipeline.csv_dir, f"{table}.csv")
-        with open(csv_file, 'r', encoding='utf-8', newline='') as f:
+        with open(csv_file, encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f)
             rows = list(reader)
             self.assert_true(len(rows) > 0, "并发写入产生了数据")
@@ -378,13 +373,12 @@ class FunctionalityTester:
 
         # 检查文件
         csv_file = os.path.join(self.pipeline.csv_dir, "none_test.csv")
-        with open(csv_file, 'r', encoding='utf-8', newline='') as f:
+        with open(csv_file, encoding="utf-8", newline="") as f:
             reader = csv.DictReader(f)
             rows = list(reader)
             if rows:
                 # None 会被转换为字符串 "None"
-                self.assert_true("None" in rows[0]["description"],
-                               "None 值被正确处理")
+                self.assert_true("None" in rows[0]["description"], "None 值被正确处理")
 
     def run_all_tests(self):
         """运行所有测试"""
@@ -420,6 +414,7 @@ class FunctionalityTester:
         except Exception as e:
             print(f"\n❌ 测试过程中出错: {e}")
             import traceback
+
             traceback.print_exc()
             return False
 

@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2021/3/18 4:59 下午
+"""Created on 2021/3/18 4:59 下午
 ---------
 @summary:
 ---------
@@ -12,7 +10,7 @@ import inspect
 import json
 import logging
 import os
-from typing import Optional, Union, List
+from typing import List, Optional, Union
 
 from selenium import webdriver
 from selenium.webdriver.remote.webdriver import WebDriver as RemoteWebDriver
@@ -20,7 +18,7 @@ from webdriver_manager.chrome import ChromeDriverManager
 from webdriver_manager.firefox import GeckoDriverManager
 
 from feapder.utils import tools
-from feapder.utils.log import log, OTHERS_LOG_LEVAL
+from feapder.utils.log import OTHERS_LOG_LEVAL, log
 from feapder.utils.webdriver.webdirver import *
 
 # 屏蔽webdriver_manager日志
@@ -36,13 +34,11 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
     __DRIVER_ATTRS__ = {"keep_alive"}
 
     def __init__(self, xhr_url_regexes: list = None, **kwargs):
+        """Args:
+        xhr_url_regexes: 拦截xhr接口，支持正则，数组类型
+        **kwargs:
         """
-
-        Args:
-            xhr_url_regexes: 拦截xhr接口，支持正则，数组类型
-            **kwargs:
-        """
-        super(SeleniumDriver, self).__init__(**kwargs)
+        super().__init__(**kwargs)
         self._xhr_url_regexes = xhr_url_regexes
         self._driver_type = self._driver_type or SeleniumDriver.CHROME
 
@@ -65,9 +61,7 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
 
         else:
             raise TypeError(
-                "dirver_type must be one of CHROME or PHANTOMJS or FIREFOX, but received {}".format(
-                    type(self._driver_type)
-                )
+                f"dirver_type must be one of CHROME or PHANTOMJS or FIREFOX, but received {type(self._driver_type)}"
             )
 
         # driver.get(url)一直不返回，但也不报错的问题，这时程序会卡住，设置超时选项能解决这个问题。
@@ -240,9 +234,9 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
         self.apply_capabilities(chrome_options, "desired_capabilities")
 
         if self._proxy:
-            chrome_options.add_argument("--proxy-server={}".format(self.get_proxy()))
+            chrome_options.add_argument(f"--proxy-server={self.get_proxy()}")
         if self._user_agent:
-            chrome_options.add_argument("user-agent={}".format(self.get_user_agent()))
+            chrome_options.add_argument(f"user-agent={self.get_user_agent()}")
         if not self._load_images:
             chrome_options.add_experimental_option(
                 "prefs", {"profile.managed_default_content_settings.images": 2}
@@ -254,7 +248,7 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
 
         if self._window_size:
             chrome_options.add_argument(
-                "--window-size={},{}".format(self._window_size[0], self._window_size[1])
+                f"--window-size={self._window_size[0]},{self._window_size[1]}"
             )
 
         if self._download_path:
@@ -319,9 +313,9 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
         self.apply_capabilities(edge_options, "desired_capabilities")
 
         if self._proxy:
-            edge_options.add_argument("--proxy-server={}".format(self.get_proxy()))
+            edge_options.add_argument(f"--proxy-server={self.get_proxy()}")
         if self._user_agent:
-            edge_options.add_argument("user-agent={}".format(self.get_user_agent()))
+            edge_options.add_argument(f"user-agent={self.get_user_agent()}")
         if not self._load_images:
             edge_options.add_experimental_option(
                 "prefs", {"profile.managed_default_content_settings.images": 2}
@@ -333,7 +327,7 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
 
         if self._window_size:
             edge_options.add_argument(
-                "--window-size={},{}".format(self._window_size[0], self._window_size[1])
+                f"--window-size={self._window_size[0]},{self._window_size[1]}"
             )
 
         if self._download_path:
@@ -404,8 +398,7 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
 
     @cookies.setter
     def cookies(self, val: Union[dict, List[dict]]):
-        """
-        设置cookie
+        """设置cookie
         Args:
             val: {"key":"value", "key2":"value2"}
 
@@ -464,8 +457,7 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
     def __getattr__(self, name):
         if self.driver:
             return getattr(self.driver, name)
-        else:
-            raise AttributeError
+        raise AttributeError
 
     # def __del__(self):
     #     self.quit()

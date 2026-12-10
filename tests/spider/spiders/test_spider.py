@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2021-02-08 16:06:12
 ---------
@@ -7,8 +6,9 @@ Created on 2021-02-08 16:06:12
 @author: Boris
 """
 
-import feapder
 from items import *
+
+import feapder
 
 
 class TestSpider(feapder.Spider):
@@ -30,6 +30,6 @@ class TestSpider(feapder.Spider):
         yield item  # 返回item， item会自动批量入库
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     spider = TestSpider(redis_key="feapder3:test_spider", thread_count=100)
     spider.start()

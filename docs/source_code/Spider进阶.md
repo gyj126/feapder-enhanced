@@ -16,7 +16,7 @@ def __init__(
     auto_start_requests=None,
     send_run_time=False,
     batch_interval=0,
-    wait_lock=True
+    wait_lock=True,
 ):
     """
     @param redis_key: 任务等数据存放在redis中的key前缀
@@ -32,7 +32,6 @@ def __init__(
     @param batch_interval: 抓取时间间隔 默认为0 天为单位 多次启动时，只有当前时间与第一次抓取结束的时间间隔大于指定的时间间隔时，爬虫才启动
     @param wait_lock: 下发任务时否等待锁，若不等待锁，可能会存在多进程同时在下发一样的任务，因此分布式环境下请将该值设置True
     """
-    
 ```
 
 下面介绍下理解起来可能有疑惑的参数
@@ -76,7 +75,7 @@ class SpiderTest(feapder.Spider):
     def start_requests(self):
         sql = "select url from feapder_test where state = 0 limit 1000"
         result = self.db.find(sql)
-        for url, in result:
+        for (url,) in result:
             yield feapder.Request(url)
 
     def parser(self, request, response):
@@ -84,9 +83,7 @@ class SpiderTest(feapder.Spider):
 
 
 if __name__ == "__main__":
-    spider = SpiderTest(
-        redis_key="feapder:spider_test", min_task_count=100
-    )
+    spider = SpiderTest(redis_key="feapder:spider_test", min_task_count=100)
     # 监控任务，若任务数小于min_task_count，则调用start_requests下发一批，注start_requests产生的任务会一次下发完，比如本例，会一次下发1000个任务，然后任务队列中少于100条任务时，再下发1000条
     spider.start_monitor_task()
     # 采集
@@ -169,7 +166,7 @@ Spider利用了redis有序集合来存储任务，有序集合有个分数，爬
 
 ```python
 # 每个请求最大重试次数
-SPIDER_MAX_RETRY_TIMES = 100 
+SPIDER_MAX_RETRY_TIMES = 100
 # 重新尝试失败的requests 当requests重试次数超过允许的最大重试次数算失败
 RETRY_FAILED_REQUESTS = False
 # 保存失败的request
@@ -211,13 +208,13 @@ RequestBuffer 为任务入库前缓冲的buffer，ItemBuffer为数据入库前�
 ```python
 # 爬虫相关
 # COLLECTOR
-COLLECTOR_SLEEP_TIME = 1 # 从任务队列中获取任务到内存队列的间隔
-COLLECTOR_TASK_COUNT = 10 # 每次获取任务数量
+COLLECTOR_SLEEP_TIME = 1  # 从任务队列中获取任务到内存队列的间隔
+COLLECTOR_TASK_COUNT = 10  # 每次获取任务数量
 
 # SPIDER
-SPIDER_THREAD_COUNT = 1 # 爬虫并发数
-SPIDER_SLEEP_TIME = 0 # 下载时间间隔（解析完一个response后休眠时间）
-SPIDER_MAX_RETRY_TIMES = 100 # 每个请求最大重试次数
+SPIDER_THREAD_COUNT = 1  # 爬虫并发数
+SPIDER_SLEEP_TIME = 0  # 下载时间间隔（解析完一个response后休眠时间）
+SPIDER_MAX_RETRY_TIMES = 100  # 每个请求最大重试次数
 ```
 
 COLLECTOR 为从任务队列中取任务到内存队列的线程，SPIDER为实际采集的线程

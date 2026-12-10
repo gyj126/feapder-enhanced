@@ -1,12 +1,11 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018-08-13 11:43:01
+"""Created on 2018-08-13 11:43:01
 ---------
 @summary:
 ---------
 @author: Boris
 @email:  boris_liu@foxmail.com
 """
+
 import feapder.setting as setting
 from feapder.buffer.request_buffer import RequestBuffer
 from feapder.db.redisdb import RedisDB

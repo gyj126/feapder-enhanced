@@ -42,18 +42,17 @@ class MetricsEmitter:
         max_points=10240,
         default_tags=None,
     ):
-        """
-        Args:
-            influxdb: influxdb 2.x client 实例
-            bucket: 写入的 bucket
-            org: 所属 org
-            batch_size: 打点的批次大小
-            max_timer_seq: 每个时间间隔内最多收集多少个 timer 类型点, 0 表示不限制
-            emit_interval: 最多等待多长时间必须打点
-            ratio: store 和 timer 类型采样率，比如 0.1 表示只有 10% 的点会留下
-            debug: 是否打印调试日志
-            add_hostname: 是否添加 hostname 作为 tag
-            max_points: 本地 buffer 最多累计多少个点
+        """Args:
+        influxdb: influxdb 2.x client 实例
+        bucket: 写入的 bucket
+        org: 所属 org
+        batch_size: 打点的批次大小
+        max_timer_seq: 每个时间间隔内最多收集多少个 timer 类型点, 0 表示不限制
+        emit_interval: 最多等待多长时间必须打点
+        ratio: store 和 timer 类型采样率，比如 0.1 表示只有 10% 的点会留下
+        debug: 是否打印调试日志
+        add_hostname: 是否添加 hostname 作为 tag
+        max_points: 本地 buffer 最多累计多少个点
         """
         self.pending_points = queue.Queue()
         self.batch_size = batch_size
@@ -86,8 +85,7 @@ class MetricsEmitter:
         return f"{p['measurement']}-{sorted(p['tags'].items())}-{p['time']}"
 
     def _make_time_to_ns(self, _time):
-        """
-        将时间转换为 ns 级别的时间戳，补足长度 19 位
+        """将时间转换为 ns 级别的时间戳，补足长度 19 位
         Args:
             _time:
 
@@ -99,12 +97,11 @@ class MetricsEmitter:
         return int(str(_time) + random_str)
 
     def _accumulate_points(self, points):
-        """
-        对于处于同一个 key 的点做聚合
+        """对于处于同一个 key 的点做聚合
 
-          - 对于 counter 类型，同一个 key 的值(_count)可以累加
-          - 对于 store 类型，不做任何操作，influxdb 会自行覆盖
-          - 对于 timer 类型，通过添加一个 _seq 值来区分每个不同的点
+        - 对于 counter 类型，同一个 key 的值(_count)可以累加
+        - 对于 store 类型，不做任何操作，influxdb 会自行覆盖
+        - 对于 timer 类型，通过添加一个 _seq 值来区分每个不同的点
         """
         counters = {}  # 临时保留 counter 类型的值
         timer_seqs = Counter()  # 记录不同 key 的 timer 序列号
@@ -144,9 +141,7 @@ class MetricsEmitter:
         return new_points
 
     def _get_ready_emit(self, force=False):
-        """
-        把当前 pending 的值做聚合并返回
-        """
+        """把当前 pending 的值做聚合并返回"""
         if self.debug:
             log.info("got %s raw points", self.pending_points.qsize())
 
@@ -168,8 +163,7 @@ class MetricsEmitter:
         return points
 
     def emit(self, point=None, force=False):
-        """
-        1. 添加新点到 pending
+        """1. 添加新点到 pending
         2. 如果符合条件，尝试聚合并打点
         3. 更新打点时间
 
@@ -183,8 +177,8 @@ class MetricsEmitter:
         # 判断是否需要提交点 1、数量 2、间隔 3、强力打点
         if not (
             force
-            or self.pending_points.qsize() >= self.max_points  # noqa: W503
-            or time.time() - self.last_emit_ts > self.emit_interval  # noqa: W503
+            or self.pending_points.qsize() >= self.max_points
+            or time.time() - self.last_emit_ts > self.emit_interval
         ):
             return
 
@@ -223,9 +217,7 @@ class MetricsEmitter:
             log.exception(e)
 
     def make_point(self, measurement, tags: dict, fields: dict, timestamp=None):
-        """
-        默认的时间戳是"秒"级别的
-        """
+        """默认的时间戳是"秒"级别的"""
         assert measurement, "measurement can't be null"
         tags = tags.copy() if tags else {}
         for tagk, tagv in self.default_tags.items():
@@ -253,9 +245,7 @@ class MetricsEmitter:
         tags: dict = None,
         timestamp: int = None,
     ):
-        """
-        counter 不能被覆盖
-        """
+        """Counter 不能被覆盖"""
         tags = tags.copy() if tags else {}
         if key is not None:
             tags["_key"] = key
@@ -345,8 +335,7 @@ def init(
     timeout=22000,
     **kwargs,
 ):
-    """
-    打点监控初始化
+    """打点监控初始化
     Args:
         influxdb_url: influxdb 2.x 地址, 如 http://localhost:8086
         influxdb_token: 访问令牌
@@ -443,8 +432,7 @@ def emit_any(
     measurement: str = None,
     timestamp=None,
 ):
-    """
-    原生的打点，不进行额外的处理
+    """原生的打点，不进行额外的处理
     Args:
         tags: influxdb的tag的字段和值
         fields: influxdb的field的字段和值
@@ -473,8 +461,7 @@ def emit_counter(
     measurement: str = None,
     timestamp: int = None,
 ):
-    """
-    聚合打点，即会将一段时间内的点求和，然后打一个点数和
+    """聚合打点，即会将一段时间内的点求和，然后打一个点数和
     Args:
         key: 与点绑定的key值
         count: 点数
@@ -504,8 +491,7 @@ def emit_timer(
     measurement: str = None,
     timestamp=None,
 ):
-    """
-    时间打点，用于监控程序的运行时长等，每个duration一个点，不会被覆盖
+    """时间打点，用于监控程序的运行时长等，每个duration一个点，不会被覆盖
     Args:
         key: 与点绑定的key值
         duration: 时长
@@ -535,8 +521,7 @@ def emit_store(
     measurement: str = None,
     timestamp=None,
 ):
-    """
-    直接打点，不进行额外的处理
+    """直接打点，不进行额外的处理
     Args:
         key: 与点绑定的key值
         value: 点的值
@@ -558,8 +543,7 @@ def emit_store(
 
 
 def flush():
-    """
-    强刷点到influxdb
+    """强刷点到influxdb
     Returns:
 
     """
@@ -569,8 +553,7 @@ def flush():
 
 
 def close():
-    """
-    关闭并清空，允许同一爬虫在同进程内重新初始化
+    """关闭并清空，允许同一爬虫在同进程内重新初始化
     Returns:
 
     """

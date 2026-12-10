@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2022/9/7 4:11 PM
+"""Created on 2022/9/7 4:11 PM
 ---------
 @summary:
 ---------
@@ -12,7 +10,7 @@ import json
 import os
 import re
 from collections import defaultdict
-from typing import Union, List
+from typing import List, Union
 
 try:
     from typing import Literal  # python >= 3.8
@@ -20,10 +18,16 @@ except ImportError:  # python <3.8
     from typing_extensions import Literal
 
 
-from playwright.sync_api import Page, BrowserContext, ViewportSize, ProxySettings
-from playwright.sync_api import Playwright, Browser
-from playwright.sync_api import Response
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import (
+    Browser,
+    BrowserContext,
+    Page,
+    Playwright,
+    ProxySettings,
+    Response,
+    ViewportSize,
+    sync_playwright,
+)
 
 from feapder.utils import tools
 from feapder.utils.log import log
@@ -39,19 +43,17 @@ class PlaywrightDriver(WebDriver):
         driver_type: Literal["chromium", "firefox", "webkit"] = "chromium",
         url_regexes: list = None,
         save_all: bool = False,
-        **kwargs
+        **kwargs,
     ):
+        """Args:
+        page_on_event_callback: page.on() 事件的回调 如 page_on_event_callback={"dialog": lambda dialog: dialog.accept()}
+        storage_state_path: 保存浏览器状态的路径
+        driver_type: 浏览器类型 chromium, firefox, webkit
+        url_regexes: 拦截接口，支持正则，数组类型
+        save_all: 是否保存所有拦截的接口, 默认只保存最后一个
+        **kwargs:
         """
-
-        Args:
-            page_on_event_callback: page.on() 事件的回调 如 page_on_event_callback={"dialog": lambda dialog: dialog.accept()}
-            storage_state_path: 保存浏览器状态的路径
-            driver_type: 浏览器类型 chromium, firefox, webkit
-            url_regexes: 拦截接口，支持正则，数组类型
-            save_all: 是否保存所有拦截的接口, 默认只保存最后一个
-            **kwargs:
-        """
-        super(PlaywrightDriver, self).__init__(**kwargs)
+        super().__init__(**kwargs)
         self.driver: Playwright = None
         self.browser: Browser = None
         self.context: BrowserContext = None
@@ -141,8 +143,7 @@ class PlaywrightDriver(WebDriver):
         return True
 
     def format_context_proxy(self, proxy) -> ProxySettings:
-        """
-        Args:
+        """Args:
             proxy: username:password@ip:port / ip:port
         Returns:
             {
@@ -152,7 +153,6 @@ class PlaywrightDriver(WebDriver):
             }
             server: http://ip:port or socks5://ip:port. Short form ip:port is considered an HTTP proxy.
         """
-
         if "@" in proxy:
             certification, _proxy = proxy.split("@")
             username, password = certification.split(":")
@@ -192,8 +192,7 @@ class PlaywrightDriver(WebDriver):
 
     @cookies.setter
     def cookies(self, val: Union[dict, List[dict]]):
-        """
-        设置cookie
+        """设置cookie
         Args:
             val: List[{name: str, value: str, url: Union[str, NoneType], domain: Union[str, NoneType], path: Union[str, NoneType], expires: Union[float, NoneType], httpOnly: Union[bool, NoneType], secure: Union[bool, NoneType], sameSite: Union["Lax", "None", "Strict", NoneType]}]
 
@@ -243,8 +242,7 @@ class PlaywrightDriver(WebDriver):
         return self._cache_data.get(url_regex)
 
     def get_all_response(self, url_regex) -> List[InterceptResponse]:
-        """
-        获取所有匹配的响应, 仅在save_all=True时有效
+        """获取所有匹配的响应, 仅在save_all=True时有效
         Args:
             url_regex:
 
@@ -264,8 +262,7 @@ class PlaywrightDriver(WebDriver):
         )
 
     def get_all_text(self, url_regex):
-        """
-        获取所有匹配的响应文本, 仅在save_all=True时有效
+        """获取所有匹配的响应文本, 仅在save_all=True时有效
         Args:
             url_regex:
 
@@ -284,8 +281,7 @@ class PlaywrightDriver(WebDriver):
         )
 
     def get_all_json(self, url_regex):
-        """
-        获取所有匹配的响应json, 仅在save_all=True时有效
+        """获取所有匹配的响应json, 仅在save_all=True时有效
         Args:
             url_regex:
 

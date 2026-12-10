@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2021/3/18 12:39 上午
 ---------
@@ -8,8 +7,9 @@ Created on 2021/3/18 12:39 上午
 @email: boris_liu@foxmail.com
 """
 
-from feapder.pipelines import BasePipeline
 from typing import Dict, List, Tuple
+
+from feapder.pipelines import BasePipeline
 
 
 class Pipeline(BasePipeline):

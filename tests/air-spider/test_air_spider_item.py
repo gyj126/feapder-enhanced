@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2021-03-30 10:27:21
 ---------
@@ -19,9 +18,9 @@ class TestAirSpiderItem(feapder.AirSpider):
         MYSQL_USER_NAME="feapder",
         MYSQL_USER_PASS="feapder123",
         ITEM_FILTER_ENABLE=True,  # item 去重
-        ITEM_FILTER_SETTING = dict(
+        ITEM_FILTER_SETTING=dict(
             filter_type=4  # 永久去重（BloomFilter） = 1 、内存去重（MemoryFilter） = 2、 临时去重（ExpireFilter）= 3、轻量去重（LiteFilter）= 4
-        )
+        ),
     )
 
     def start_requests(self):

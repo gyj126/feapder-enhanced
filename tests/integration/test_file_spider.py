@@ -1,7 +1,7 @@
 import json
 import threading
-from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -81,8 +81,13 @@ def test_download_then_dedup_across_tasks(task_table, file_server, mysql_db, tmp
     assert (stats.success, stats.fail, stats.total) == (2, 0, 2)
     assert sorted(hits) == ["/a.pdf", "/b.pdf"]
     # 默认文件名为 {序号}_{原文件名md5}{扩展名}
-    assert [p.parent == tmp_path / "1" and p.suffix for p in map(Path, result)] == [".pdf"] * 2
-    assert sorted(Path(p).read_bytes() for p in result) == [b"content of /a.pdf", b"content of /b.pdf"]
+    assert [p.parent == tmp_path / "1" and p.suffix for p in map(Path, result)] == [
+        ".pdf"
+    ] * 2
+    assert sorted(Path(p).read_bytes() for p in result) == [
+        b"content of /a.pdf",
+        b"content of /b.pdf",
+    ]
 
     task_id, result, stats = run_task(2, task_table, tmp_path)
 
@@ -91,4 +96,7 @@ def test_download_then_dedup_across_tasks(task_table, file_server, mysql_db, tmp
     # 去重命中计入 success
     assert (stats.success, stats.fail, stats.total) == (1, 0, 1)
     assert result == first_result[:1]
-    assert mysql_db.find("SELECT id, state FROM file_task ORDER BY id") == [(1, 1), (2, 1)]
+    assert mysql_db.find("SELECT id, state FROM file_task ORDER BY id") == [
+        (1, 1),
+        (2, 1),
+    ]

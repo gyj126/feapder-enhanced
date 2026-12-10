@@ -71,7 +71,6 @@ feapder create -s first_spider
 创建后的爬虫代码如下：
 
 ```python
-
 import feapder
 
 
@@ -85,7 +84,6 @@ class FirstSpider(feapder.AirSpider):
 
 if __name__ == "__main__":
     FirstSpider().start()
-
 ```
 
 直接运行，打印如下：

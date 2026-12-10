@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2021-03-02 23:38:24
 ---------
@@ -7,10 +6,9 @@ Created on 2021-03-02 23:38:24
 @author: Boris
 """
 
-from feapder import ArgumentParser
-from feapder import BatchSpider
-
 from spiders import *
+
+from feapder import ArgumentParser, BatchSpider
 
 
 def batch_spider_integration_test(args):
@@ -23,7 +21,11 @@ def batch_spider_integration_test(args):
         batch_record_table="batch_spider_integration_batch_record",  # mysql中的批次记录表
         batch_name="批次爬虫集成测试",  # 批次名字
         batch_interval=7,  # 批次时间 天为单位 若为小时 可写 1 / 24
-        task_keys=["id", "url", "parser_name"],  # 集成批次爬虫，需要将批次爬虫的名字取出来，任务分发时才知道分发到哪个模板上
+        task_keys=[
+            "id",
+            "url",
+            "parser_name",
+        ],  # 集成批次爬虫，需要将批次爬虫的名字取出来，任务分发时才知道分发到哪个模板上
         redis_key="feapder:test_batch_spider_integration",  # redis中存放request等信息的根key
         task_state="state",  # mysql中任务状态字段
     )

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2023-06-09 20:26:29
 ---------
@@ -7,10 +6,9 @@ Created on 2023-06-09 20:26:29
 @author: Boris
 """
 
-import feapder
-
 from spiders import *
 
+import feapder
 
 if __name__ == "__main__":
     test_debugger.TestDebugger.to_DebugSpider(

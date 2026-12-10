@@ -160,7 +160,7 @@ BatchSpider除了支持Spider的[任务防丢机制](source_code/Spider进阶?id
 
 ```python
 # 每个请求最大重试次数
-SPIDER_MAX_RETRY_TIMES = 100 
+SPIDER_MAX_RETRY_TIMES = 100
 # 重新尝试失败的requests 当requests重试次数超过允许的最大重试次数算失败
 RETRY_FAILED_REQUESTS = False
 # 保存失败的request
@@ -206,15 +206,14 @@ RequestBuffer 为任务入库前缓冲的buffer，ItemBuffer为数据入库前�
 ```python
 # 爬虫相关
 # COLLECTOR
-COLLECTOR_SLEEP_TIME = 1 # 从任务队列中获取任务到内存队列的间隔
-COLLECTOR_TASK_COUNT = 10 # 每次获取任务数量
+COLLECTOR_SLEEP_TIME = 1  # 从任务队列中获取任务到内存队列的间隔
+COLLECTOR_TASK_COUNT = 10  # 每次获取任务数量
 
 # SPIDER
-SPIDER_THREAD_COUNT = 1 # 爬虫并发数
-SPIDER_SLEEP_TIME = 0 # 下载时间间隔（解析完一个response后休眠时间）
-SPIDER_MAX_RETRY_TIMES = 100 # 每个请求最大重试次数
+SPIDER_THREAD_COUNT = 1  # 爬虫并发数
+SPIDER_SLEEP_TIME = 0  # 下载时间间隔（解析完一个response后休眠时间）
+SPIDER_MAX_RETRY_TIMES = 100  # 每个请求最大重试次数
 # 是否主动执行添加 设置为False 需要手动调用start_monitor_task，适用于多进程情况下
-
 ```
 
 COLLECTOR 为从任务队列中取任务到内存队列的线程，SPIDER为实际采集的线程

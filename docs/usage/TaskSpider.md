@@ -42,7 +42,7 @@ class TaskSpiderTest(feapder.TaskSpider):
         MYSQL_USER_NAME="feapder",
         MYSQL_USER_PASS="feapder123",
     )
-    
+
     def add_task(self):
         # 加种子任务 框架会调用这个函数，方便往redis里塞任务，但不能写成死循环。实际业务中可以自己写个脚本往redis里塞任务
         self._redisdb.zadd(self._task_table, {"id": 1, "url": "https://www.baidu.com"})
@@ -60,16 +60,17 @@ class TaskSpiderTest(feapder.TaskSpider):
 
         # mysql 需要更新任务状态为做完 即 state=1
         # yield self.update_task_batch(request.task_id)
-        
+
+
 def start(args):
     """
     用mysql做种子表
     """
     spider = TaskSpiderTest(
-        task_table="spider_task", # 任务表名
-        task_keys=["id", "url"], # 表里查询的字段
-        redis_key="test:task_spider", # redis里做任务队列的key
-        keep_alive=True, # 是否常驻
+        task_table="spider_task",  # 任务表名
+        task_keys=["id", "url"],  # 表里查询的字段
+        redis_key="test:task_spider",  # redis里做任务队列的key
+        keep_alive=True,  # 是否常驻
     )
     if args == 1:
         spider.start_monitor_task()
@@ -82,11 +83,11 @@ def start2(args):
     用redis做种子表
     """
     spider = TaskSpiderTest(
-        task_table="spider_task2", # 任务表名
-        task_table_type="redis", # 任务表类型为redis
-        redis_key="test:task_spider", # redis里做任务队列的key
-        keep_alive=True, # 是否常驻
-        use_mysql=False, # 若用不到mysql，可以不使用
+        task_table="spider_task2",  # 任务表名
+        task_table_type="redis",  # 任务表类型为redis
+        redis_key="test:task_spider",  # redis里做任务队列的key
+        keep_alive=True,  # 是否常驻
+        use_mysql=False,  # 若用不到mysql，可以不使用
     )
     if args == 1:
         spider.start_monitor_task()
@@ -97,8 +98,12 @@ def start2(args):
 if __name__ == "__main__":
     parser = ArgumentParser(description="测试TaskSpider")
 
-    parser.add_argument("--start", type=int, nargs=1, help="用mysql做种子表 (1|2）", function=start)
-    parser.add_argument("--start2", type=int, nargs=1, help="用redis做种子表 (1|2）", function=start2)
+    parser.add_argument(
+        "--start", type=int, nargs=1, help="用mysql做种子表 (1|2）", function=start
+    )
+    parser.add_argument(
+        "--start2", type=int, nargs=1, help="用redis做种子表 (1|2）", function=start2
+    )
 
     parser.start()
 

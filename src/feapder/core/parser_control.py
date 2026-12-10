@@ -1,12 +1,11 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2017-01-03 16:06
+"""Created on 2017-01-03 16:06
 ---------
 @summary: parser 控制类
 ---------
 @author: Boris
 @email: boris_liu@foxmail.com
 """
+
 import inspect
 import random
 import threading
@@ -26,8 +25,7 @@ from feapder.utils.log import log
 
 
 def fetch(request, parser):
-    """
-    执行下载中间件并获取响应
+    """执行下载中间件并获取响应
 
     download_midware 有四种形态：callable、方法名字符串、两者的列表/元组、False（禁用）。
     中间件可返回 request，也可返回 (request, response) 二元组表示自己已完成下载。
@@ -66,9 +64,7 @@ def fetch(request, parser):
 
         if not isinstance(request_temp, Request):
             raise Exception(
-                "download_midware need return a request, but received type: {}".format(
-                    type(request_temp)
-                )
+                f"download_midware need return a request, but received type: {type(request_temp)}"
             )
         if response is None:
             response = (
@@ -87,8 +83,7 @@ def fetch(request, parser):
 
 
 def validate_response(request, parser, response):
-    """
-    校验响应，request.validate 优先于 parser.validate
+    """校验响应，request.validate 优先于 parser.validate
 
     @return: validate 的返回值，False 表示丢弃该请求
     """
@@ -120,7 +115,7 @@ class ParserControl(threading.Thread):
     _hook_parsers = set()
 
     def __init__(self, collector, redis_key, request_buffer, item_buffer):
-        super(ParserControl, self).__init__()
+        super().__init__()
         self._parsers = []
         self._collector = collector
         self._redis_key = redis_key
@@ -229,7 +224,8 @@ class ParserControl(threading.Thread):
 
                     if results and not isinstance(results, Iterable):
                         raise Exception(
-                            "%s.%s返回值必须可迭代" % (parser.name, request.callback or "parse")
+                            "%s.%s返回值必须可迭代"
+                            % (parser.name, request.callback or "parse")
                         )
 
                     # 标识上一个result是什么
@@ -261,7 +257,9 @@ class ParserControl(threading.Thread):
                             del_request_redis_after_item_to_db = True
 
                         elif callable(result):  # result为可执行的无参函数
-                            if result_type == 2:  # item 的 callback，buffer里的item均入库后再执行
+                            if (
+                                result_type == 2
+                            ):  # item 的 callback，buffer里的item均入库后再执行
                                 self._item_buffer.put_item(result)
                                 del_request_redis_after_item_to_db = True
 
@@ -273,9 +271,11 @@ class ParserControl(threading.Thread):
                             function_name = "{}.{}".format(
                                 parser.name,
                                 (
-                                    request.callback
-                                    and callable(request.callback)
-                                    and getattr(request.callback, "__name__")
+                                    (
+                                        request.callback
+                                        and callable(request.callback)
+                                        and request.callback.__name__
+                                    )
                                     or request.callback
                                 )
                                 or "parse",
@@ -302,7 +302,9 @@ class ParserControl(threading.Thread):
                             ParserControl.PAESERS_EXCEPTION, parser.name
                         )
 
-                    if setting.LOG_LEVEL == "DEBUG":  # 只有debug模式下打印， 超时的异常篇幅太多
+                    if (
+                        setting.LOG_LEVEL == "DEBUG"
+                    ):  # 只有debug模式下打印， 超时的异常篇幅太多
                         log.exception(e)
 
                     log.error(
@@ -315,9 +317,11 @@ class ParserControl(threading.Thread):
                         % (
                             parser.name,
                             (
-                                request.callback
-                                and callable(request.callback)
-                                and getattr(request.callback, "__name__")
+                                (
+                                    request.callback
+                                    and callable(request.callback)
+                                    and request.callback.__name__
+                                )
                                 or request.callback
                             )
                             or "parse",
@@ -354,7 +358,9 @@ class ParserControl(threading.Thread):
                             request.retry_times + 1 > setting.SPIDER_MAX_RETRY_TIMES
                             or request.is_abandoned
                         ):
-                            self.__class__.incr_task_status_count(failed=1)  # 记录失败任务数
+                            self.__class__.incr_task_status_count(
+                                failed=1
+                            )  # 记录失败任务数
 
                             # 处理failed_request的返回值 request 或 func
                             results = parser.failed_request(request, response, e) or [
@@ -453,17 +459,13 @@ class ParserControl(threading.Thread):
                 time.sleep(setting.SPIDER_SLEEP_TIME)
 
     def record_download_status(self, status, spider):
-        """
-        记录html等文档下载状态
+        """记录html等文档下载状态
         @return:
         """
-
         metrics.emit_counter(f"{spider}:{status}", 1, classify="document")
 
     def record_response_metrics(self, response, spider):
-        """
-        记录响应状态码分布与请求耗时，监控异常不影响抓取主流程
-        """
+        """记录响应状态码分布与请求耗时，监控异常不影响抓取主流程"""
         if response is None:
             return
         try:
@@ -484,9 +486,7 @@ class ParserControl(threading.Thread):
 
     @staticmethod
     def abandon_invalid_request(request, response):
-        """
-        validate 返回 False 时丢弃请求，返回传给 failed_request 的异常
-        """
+        """Validate 返回 False 时丢弃请求，返回传给 failed_request 的异常"""
         request.is_abandoned = True
         request.error_msg = "validate返回False, 请求被丢弃"
         request.response = str(response)
@@ -504,8 +504,7 @@ class ParserControl(threading.Thread):
     def put_failed_results(
         self, parser, request, results, request_redis, used_download_midware_enable
     ):
-        """
-        处理 failed_request 的返回值
+        """处理 failed_request 的返回值
         @return: 是否有 item 入库，有则 request_redis 需跟随 item 删除
         """
         if not isinstance(results, Iterable):
@@ -548,8 +547,8 @@ class ParserControl(threading.Thread):
             self.__class__._hook_parsers.add(parser)
             if len(inspect.getfullargspec(parser.exception_request).args) == 3:
                 _exception_request = parser.exception_request
-                parser.exception_request = (
-                    lambda request, response, e: _exception_request(request, response)
+                parser.exception_request = lambda request, response, e: (
+                    _exception_request(request, response)
                 )
 
             if len(inspect.getfullargspec(parser.failed_request).args) == 3:
@@ -600,9 +599,7 @@ class AirSpiderParserControl(ParserControl):
                 log.exception(e)
 
     def dispatch_failed_results(self, parser, results):
-        """
-        处理 failed_request 的返回值。AirSpider 无失败队列，返回的 request 重新入队
-        """
+        """处理 failed_request 的返回值。AirSpider 无失败队列，返回的 request 重新入队"""
         if not isinstance(results, Iterable):
             raise Exception("%s.%s返回值必须可迭代" % (parser.name, "failed_request"))
 
@@ -664,7 +661,8 @@ class AirSpiderParserControl(ParserControl):
 
                     if results and not isinstance(results, Iterable):
                         raise Exception(
-                            "%s.%s返回值必须可迭代" % (parser.name, request.callback or "parse")
+                            "%s.%s返回值必须可迭代"
+                            % (parser.name, request.callback or "parse")
                         )
 
                     # 此处判断是request 还是 item
@@ -686,9 +684,11 @@ class AirSpiderParserControl(ParserControl):
                             function_name = "{}.{}".format(
                                 parser.name,
                                 (
-                                    request.callback
-                                    and callable(request.callback)
-                                    and getattr(request.callback, "__name__")
+                                    (
+                                        request.callback
+                                        and callable(request.callback)
+                                        and request.callback.__name__
+                                    )
                                     or request.callback
                                 )
                                 or "parse",
@@ -715,7 +715,9 @@ class AirSpiderParserControl(ParserControl):
                             ParserControl.PAESERS_EXCEPTION, parser.name
                         )
 
-                    if setting.LOG_LEVEL == "DEBUG":  # 只有debug模式下打印， 超时的异常篇幅太多
+                    if (
+                        setting.LOG_LEVEL == "DEBUG"
+                    ):  # 只有debug模式下打印， 超时的异常篇幅太多
                         log.exception(e)
 
                     log.error(
@@ -728,9 +730,11 @@ class AirSpiderParserControl(ParserControl):
                         % (
                             parser.name,
                             (
-                                request.callback
-                                and callable(request.callback)
-                                and getattr(request.callback, "__name__")
+                                (
+                                    request.callback
+                                    and callable(request.callback)
+                                    and request.callback.__name__
+                                )
                                 or request.callback
                             )
                             or "parse",
@@ -763,7 +767,9 @@ class AirSpiderParserControl(ParserControl):
                             request.retry_times + 1 > setting.SPIDER_MAX_RETRY_TIMES
                             or request.is_abandoned
                         ):
-                            self.__class__.incr_task_status_count(failed=1)  # 记录失败任务数
+                            self.__class__.incr_task_status_count(
+                                failed=1
+                            )  # 记录失败任务数
 
                             # 处理failed_request的返回值 request、item 或 func
                             results = parser.failed_request(request, response, e) or []

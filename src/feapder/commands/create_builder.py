@@ -1,12 +1,11 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2021/2/8 11:21 上午
+"""Created on 2021/2/8 11:21 上午
 ---------
 @summary: 生成器
 ---------
 @author: Boris
 @email: boris_liu@foxmail.com
 """
+
 import argparse
 
 from terminal_layout import Fore
@@ -20,7 +19,10 @@ def main():
     spider = argparse.ArgumentParser(description="生成器")
 
     spider.add_argument(
-        "-p", "--project", help="创建项目 如 feapder create -p <project_name>", metavar=""
+        "-p",
+        "--project",
+        help="创建项目 如 feapder create -p <project_name>",
+        metavar="",
     )
     spider.add_argument(
         "-s",
@@ -35,7 +37,10 @@ def main():
         metavar="",
     )
     spider.add_argument(
-        "-t", "--table", help="根据json创建表 如 feapder create -t <table_name>", metavar=""
+        "-t",
+        "--table",
+        help="根据json创建表 如 feapder create -t <table_name>",
+        metavar="",
     )
     spider.add_argument(
         "-init", help="创建__init__.py 如 feapder create -init", action="store_true"
@@ -45,7 +50,9 @@ def main():
     spider.add_argument("-c", "--cookies", help="创建cookie", action="store_true")
     spider.add_argument("--params", help="解析地址中的参数", action="store_true")
     spider.add_argument(
-        "--setting", help="创建全局配置文件" "feapder create --setting", action="store_true"
+        "--setting",
+        help="创建全局配置文件feapder create --setting",
+        action="store_true",
     )
 
     # 指定数据库
@@ -70,7 +77,13 @@ def main():
     if args.item:
         c = Choice(
             "请选择Item类型",
-            ["Item", "Item 支持字典赋值", "UpdateItem", "UpdateItem 支持字典赋值", "KafkaItem table_name为topic名称"],
+            [
+                "Item",
+                "Item 支持字典赋值",
+                "UpdateItem",
+                "UpdateItem 支持字典赋值",
+                "KafkaItem table_name为topic名称",
+            ],
             icon_style=StringStyle(fore=Fore.green),
             selected_style=StringStyle(fore=Fore.green),
         )

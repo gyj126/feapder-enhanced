@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018-12-13 21:08
+"""Created on 2018-12-13 21:08
 ---------
 @summary:
 ---------
@@ -9,9 +7,10 @@ Created on 2018-12-13 21:08
 """
 
 import copy
-from typing import Any, List, Union, Optional, Tuple, Callable
+from typing import Any, Callable, List, Optional, Tuple, Union
 
 from feapder.utils.tools import get_md5
+
 from .bloomfilter import BloomFilter, ScalableBloomFilter
 from .expirefilter import ExpireFilter
 from .litefilter import LiteFilter
@@ -24,8 +23,7 @@ class Dedup:
     LiteFilter = 4
 
     def __init__(self, filter_type: int = BloomFilter, to_md5: bool = True, **kwargs):
-        """
-        去重过滤器 集成BloomFilter、MemoryFilter、ExpireFilter、MemoryLiteFilter
+        """去重过滤器 集成BloomFilter、MemoryFilter、ExpireFilter、MemoryLiteFilter
         Args:
             filter_type: 过滤器类型 BloomFilter
             name: 过滤器名称 该名称会默认以dedup作为前缀 dedup:expire_set:[name]/dedup:bloomfilter:[name]。 默认ExpireFilter name=过期时间; BloomFilter name=dedup:bloomfilter:bloomfilter
@@ -40,7 +38,6 @@ class Dedup:
             error_rate：布隆过滤器的误判率 默认0.00001
             **kwargs:
         """
-
         if filter_type == Dedup.ExpireFilter:
             try:
                 expire_time = kwargs["expire_time"]
@@ -107,21 +104,18 @@ class Dedup:
     def add(
         self, datas: Union[List[Any], Any], skip_check: bool = False
     ) -> Union[List[Any], Any]:
-        """
-        添加数据
+        """添加数据
         @param datas: list / 单个值
         @param skip_check: 是否直接添加，不检查是否存在 适用于bloomfilter，加快add速度
         @return: list / 单个值 (如果数据已存在 返回 0 否则返回 1, 可以理解为是否添加成功)
         """
-
         keys = self._deal_datas(datas)
         is_added = self.dedup.add(keys, skip_check)
 
         return is_added
 
     def get(self, datas: Union[List[Any], Any]) -> Union[List[Any], Any]:
-        """
-        检查数据是否存在
+        """检查数据是否存在
         @param datas: list / 单个值
         @return: list / 单个值 （存在返回1 不存在返回0)
         """
@@ -135,17 +129,15 @@ class Dedup:
         datas: List[Any],
         *,
         datas_fingerprints: Optional[List] = None,
-        callback: Callable[[Any], None] = None
+        callback: Callable[[Any], None] = None,
     ) -> Union[Tuple[List[Any], List[Any]], List[Any]]:
-        """
-        过滤掉已存在的数据
+        """过滤掉已存在的数据
         *** 直接修改原来的数据 使用完此方法后 datas, datas_fingerprints 里面的值为去重后的数据
         @param datas_fingerprints: 数据的唯一指纹 列表
         @param datas: 数据 列表
         @param callback: 数据已存在时的回调 callback(data)
         @return: None
         """
-
         is_exists = self.get(datas_fingerprints or datas)
 
         dedup_datas = []
@@ -168,16 +160,15 @@ class Dedup:
             datas.extend(dedup_datas)
             return datas, datas_fingerprints
 
-        else:
-            while is_exists:
-                data = datas.pop(0)
-                is_exist = is_exists.pop(0)
+        while is_exists:
+            data = datas.pop(0)
+            is_exist = is_exists.pop(0)
 
-                if not is_exist:
-                    dedup_datas.append(data)
-                else:
-                    if callback:
-                        callback(data)
+            if not is_exist:
+                dedup_datas.append(data)
+            else:
+                if callback:
+                    callback(data)
 
-            datas.extend(dedup_datas)
-            return datas
+        datas.extend(dedup_datas)
+        return datas

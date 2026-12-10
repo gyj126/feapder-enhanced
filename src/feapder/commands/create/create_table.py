@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018-08-28 17:38:43
+"""Created on 2018-08-28 17:38:43
 ---------
 @summary: 根据json生成表
 ---------
@@ -55,8 +53,7 @@ class CreateTable:
         return key_type
 
     def get_data(self):
-        """
-        @summary: 从控制台读取多行
+        """@summary: 从控制台读取多行
         ---------
         ---------
         @result:
@@ -99,11 +96,7 @@ class CreateTable:
 
             # comment = input("%s : %s  -> comment：" % (key, key_type))
 
-            other_key += (
-                "`{key}` {key_type} COMMENT '{comment}',\n                ".format(
-                    key=key, key_type=key_type, comment=comment
-                )
-            )
+            other_key += f"`{key}` {key_type} COMMENT '{comment}',\n                "
 
         print("\n")
 
@@ -116,7 +109,7 @@ class CreateTable:
                     )
                 )
                 break
-            elif yes == "n":
+            if yes == "n":
                 break
 
         print("\n")
@@ -124,7 +117,9 @@ class CreateTable:
         while True:
             yes = input("是否设置唯一索引（y/n）:")
             if yes == "y":
-                unique = input("请设置唯一索引, 多个逗号间隔\n等待输入：\n").replace("，", ",")
+                unique = input("请设置唯一索引, 多个逗号间隔\n等待输入：\n").replace(
+                    "，", ","
+                )
                 if unique:
                     unique = "UNIQUE `idx` USING BTREE (`%s`) comment ''," % "`,`".join(
                         unique.split(",")
@@ -141,9 +136,9 @@ class CreateTable:
             unique=unique,
         )
         print(sql)
-        result=self._db.execute(sql)
+        result = self._db.execute(sql)
         # 建立表成功。受影响的行数为 0，因此返回0
-        if result==0:
+        if result == 0:
             print("\n%s 创建成功" % table_name)
             print("注意手动检查下字段类型，确保无误！！！")
         else:

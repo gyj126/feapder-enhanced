@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2020/4/22 12:05 AM
+"""Created on 2020/4/22 12:05 AM
 ---------
 @summary: 基于内存队列的爬虫，不支持分布式
 ---------
@@ -25,17 +23,16 @@ class AirSpider(BaseParser, TailThread):
     __custom_setting__ = {}
 
     def __init__(self, thread_count=None):
-        """
-        基于内存队列的爬虫，不支持分布式
+        """基于内存队列的爬虫，不支持分布式
         :param thread_count: 线程数
         """
-        super(AirSpider, self).__init__()
+        super().__init__()
 
         for key, value in self.__class__.__custom_setting__.items():
             setattr(setting, key, value)
 
         if thread_count:
-            setattr(setting, "SPIDER_THREAD_COUNT", thread_count)
+            setting.SPIDER_THREAD_COUNT = thread_count
         self._thread_count = setting.SPIDER_THREAD_COUNT
 
         self._memory_db = MemoryDB()
@@ -60,7 +57,9 @@ class AirSpider(BaseParser, TailThread):
             self._request_buffer.put_request(request, ignore_max_size=False)
 
     def all_thread_is_done(self):
-        for i in range(3):  # 降低偶然性, 因为各个环节不是并发的，很有可能当时状态为假，但检测下一条时该状态为真。一次检测很有可能遇到这种偶然性
+        for i in range(
+            3
+        ):  # 降低偶然性, 因为各个环节不是并发的，很有可能当时状态为假，但检测下一条时该状态为真。一次检测很有可能遇到这种偶然性
             # 检测 parser_control 状态
             for parser_control in self._parser_controls:
                 if not parser_control.is_not_task():
@@ -139,9 +138,7 @@ class AirSpider(BaseParser, TailThread):
             metrics.close()
 
     def join(self, timeout=None):
-        """
-        重写线程的join
-        """
+        """重写线程的join"""
         if not self._started.is_set():
             return
 

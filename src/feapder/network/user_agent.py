@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2016-12-28 17:55
+"""Created on 2016-12-28 17:55
 ---------
 @summary:
 ---------
@@ -737,7 +735,7 @@ USER_AGENTS = {
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/101.0.4951.64 Safari/537.36",
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/103.0.0.0 Safari/537.36",
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.0.0 Safari/537.36",
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.5163.147 Safari/537.36"
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/108.0.5163.147 Safari/537.36",
     ],
     "opera": [
         "Opera/9.80 (X11; Linux i686; Ubuntu/14.10) Presto/2.12.388 Version/12.16",
@@ -1059,8 +1057,6 @@ def get(ua_type: str = None):
     if not ua_type:
         ua_type = random.choice(list(USER_AGENTS.keys()))
     elif ua_type not in USER_AGENTS:
-        raise ValueError(
-            "ua_type error, expect one of {}".format(list(USER_AGENTS.keys()))
-        )
+        raise ValueError(f"ua_type error, expect one of {list(USER_AGENTS.keys())}")
 
     return random.choice(USER_AGENTS[ua_type])

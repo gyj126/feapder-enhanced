@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018-06-19 17:17
+"""Created on 2018-06-19 17:17
 ---------
 @summary: item 管理器， 负责缓冲添加到数据库中的item， 由该manager统一添加。防止多线程同时访问数据库
 ---------
@@ -30,7 +28,7 @@ class ItemBuffer(threading.Thread):
 
     def __init__(self, redis_key, task_table=None):
         if not hasattr(self, "_table_item"):
-            super(ItemBuffer, self).__init__()
+            super().__init__()
 
             self._thread_stop = False
             self._is_adding_to_db = False
@@ -63,7 +61,7 @@ class ItemBuffer(threading.Thread):
 
             if setting.ITEM_FILTER_ENABLE and not self.__class__.dedup:
                 if setting.ITEM_FILTER_SETTING.get(
-                        "filter_type"
+                    "filter_type"
                 ) == Dedup.BloomFilter or setting.ITEM_FILTER_SETTING.get("name"):
                     self.__class__.dedup = Dedup(
                         to_md5=False, **setting.ITEM_FILTER_SETTING
@@ -92,7 +90,9 @@ class ItemBuffer(threading.Thread):
         for pipeline_path in setting.ITEM_PIPELINES:
             pipeline = tools.import_cls(pipeline_path)()
             if not isinstance(pipeline, BasePipeline):
-                raise ValueError(f"{pipeline_path} 需继承 feapder.pipelines.BasePipeline")
+                raise ValueError(
+                    f"{pipeline_path} 需继承 feapder.pipelines.BasePipeline"
+                )
             pipelines.append(pipeline)
 
         return pipelines
@@ -178,8 +178,7 @@ class ItemBuffer(threading.Thread):
         return self._is_adding_to_db
 
     def __dedup_items(self, items, items_fingerprints):
-        """
-        去重
+        """去重
         @param items:
         @param items_fingerprints:
         @return: 返回去重后的items, items_fingerprints
@@ -215,8 +214,7 @@ class ItemBuffer(threading.Thread):
         return dedup_items, dedup_items_fingerprints
 
     def __pick_items(self, items, is_update_item=False):
-        """
-        将每个表之间的数据分开 拆分后 原items为空
+        """将每个表之间的数据分开 拆分后 原items为空
         @param items:
         @param is_update_item:
         @return: 表名与数据的字典
@@ -246,28 +244,34 @@ class ItemBuffer(threading.Thread):
 
         return datas_dict
 
-    def __export_to_db(self, table, datas, is_update=False, update_keys=(), used_pipelines=None):
+    def __export_to_db(
+        self, table, datas, is_update=False, update_keys=(), used_pipelines=None
+    ):
         pipelines = used_pipelines or self._pipelines  # 优先采用指定的pipelines
         for pipeline in pipelines:
             if is_update:
                 if table == self._task_table and not isinstance(
-                        pipeline, MysqlPipeline
+                    pipeline, MysqlPipeline
                 ):
                     continue
 
                 if not pipeline.update_items(table, datas, update_keys=update_keys):
-                    log.error(f"{pipeline.__class__.__name__} 更新数据失败. table: {table}")
+                    log.error(
+                        f"{pipeline.__class__.__name__} 更新数据失败. table: {table}"
+                    )
                     return False
 
             else:
                 if not pipeline.save_items(table, datas):
-                    log.error(f"{pipeline.__class__.__name__} 保存数据失败. table: {table}")
+                    log.error(
+                        f"{pipeline.__class__.__name__} 保存数据失败. table: {table}"
+                    )
                     return False
 
         # 若是任务表, 且上面的pipeline里没mysql，则需调用mysql更新任务
         if not self._have_mysql_pipeline and is_update and table == self._task_table:
             if not self.mysql_pipeline.update_items(
-                    table, datas, update_keys=update_keys
+                table, datas, update_keys=update_keys
             ):
                 log.error(
                     f"{self.mysql_pipeline.__class__.__name__} 更新数据失败. table: {table}"
@@ -278,7 +282,7 @@ class ItemBuffer(threading.Thread):
         return True
 
     def __add_item_to_db(
-            self, items, update_items, requests, callbacks, items_fingerprints
+        self, items, update_items, requests, callbacks, items_fingerprints
     ):
         export_success = True
         self._is_adding_to_db = True
@@ -297,7 +301,9 @@ class ItemBuffer(threading.Thread):
             table, datas = items_dict.popitem()
             used_pipelines = self._item_pipelines.get(table)
 
-            log.debug(f"item批量入库 表名: {table} datas: {tools.dumps_json(datas, indent=None)}")
+            log.debug(
+                f"item批量入库 表名: {table} datas: {tools.dumps_json(datas, indent=None)}"
+            )
 
             if not self.__export_to_db(table, datas, used_pipelines=used_pipelines):
                 export_success = False
@@ -308,11 +314,17 @@ class ItemBuffer(threading.Thread):
             table, datas = update_items_dict.popitem()
             used_pipelines = self._item_pipelines.get(table)
 
-            log.debug(f"item批量更新 表名: {table} datas: {tools.dumps_json(datas, indent=None)}")
+            log.debug(
+                f"item批量更新 表名: {table} datas: {tools.dumps_json(datas, indent=None)}"
+            )
 
             update_keys = self._item_update_keys.get(table)
             if not self.__export_to_db(
-                    table, datas, is_update=True, update_keys=update_keys, used_pipelines=used_pipelines
+                table,
+                datas,
+                is_update=True,
+                update_keys=update_keys,
+                used_pipelines=used_pipelines,
             ):
                 export_success = False
                 failed_items["update"].append(
@@ -348,7 +360,9 @@ class ItemBuffer(threading.Thread):
                     if requests:
                         self.redis_db.zrem(self._table_request, requests)
 
-                    log.error(f"入库超过最大重试次数，不再重试，数据记录到redis {self._table_failed_items}")
+                    log.error(
+                        f"入库超过最大重试次数，不再重试，数据记录到redis {self._table_failed_items}"
+                    )
                 self.export_retry_times = 0
 
             else:
@@ -389,8 +403,7 @@ class ItemBuffer(threading.Thread):
         self._is_adding_to_db = False
 
     def metric_datas(self, table, datas):
-        """
-        打点 记录总条数及每个key情况
+        """打点 记录总条数及每个key情况
         @param table: 表名
         @param datas: 数据 列表
         @return:

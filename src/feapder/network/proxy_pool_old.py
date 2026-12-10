@@ -1,7 +1,5 @@
-# coding:utf8
-"""
-代理池
-"""
+"""代理池"""
+
 import datetime
 import json
 import os
@@ -24,21 +22,20 @@ if not os.path.exists(proxy_path):
 
 
 def get_proxies_by_host(host, port):
-    proxy_id = "{}:{}".format(host, port)
+    proxy_id = f"{host}:{port}"
     return get_proxies_by_id(proxy_id)
 
 
 def get_proxies_by_id(proxy_id):
     proxies = {
-        "http": "http://{}".format(proxy_id),
-        "https": "http://{}".format(proxy_id),
+        "http": f"http://{proxy_id}",
+        "https": f"http://{proxy_id}",
     }
     return proxies
 
 
 def get_proxy_from_url(**kwargs):
-    """
-    获取指定url的代理
+    """获取指定url的代理
     :param kwargs:
     :return:
     """
@@ -47,7 +44,7 @@ def get_proxy_from_url(**kwargs):
         proxy_source_url = [proxy_source_url]
         proxy_source_url = [x for x in proxy_source_url if x]
     if not proxy_source_url:
-        raise ValueError("no specify proxy_source_url: {}".format(proxy_source_url))
+        raise ValueError(f"no specify proxy_source_url: {proxy_source_url}")
     kwargs = kwargs.copy()
     kwargs.pop("proxy_source_url")
     proxies_list = []
@@ -65,8 +62,7 @@ def get_proxy_from_url(**kwargs):
 
 
 def get_proxy_from_http(proxy_source_url, **kwargs):
-    """
-    从指定 http 地址获取代理
+    """从指定 http 地址获取代理
     :param proxy_source_url:
     :param kwargs:
     :return:
@@ -92,8 +88,7 @@ def get_proxy_from_http(proxy_source_url, **kwargs):
 
 
 def get_proxy_from_file(filename, **kwargs):
-    """
-    从指定本地文件获取代理
+    """从指定本地文件获取代理
         文件格式
         ip:port:https
         ip:port:http
@@ -103,7 +98,7 @@ def get_proxy_from_file(filename, **kwargs):
     :return:
     """
     proxies_list = []
-    with open(os.path.join(proxy_path, filename), "r") as f:
+    with open(os.path.join(proxy_path, filename)) as f:
         lines = f.readlines()
 
     for line in lines:
@@ -123,7 +118,7 @@ def get_proxy_from_file(filename, **kwargs):
         if not all([port, ip]):
             continue
         if auth:
-            ip = "{}@{}".format(auth, ip)
+            ip = f"{auth}@{ip}"
         if not protocol:
             proxies = {
                 "https": "http://%s:%s" % (ip, port),
@@ -137,8 +132,7 @@ def get_proxy_from_file(filename, **kwargs):
 
 
 def get_proxy_from_redis(proxy_source_url, **kwargs):
-    """
-    从指定 redis 地址获取代理
+    """从指定 redis 地址获取代理
     @param proxy_source_url: redis://:passwd@host:ip/db
         redis 存储结构 zset
         ip:port ts
@@ -146,7 +140,6 @@ def get_proxy_from_redis(proxy_source_url, **kwargs):
         {"redis_proxies_key": "xxx"}
     @return: [{'http':'http://xxx.xxx.xxx:xxx', 'https':'http://xxx.xxx.xxx.xxx:xxx'}]
     """
-
     redis_conn = redis.Redis.from_url(proxy_source_url)
     key = kwargs.get("redis_proxies_key")
     assert key, "从redis中获取代理 需要指定 redis_proxies_key"
@@ -154,9 +147,7 @@ def get_proxy_from_redis(proxy_source_url, **kwargs):
     proxies_list = []
     for proxy in proxies:
         proxy = proxy.decode()
-        proxies_list.append(
-            {"https": "http://%s" % proxy, "http": "http://%s" % proxy}
-        )
+        proxies_list.append({"https": "http://%s" % proxy, "http": "http://%s" % proxy})
     return proxies_list
 
 
@@ -170,8 +161,7 @@ def check_proxy(
     show_error_log=True,
     **kwargs,
 ):
-    """
-    代理有效性检查
+    """代理有效性检查
     :param ip:
     :param port:
     :param type: 0:socket  1:requests
@@ -192,13 +182,13 @@ def check_proxy(
                 ok = 1
             except Exception as e:
                 if show_error_log:
-                    logger.debug("check proxy failed: {} {}:{}".format(e, ip, port))
+                    logger.debug(f"check proxy failed: {e} {ip}:{port}")
             sk.close()
     else:
         if not proxies:
             proxies = {
-                "http": "http://{}:{}".format(ip, port),
-                "https": "http://{}:{}".format(ip, port),
+                "http": f"http://{ip}:{port}",
+                "https": f"http://{ip}:{port}",
             }
         try:
             r = requests.get(
@@ -208,13 +198,11 @@ def check_proxy(
             r.close()
         except Exception as e:
             if show_error_log:
-                logger.debug(
-                    "check proxy failed: {} {}:{} {}".format(e, ip, port, proxies)
-                )
+                logger.debug(f"check proxy failed: {e} {ip}:{port} {proxies}")
     return ok
 
 
-class ProxyItem(object):
+class ProxyItem:
     """单个代理对象"""
 
     # 代理标记
@@ -230,8 +218,7 @@ class ProxyItem(object):
         use_interval=None,
         **kwargs,
     ):
-        """
-        :param proxies:
+        """:param proxies:
         :param valid_timeout:  代理检测超时时间 默认-1    20181008  默认不再监测有效性
         :param check_interval:
         :param max_proxy_use_num:
@@ -267,7 +254,7 @@ class ProxyItem(object):
         self.proxy_args = self.parse_proxies(self.proxies)
         self.proxy_ip = self.proxy_args["ip"]
         self.proxy_port = self.proxy_args["port"]
-        self.proxy_ip_port = "{}:{}".format(self.proxy_ip, self.proxy_port)
+        self.proxy_ip_port = f"{self.proxy_ip}:{self.proxy_port}"
         if self.proxy_args["user"]:
             self.proxy_id = "{user}:{password}@{ip}:{port}".format(**self.proxy_args)
         else:
@@ -284,8 +271,7 @@ class ProxyItem(object):
         return self.flag == 1
 
     def is_valid(self, force=0, type=0):
-        """
-        检测代理是否有效
+        """检测代理是否有效
             1 有效
             2 延时使用
             0 无效 直接在代理池删除
@@ -294,7 +280,7 @@ class ProxyItem(object):
         :return:
         """
         if self.use_num > self.max_proxy_use_num > 0:
-            self.logger.debug("代理达到最大使用次数: {} {}".format(self.use_num, self.proxies))
+            self.logger.debug(f"代理达到最大使用次数: {self.use_num} {self.proxies}")
             return 0
         if self.flag == -1:
             self.logger.debug("代理被标记 -1 丢弃 %s" % self.proxies)
@@ -303,9 +289,8 @@ class ProxyItem(object):
             if time.time() - self.flag_ts < self.delay:
                 self.logger.debug("代理被标记 1 延迟 %s" % self.proxies)
                 return 2
-            else:
-                self.flag = 0
-                self.logger.debug("延迟代理释放: {}".format(self.proxies))
+            self.flag = 0
+            self.logger.debug(f"延迟代理释放: {self.proxies}")
         if self.use_interval:
             if time.time() - self.use_ts < self.use_interval:
                 return 2
@@ -326,8 +311,7 @@ class ProxyItem(object):
 
     @classmethod
     def parse_proxies(self, proxies):
-        """
-        分解代理组成部分
+        """分解代理组成部分
         :param proxies:
         :return:
         """
@@ -357,11 +341,11 @@ class ProxyItem(object):
             "port": port,
             "user": user,
             "password": password,
-            "ip_port": "{}:{}".format(ip, port),
+            "ip_port": f"{ip}:{port}",
         }
 
 
-class ProxyPoolBase(object):
+class ProxyPoolBase:
     def __init__(self, *args, **kwargs):
         pass
 
@@ -373,8 +357,7 @@ class ProxyPool(ProxyPoolBase):
     """代理池"""
 
     def __init__(self, **kwargs):
-        """
-        :param size: 代理池大小  -1 为不限制
+        """:param size: 代理池大小  -1 为不限制
         :param proxy_source_url: 代理文件地址 支持列表
         :param proxy_instance:  提供代理的实例
         :param reset_interval:  代理池重置间隔 最小间隔
@@ -387,7 +370,7 @@ class ProxyPool(ProxyPoolBase):
         kwargs.setdefault("size", -1)
         kwargs.setdefault("proxy_source_url", setting.PROXY_EXTRACT_API)
 
-        super(ProxyPool, self).__init__(**kwargs)
+        super().__init__(**kwargs)
         # 队列最大长度
         self.max_queue_size = kwargs.get("size", -1)
         # 实际代理数量
@@ -404,7 +387,7 @@ class ProxyPool(ProxyPoolBase):
         self.logger = kwargs.get("logger") or log
         kwargs["logger"] = self.logger
         if not self.proxy_source_url:
-            self.logger.warn("need set proxy_source_url or proxy_instance")
+            self.logger.warning("need set proxy_source_url or proxy_instance")
 
         # 代理池重置间隔
         self.reset_interval = kwargs.get("reset_interval", 5)
@@ -450,15 +433,13 @@ class ProxyPool(ProxyPoolBase):
 
     @property
     def queue_size(self):
-        """
-        当前代理池中代理数量
+        """当前代理池中代理数量
         :return:
         """
         return self.proxy_queue.qsize() if self.proxy_queue is not None else 0
 
     def clear(self):
-        """
-        清空自己
+        """清空自己
         :return:
         """
         self.proxy_queue = None
@@ -477,8 +458,7 @@ class ProxyPool(ProxyPoolBase):
         return
 
     def get(self, retry: int = 0) -> dict:
-        """
-        从代理池中获取代理
+        """从代理池中获取代理
         :param retry:
         :return:
         """
@@ -504,26 +484,23 @@ class ProxyPool(ProxyPoolBase):
                 proxies = proxy_item.get_proxies()
                 self.put_proxy_item(proxy_item)
                 return proxies
+            is_valid = proxy_item.is_valid()
+            if is_valid:
+                # 记录update_ts
+                self.proxy_item_update_ts_dict[proxy_item.proxy_id] = (
+                    proxy_item.update_ts
+                )
+                # 塞回去
+                proxies = proxy_item.get_proxies()
+                self.put_proxy_item(proxy_item)
+                if is_valid == 1:
+                    if proxy_item.use_interval:
+                        proxy_item.use_ts = time.time()
+                    return proxies
             else:
-                is_valid = proxy_item.is_valid()
-                if is_valid:
-                    # 记录update_ts
-                    self.proxy_item_update_ts_dict[
-                        proxy_item.proxy_id
-                    ] = proxy_item.update_ts
-                    # 塞回去
-                    proxies = proxy_item.get_proxies()
-                    self.put_proxy_item(proxy_item)
-                    if is_valid == 1:
-                        if proxy_item.use_interval:
-                            proxy_item.use_ts = time.time()
-                        return proxies
-                else:
-                    # 处理失效代理
-                    self.proxy_dict.pop(proxy_item.proxy_id, "")
-                    self.invalid_proxy_dict[
-                        proxy_item.proxy_id
-                    ] = datetime.datetime.now()
+                # 处理失效代理
+                self.proxy_dict.pop(proxy_item.proxy_id, "")
+                self.invalid_proxy_dict[proxy_item.proxy_id] = datetime.datetime.now()
         else:
             try:
                 self.reset_proxy_pool()
@@ -541,8 +518,7 @@ class ProxyPool(ProxyPoolBase):
     get_proxy = get
 
     def get_random_proxy(self) -> ProxyItem:
-        """
-        随机获取代理
+        """随机获取代理
         :return:
         """
         if self.proxy_queue is not None:
@@ -565,8 +541,7 @@ class ProxyPool(ProxyPoolBase):
         return None
 
     def append_proxies(self, proxies_list: list) -> int:
-        """
-        添加代理到代理池
+        """添加代理到代理池
         :param proxies_list:
         :return:
         """
@@ -591,16 +566,14 @@ class ProxyPool(ProxyPoolBase):
         return count
 
     def put_proxy_item(self, proxy_item: ProxyItem):
-        """
-        添加 ProxyItem 到代理池
+        """添加 ProxyItem 到代理池
         :param proxy_item:
         :return:
         """
         return self.proxy_queue.put_nowait(proxy_item)
 
     def reset_proxy_pool(self, force: bool = False):
-        """
-        重置代理池
+        """重置代理池
         :param force: 是否强制重置代理池
         :return:
         """
@@ -627,7 +600,7 @@ class ProxyPool(ProxyPoolBase):
                     self.reset_fast_count += 1
                     if self.reset_fast_count % 10 == 0:
                         self.logger.debug(
-                            "代理池重置的太快了:) {}".format(self.reset_fast_count)
+                            f"代理池重置的太快了:) {self.reset_fast_count}"
                         )
                         time.sleep(1)
                 else:
@@ -645,18 +618,12 @@ class ProxyPool(ProxyPoolBase):
                     self.last_reset_time = time.time()
                     self.no_valid_proxy_times = 0
                     self.logger.debug(
-                        "重置代理池成功: 获取{}, 成功添加{}, 失效{},  当前代理数{},".format(
-                            len(proxies_list),
-                            _valid_count,
-                            len(self.invalid_proxy_dict),
-                            len(self.proxy_dict),
-                        )
+                        f"重置代理池成功: 获取{len(proxies_list)}, 成功添加{_valid_count}, 失效{len(self.invalid_proxy_dict)},  当前代理数{len(self.proxy_dict)},"
                     )
         return
 
     def tag_proxy(self, proxies_list: list, flag: int, *, delay=30) -> bool:
-        """
-        对代理进行标记
+        """对代理进行标记
         :param proxies_list:
         :param flag:
                     -1  废弃
@@ -681,8 +648,7 @@ class ProxyPool(ProxyPoolBase):
         return True
 
     def get_proxy_item(self, proxy_id="", proxies=None):
-        """
-        获取代理对象
+        """获取代理对象
         :param proxy_id:
         :param proxies:
         :return:
@@ -692,14 +658,13 @@ class ProxyPool(ProxyPoolBase):
         if proxies:
             proxy_id = ProxyItem(proxies).proxy_id
             return self.proxy_dict.get(proxy_id)
-        return
+        return None
 
     def copy(self):
         return ProxyPool(**self.kwargs)
 
     def all(self) -> list:
-        """
-        获取当前代理池中的全部代理
+        """获取当前代理池中的全部代理
         :return:
         """
         return get_proxy_from_url(**self.kwargs)

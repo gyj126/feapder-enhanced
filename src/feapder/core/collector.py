@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2016-12-23 11:24
+"""Created on 2016-12-23 11:24
 ---------
 @summary: request 管理
 ---------
@@ -10,7 +8,7 @@ Created on 2016-12-23 11:24
 
 import threading
 import time
-from queue import Queue, Empty
+from queue import Empty, Queue
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
@@ -21,15 +19,13 @@ from feapder.utils.log import log
 
 class Collector(threading.Thread):
     def __init__(self, redis_key):
-        """
-        @summary:
+        """@summary:
         ---------
         @param redis_key:
         ---------
         @result:
         """
-
-        super(Collector, self).__init__()
+        super().__init__()
         self._db = RedisDB()
 
         self._thread_stop = False
@@ -104,7 +100,7 @@ class Collector(threading.Thread):
         try:
             request = self._todo_requests.get(timeout=1)
             return request
-        except Empty as e:
+        except Empty:
             return None
 
     def get_requests_count(self):

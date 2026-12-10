@@ -1,12 +1,11 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2017-01-09 10:38
+"""Created on 2017-01-09 10:38
 ---------
 @summary: 组装parser、 parser_control 和 collector
 ---------
 @author: Boris
 @email: boris_liu@foxmail.com
 """
+
 import threading
 import time
 from collections.abc import Iterable
@@ -51,8 +50,7 @@ class Scheduler(TailThread):
         task_table=None,
         **kwargs,
     ):
-        """
-        @summary: 调度器
+        """@summary: 调度器
         ---------
         @param redis_key: 爬虫request及item存放redis中的文件夹
         @param thread_count: 线程数，默认为配置文件中的线程数
@@ -67,12 +65,11 @@ class Scheduler(TailThread):
         ---------
         @result:
         """
-
-        super(Scheduler, self).__init__()
+        super().__init__()
 
         for key, value in self.__class__.__custom_setting__.items():
             if key == "AUTO_STOP_WHEN_SPIDER_DONE":  # 兼容老版本的配置
-                setattr(setting, "KEEP_ALIVE", not value)
+                setting.KEEP_ALIVE = not value
             else:
                 setattr(setting, key, value)
 
@@ -120,7 +117,7 @@ class Scheduler(TailThread):
         )
 
         if thread_count:
-            setattr(setting, "SPIDER_THREAD_COUNT", thread_count)
+            setting.SPIDER_THREAD_COUNT = thread_count
         self._thread_count = setting.SPIDER_THREAD_COUNT
 
         self._spider_name = self.name
@@ -157,9 +154,7 @@ class Scheduler(TailThread):
         self._stop_spider = False
 
     def init_metrics(self):
-        """
-        初始化打点系统
-        """
+        """初始化打点系统"""
         metrics.init(
             **setting.METRICS_OTHER_ARGS,
             default_tags={"project": setting.PROJECT_NAME, "spider": self._spider_name},
@@ -170,7 +165,9 @@ class Scheduler(TailThread):
         if isinstance(parser, BaseParser):
             self._parsers.append(parser)
         else:
-            raise ValueError("类型错误，爬虫需继承feapder.BaseParser或feapder.BatchParser")
+            raise ValueError(
+                "类型错误，爬虫需继承feapder.BaseParser或feapder.BatchParser"
+            )
 
     def run(self):
         if not self.is_reach_next_spider_time():
@@ -203,14 +200,19 @@ class Scheduler(TailThread):
         # 判断任务池中属否还有任务，若有接着抓取
         todo_task_count = self._collector.get_requests_count()
         if todo_task_count:
-            log.info("检查到有待做任务 %s 条，不重下发新任务，将接着上回异常终止处继续抓取" % todo_task_count)
+            log.info(
+                "检查到有待做任务 %s 条，不重下发新任务，将接着上回异常终止处继续抓取"
+                % todo_task_count
+            )
         else:
             for parser in self._parsers:
                 # 启动parser 的 start_requests
                 results = parser.start_requests()
                 # 添加request到请求队列，由请求队列统一入库
                 if results and not isinstance(results, Iterable):
-                    raise Exception("%s.%s返回值必须可迭代" % (parser.name, "start_requests"))
+                    raise Exception(
+                        "%s.%s返回值必须可迭代" % (parser.name, "start_requests")
+                    )
 
                 result_type = 1
                 for result in results or []:
@@ -223,16 +225,16 @@ class Scheduler(TailThread):
                         self._item_buffer.put_item(result)
                         result_type = 2
 
-                    elif callable(result):  # callbale的request可能是更新数据库操作的函数
+                    elif callable(
+                        result
+                    ):  # callbale的request可能是更新数据库操作的函数
                         if result_type == 1:
                             self._request_buffer.put_request(result)
                         else:
                             self._item_buffer.put_item(result)
                     else:
                         raise TypeError(
-                            "start_requests yield result type error, expect Request、Item、callback func, bug get type: {}".format(
-                                type(result)
-                            )
+                            f"start_requests yield result type error, expect Request、Item、callback func, bug get type: {type(result)}"
                         )
 
                 self._request_buffer.flush()
@@ -330,9 +332,7 @@ class Scheduler(TailThread):
 
     @tools.run_safe_model("check_task_status")
     def check_task_status(self):
-        """
-        检查任务状态 预警
-        """
+        """检查任务状态 预警"""
         # 每分钟检查一次
         now_time = time.time()
         if now_time - self._last_check_task_status_time > 60:
@@ -396,7 +396,7 @@ class Scheduler(TailThread):
                 self.send_msg(
                     msg,
                     level="error",
-                    message_prefix="《{}》爬虫停滞".format(self._spider_name),
+                    message_prefix=f"《{self._spider_name}》爬虫停滞",
                 )
             else:
                 self._last_task_count = total_task_count
@@ -446,13 +446,11 @@ class Scheduler(TailThread):
         tools.send_msg(msg=msg, level=level, message_prefix=message_prefix)
 
     def spider_begin(self):
-        """
-        @summary: start_monitor_task 方式启动，此函数与spider_end不在同一进程内，变量不可共享
+        """@summary: start_monitor_task 方式启动，此函数与spider_end不在同一进程内，变量不可共享
         ---------
         ---------
         @result:
         """
-
         if self._begin_callback:
             self._begin_callback()
 
@@ -538,20 +536,14 @@ class Scheduler(TailThread):
 
             if time_interval < self._batch_interval * 86400:
                 log.info(
-                    "上次运行结束时间为 {} 与当前时间间隔 为 {}, 小于规定的抓取时间间隔 {}。爬虫不执行，退出～".format(
-                        tools.timestamp_to_date(last_spider_end_time),
-                        tools.format_seconds(time_interval),
-                        tools.format_seconds(self._batch_interval * 86400),
-                    )
+                    f"上次运行结束时间为 {tools.timestamp_to_date(last_spider_end_time)} 与当前时间间隔 为 {tools.format_seconds(time_interval)}, 小于规定的抓取时间间隔 {tools.format_seconds(self._batch_interval * 86400)}。爬虫不执行，退出～"
                 )
                 return False
 
         return True
 
     def join(self, timeout=None):
-        """
-        重写线程的join
-        """
+        """重写线程的join"""
         if not self._started.is_set():
             return
 
@@ -566,7 +558,7 @@ class Scheduler(TailThread):
                     tools.get_current_timestamp(),
                 )
             except Exception as e:
-                log.error("心跳异常: {}".format(e))
+                log.error(f"心跳异常: {e}")
             time.sleep(5)
 
     def heartbeat_start(self):
@@ -585,8 +577,7 @@ class Scheduler(TailThread):
         return False
 
     def reset_task(self, heartbeat_interval=10):
-        """
-        重置丢失的任务
+        """重置丢失的任务
         Returns:
 
         """
@@ -601,7 +592,7 @@ class Scheduler(TailThread):
             )
             lose_count = len(datas)
             if lose_count:
-                log.info("重置丢失任务完毕，共{}条".format(len(datas)))
+                log.info(f"重置丢失任务完毕，共{len(datas)}条")
 
     def stop_spider(self):
         self._stop_spider = True

@@ -1,3 +1,1 @@
-__all__ = [
-    "test_debugger"
-]
+__all__ = ["test_debugger"]

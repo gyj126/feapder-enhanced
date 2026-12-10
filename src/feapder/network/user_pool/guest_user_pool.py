@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018/12/27 11:32 AM
+"""Created on 2018/12/27 11:32 AM
 ---------
 @summary: 访客用户池 不需要登陆
 ---------
@@ -14,15 +12,13 @@ from typing import Optional
 import feapder.utils.tools as tools
 from feapder import setting
 from feapder.db.redisdb import RedisDB
-from feapder.network.user_pool.base_user_pool import UserPoolInterface, GuestUser
+from feapder.network.user_pool.base_user_pool import GuestUser, UserPoolInterface
 from feapder.utils.log import log
 from feapder.utils.webdriver import WebDriver
 
 
 class GuestUserPool(UserPoolInterface):
-    """
-    访客用户池 不需要登陆
-    """
+    """访客用户池 不需要登陆"""
 
     def __init__(
         self,
@@ -33,8 +29,7 @@ class GuestUserPool(UserPoolInterface):
         keep_alive=False,
         **kwargs,
     ):
-        """
-        @param redis_key: user存放在redis中的key前缀
+        """@param redis_key: user存放在redis中的key前缀
         @param page_url: 生产user的url
         @param min_users: 最小user数
         @param must_contained_keys: cookie中必须包含的key，用于校验cookie是否正确
@@ -50,7 +45,6 @@ class GuestUserPool(UserPoolInterface):
             window_size: # 窗口大小
             executable_path: 浏览器路径，默认为默认路径
         """
-
         self._redisdb = RedisDB()
 
         self._tab_user_pool = setting.TAB_USER_POOL.format(
@@ -80,9 +74,7 @@ class GuestUserPool(UserPoolInterface):
             return self._users_id.pop()
 
     def login(self) -> Optional[GuestUser]:
-        """
-        默认使用webdirver去登录，生产cookie，可以重写
-        """
+        """默认使用webdirver去登录，生产cookie，可以重写"""
         with WebDriver(**self._kwargs) as driver:
             driver.get(self._page_url)
 
@@ -95,17 +87,15 @@ class GuestUserPool(UserPoolInterface):
                 user = GuestUser(user_agent=driver.user_agent, cookies=cookies)
                 return user
 
-            log.error("获取cookie失败 cookies = {}".format(cookies))
+            log.error(f"获取cookie失败 cookies = {cookies}")
             return None
 
     def add_user(self, user: GuestUser):
-        log.debug("add {}".format(user))
+        log.debug(f"add {user}")
         self._redisdb.hset(self._tab_user_pool, user.user_id, user.to_dict())
 
     def get_user(self, block=True) -> Optional[GuestUser]:
-        """
-
-        Args:
+        """Args:
             block: 无用户时是否等待
 
         Returns:
@@ -145,9 +135,7 @@ class GuestUserPool(UserPoolInterface):
 
                 if need_user_count > 0:
                     log.info(
-                        "当前在线user数为 {} 小于 {}, 生产user".format(
-                            now_user_count, self._min_users
-                        )
+                        f"当前在线user数为 {now_user_count} 小于 {self._min_users}, 生产user"
                     )
                     try:
                         user = self.login()
@@ -156,7 +144,7 @@ class GuestUserPool(UserPoolInterface):
                     except Exception as e:
                         log.exception(e)
                 else:
-                    log.debug("当前user数为 {} 数量足够 暂不生产".format(now_user_count))
+                    log.debug(f"当前user数为 {now_user_count} 数量足够 暂不生产")
 
                     if self._keep_alive:
                         tools.delay_time(10)

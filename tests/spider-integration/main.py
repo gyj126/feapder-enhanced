@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2021-03-02 23:38:24
 ---------
@@ -7,9 +6,9 @@ Created on 2021-03-02 23:38:24
 @author: Boris
 """
 
-from feapder import Spider
-
 from spiders import *
+
+from feapder import Spider
 
 
 def spider_integration_test():

@@ -1,12 +1,11 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2022/11/18 12:33 PM
+"""Created on 2022/11/18 12:33 PM
 ---------
 @summary:
 ---------
 @author: Boris
 @email: boris_liu@foxmail.com
 """
+
 import argparse
 
 from feapder.core.handle_failed_items import HandleFailedItems
@@ -36,7 +35,10 @@ def parse_args():
         metavar="",
     )
     parser.add_argument(
-        "-i", "--item", help="重试失败的item 如 feapder retry --item <redis_key>", metavar=""
+        "-i",
+        "--item",
+        help="重试失败的item 如 feapder retry --item <redis_key>",
+        metavar="",
     )
     args = parser.parse_args()
     return args

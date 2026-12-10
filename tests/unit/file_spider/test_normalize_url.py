@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 normalize_url 纯函数单元测试
 

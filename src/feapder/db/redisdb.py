@@ -1,19 +1,17 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2016-11-16 16:25
+"""Created on 2016-11-16 16:25
 ---------
 @summary: 操作redis数据库
 ---------
 @author: Boris
 """
+
 import time
-from typing import Union, List
+from typing import List, Union
 
 import redis
 from redis.cluster import ClusterNode, RedisCluster
 from redis.connection import Encoder as _Encoder
-from redis.exceptions import ConnectionError, TimeoutError
-from redis.exceptions import DataError
+from redis.exceptions import ConnectionError, DataError, TimeoutError
 from redis.sentinel import Sentinel
 
 import feapder.setting as setting
@@ -22,7 +20,7 @@ from feapder.utils.log import log
 
 class Encoder(_Encoder):
     def encode(self, value):
-        "Return a bytestring or bytes-like representation of the value"
+        """Return a bytestring or bytes-like representation of the value"""
         if isinstance(value, (bytes, memoryview)):
             return value
         # elif isinstance(value, bool):
@@ -31,7 +29,7 @@ class Encoder(_Encoder):
         #         "Invalid input of type: 'bool'. Convert to a "
         #         "bytes, string, int or float first."
         #     )
-        elif isinstance(value, float):
+        if isinstance(value, float):
             value = repr(value).encode()
         elif isinstance(value, int):
             # python 2 repr() on longs is '123L', so use str() instead
@@ -65,8 +63,7 @@ class RedisDB:
         max_connections=1000,
         **kwargs,
     ):
-        """
-        redis的封装
+        """redis的封装
         Args:
             ip_ports: ip:port 多个可写为列表或者逗号隔开 如 ip1:port1,ip2:port2 或 ["ip1:port1", "ip2:port2"]
             db:
@@ -76,7 +73,6 @@ class RedisDB:
             service_name: 适用于redis哨兵模式
             max_connections: 同一个redis对象使用的并发数（连接池的最大连接数），超过这个数量会抛出redis.ConnectionError
         """
-
         # 可能会改setting中的值，所以此处不能直接赋值为默认值，需要后加载赋值
         if ip_ports is None:
             ip_ports = setting.REDISDB_IP_PORTS
@@ -104,11 +100,9 @@ class RedisDB:
 
     def __repr__(self):
         if self._url:
-            return "<Redisdb url:{}>".format(self._url)
+            return f"<Redisdb url:{self._url}>"
 
-        return "<Redisdb ip_ports: {} db:{} user_pass:{}>".format(
-            self._ip_ports, self._db, self._user_pass
-        )
+        return f"<Redisdb ip_ports: {self._ip_ports} db:{self._db} user_pass:{self._user_pass}>"
 
     @property
     def _redis(self):
@@ -193,9 +187,7 @@ class RedisDB:
 
     @classmethod
     def from_url(cls, url):
-        """
-
-        Args:
+        """Args:
             url: redis://[[username]:[password]]@[host]:[port]/[db]
 
         Returns:
@@ -204,15 +196,13 @@ class RedisDB:
         return cls(url=url)
 
     def sadd(self, table, values):
-        """
-        @summary: 使用无序set集合存储数据， 去重
+        """@summary: 使用无序set集合存储数据， 去重
         ---------
         @param table:
         @param values: 值； 支持list 或 单个值
         ---------
         @result: 若库中存在 返回0，否则入库，返回1。 批量添加返回None
         """
-
         if isinstance(values, list):
             pipe = self._redis.pipeline()
 
@@ -226,14 +216,12 @@ class RedisDB:
             return self._redis.sadd(table, values)
 
     def sget(self, table, count=1, is_pop=True):
-        """
-        返回 list 如 ['1'] 或 []
+        """返回 list 如 ['1'] 或 []
         @param table:
         @param count:
         @param is_pop:
         @return:
         """
-
         datas = []
         if is_pop:
             count = count if count <= self.sget_count(table) else self.sget_count(table)
@@ -257,15 +245,13 @@ class RedisDB:
         return datas
 
     def srem(self, table, values):
-        """
-        @summary: 移除集合中的指定元素
+        """@summary: 移除集合中的指定元素
         ---------
         @param table:
         @param values: 一个或者列表
         ---------
         @result:
         """
-
         if isinstance(values, list):
             pipe = self._redis.pipeline()
 
@@ -281,8 +267,7 @@ class RedisDB:
         return self._redis.scard(table)
 
     def sdelete(self, table):
-        """
-        @summary: 删除set集合的大键（数据量大的表）
+        """@summary: 删除set集合的大键（数据量大的表）
         删除大set键，使用sscan命令，每次扫描集合中500个元素，再用srem命令每次删除一个键
         若直接用delete命令，会导致Redis阻塞，出现故障切换和应用程序崩溃的故障。
         ---------
@@ -290,7 +275,6 @@ class RedisDB:
         ---------
         @result:
         """
-
         # 当 SCAN 命令的游标参数被设置为 0 时， 服务器将开始一次新的迭代， 而当服务器向用户返回值为 0 的游标时， 表示迭代已结束
         cursor = "0"
         while cursor != 0:
@@ -302,12 +286,11 @@ class RedisDB:
             # pipe.execute()
 
     def sismember(self, table, key):
-        "Return a boolean indicating if ``value`` is a member of set ``name``"
+        """Return a boolean indicating if ``value`` is a member of set ``name``"""
         return self._redis.sismember(table, key)
 
     def zadd(self, table, values, prioritys=0):
-        """
-        @summary: 使用有序set集合存储数据， 去重(值存在更新)
+        """@summary: 使用有序set集合存储数据， 去重(值存在更新)
         ---------
         @param table:
         @param values: 值； 支持list 或 单个值
@@ -331,14 +314,12 @@ class RedisDB:
                 )  # 为了兼容2.x与3.x版本的redis
             return pipe.execute()
 
-        else:
-            return self._redis.execute_command(
-                "ZADD", table, prioritys, values
-            )  # 为了兼容2.x与3.x版本的redis
+        return self._redis.execute_command(
+            "ZADD", table, prioritys, values
+        )  # 为了兼容2.x与3.x版本的redis
 
     def zget(self, table, count=1, is_pop=True):
-        """
-        @summary: 从有序set集合中获取数据 优先返回分数小的（优先级高的）
+        """@summary: 从有序set集合中获取数据 优先返回分数小的（优先级高的）
         ---------
         @param table:
         @param count: 数量 -1 返回全部数据
@@ -346,7 +327,6 @@ class RedisDB:
         ---------
         @result: 列表
         """
-
         start_pos = 0  # 包含
         end_pos = count - 1 if count > 0 else count
 
@@ -361,8 +341,7 @@ class RedisDB:
         return results
 
     def zremrangebyscore(self, table, priority_min, priority_max):
-        """
-        根据分数移除成员 闭区间
+        """根据分数移除成员 闭区间
         @param table:
         @param priority_min:
         @param priority_max:
@@ -371,8 +350,7 @@ class RedisDB:
         return self._redis.zremrangebyscore(table, priority_min, priority_max)
 
     def zrangebyscore(self, table, priority_min, priority_max, count=None, is_pop=True):
-        """
-        @summary: 返回指定分数区间的数据 闭区间
+        """@summary: 返回指定分数区间的数据 闭区间
         ---------
         @param table:
         @param priority_min: 优先级越小越优先
@@ -382,7 +360,6 @@ class RedisDB:
         ---------
         @result:
         """
-
         # 使用lua脚本， 保证操作的原子性
         lua = """
             -- local key = KEYS[1]
@@ -423,8 +400,7 @@ class RedisDB:
     def zrangebyscore_increase_score(
         self, table, priority_min, priority_max, increase_score, count=None
     ):
-        """
-        @summary: 返回指定分数区间的数据 闭区间， 同时修改分数
+        """@summary: 返回指定分数区间的数据 闭区间， 同时修改分数
         ---------
         @param table:
         @param priority_min: 最小分数
@@ -434,7 +410,6 @@ class RedisDB:
         ---------
         @result:
         """
-
         # 使用lua脚本， 保证操作的原子性
         lua = """
             -- local key = KEYS[1]
@@ -472,8 +447,7 @@ class RedisDB:
     def zrangebyscore_set_score(
         self, table, priority_min, priority_max, score, count=None
     ):
-        """
-        @summary: 返回指定分数区间的数据 闭区间， 同时修改分数
+        """@summary: 返回指定分数区间的数据 闭区间， 同时修改分数
         ---------
         @param table:
         @param priority_min: 最小分数
@@ -483,7 +457,6 @@ class RedisDB:
         ---------
         @result:
         """
-
         # 使用lua脚本， 保证操作的原子性
         lua = """
             -- local key = KEYS[1]
@@ -526,8 +499,7 @@ class RedisDB:
         return self._redis.zincrby(table, amount, value)
 
     def zget_count(self, table, priority_min=None, priority_max=None):
-        """
-        @summary: 获取表数据的数量
+        """@summary: 获取表数据的数量
         ---------
         @param table:
         @param priority_min:优先级范围 最小值（包含）
@@ -535,34 +507,28 @@ class RedisDB:
         ---------
         @result:
         """
-
         if priority_min != None and priority_max != None:
             return self._redis.zcount(table, priority_min, priority_max)
-        else:
-            return self._redis.zcard(table)
+        return self._redis.zcard(table)
 
     def zrem(self, table, values):
-        """
-        @summary: 移除集合中的指定元素
+        """@summary: 移除集合中的指定元素
         ---------
         @param table:
         @param values: 一个或者列表
         ---------
         @result:
         """
-
         if isinstance(values, list):
             self._redis.zrem(table, *values)
         else:
             self._redis.zrem(table, values)
 
     def zexists(self, table, values):
-        """
-        利用zscore判断某元素是否存在
+        """利用zscore判断某元素是否存在
         @param values:
         @return:
         """
-
         is_exists = []
 
         if isinstance(values, list):
@@ -598,15 +564,13 @@ class RedisDB:
             return self._redis.lpush(table, values)
 
     def lpop(self, table, count=1):
-        """
-        @summary:
+        """@summary:
         ---------
         @param table:
         @param count:
         ---------
         @result: count>1时返回列表
         """
-
         datas = None
         lcount = self.lget_count(table)
         count = count if count <= lcount else lcount
@@ -628,15 +592,13 @@ class RedisDB:
         return datas
 
     def rpoplpush(self, from_table, to_table=None):
-        """
-        将列表 from_table 中的最后一个元素(尾元素)弹出，并返回给客户端。
+        """将列表 from_table 中的最后一个元素(尾元素)弹出，并返回给客户端。
         将 from_table 弹出的元素插入到列表 to_table ，作为 to_table 列表的的头元素。
         如果 from_table 和 to_table 相同，则列表中的表尾元素被移动到表头，并返回该元素，可以把这种特殊情况视作列表的旋转(rotation)操作
         @param from_table:
         @param to_table:
         @return:
         """
-
         if not to_table:
             to_table = from_table
 
@@ -646,8 +608,7 @@ class RedisDB:
         return self._redis.llen(table)
 
     def lrem(self, table, value, num=0):
-        """
-        @summary:
+        """@summary:
         删除value
         ---------
         @param table:
@@ -662,8 +623,7 @@ class RedisDB:
         return self._redis.lrange(table, start, end)
 
     def hset(self, table, key, value):
-        """
-        @summary:
+        """@summary:
         如果 key 不存在，一个新的哈希表被创建并进行 HSET 操作。
         如果域 field 已经存在于哈希表中，旧值将被覆盖
         ---------
@@ -676,11 +636,11 @@ class RedisDB:
         return self._redis.hset(table, key, value)
 
     def hset_batch(self, table, datas):
-        """
-        批量插入
+        """批量插入
         Args:
             datas:
                 [[key, value]]
+
         Returns:
 
         """
@@ -698,8 +658,7 @@ class RedisDB:
     def hget(self, table, key, is_pop=False):
         if not is_pop:
             return self._redis.hget(table, key)
-        else:
-            lua = """
+        lua = """
                 -- local key = KEYS[1]
                 local field = ARGV[1]
 
@@ -711,10 +670,10 @@ class RedisDB:
                 return datas
 
                     """
-            cmd = self._redis.register_script(lua)
-            res = cmd(keys=[table], args=[key])
+        cmd = self._redis.register_script(lua)
+        res = cmd(keys=[table], args=[key])
 
-            return res
+        return res
 
     def hgetall(self, table):
         return self._redis.hgetall(table)
@@ -723,8 +682,7 @@ class RedisDB:
         return self._redis.hexists(table, key)
 
     def hdel(self, table, *keys):
-        """
-        @summary: 删除对应的key 可传多个
+        """@summary: 删除对应的key 可传多个
         ---------
         @param table:
         @param *keys:
@@ -745,8 +703,7 @@ class RedisDB:
     def setbit(
         self, table, offsets: Union[int, List[int]], values: Union[int, List[int]]
     ):
-        """
-        设置字符串数组某一位的值，返回之前的值
+        """设置字符串数组某一位的值，返回之前的值
         @param table: Redis key
         @param offsets: 支持列表或单个值
         @param values: 支持列表或单个值
@@ -765,23 +722,20 @@ class RedisDB:
                             return results
                         """
                 return self._redis.eval(script, 1, table, values, *offsets)
-            else:
-                assert len(offsets) == len(values), "offsets值要与values值一一对应"
-                pipe = self._redis.pipeline()
-                if not self._is_redis_cluster:
-                    pipe.multi()
+            assert len(offsets) == len(values), "offsets值要与values值一一对应"
+            pipe = self._redis.pipeline()
+            if not self._is_redis_cluster:
+                pipe.multi()
 
-                for offset, value in zip(offsets, values):
-                    pipe.setbit(table, offset, value)
+            for offset, value in zip(offsets, values):
+                pipe.setbit(table, offset, value)
 
-                return pipe.execute()
+            return pipe.execute()
 
-        else:
-            return self._redis.setbit(table, offsets, values)
+        return self._redis.setbit(table, offsets, values)
 
     def getbit(self, table, offsets):
-        """
-        取字符串数组某一位的值
+        """取字符串数组某一位的值
         @param table:
         @param offsets: 支持列表
         @return: list / 单个值
@@ -795,15 +749,13 @@ class RedisDB:
 
             return pipe.execute()
 
-        else:
-            return self._redis.getbit(table, offsets)
+        return self._redis.getbit(table, offsets)
 
     def bitcount(self, table):
         return self._redis.bitcount(table)
 
     def strset(self, table, value, **kwargs):
-        """
-        设置键值
+        """设置键值
         Args:
             table:
             value:
@@ -834,8 +786,7 @@ class RedisDB:
         return self._redis.exists(key)
 
     def set_expire(self, key, seconds):
-        """
-        @summary: 设置过期时间
+        """@summary: 设置过期时间
         ---------
         @param key:
         @param seconds: 秒
@@ -845,8 +796,7 @@ class RedisDB:
         self._redis.expire(key, seconds)
 
     def get_expire(self, key):
-        """
-        @summary: 查询过期时间
+        """@summary: 查询过期时间
         ---------
         @param key:
         @param seconds: 秒
@@ -872,7 +822,7 @@ class RedisDB:
                 retry_count += 1
                 log.error(f"redis 连接断开, 重新连接 {retry_count}")
                 if self.get_connect():
-                    log.info(f"redis 连接成功")
+                    log.info("redis 连接成功")
                     return True
             except (ConnectionError, TimeoutError) as e:
                 log.error(f"连接失败 e: {e}")
@@ -883,8 +833,7 @@ class RedisDB:
         return getattr(self._redis, name)
 
     def current_status(self, show_key=True, filter_key_by_used_memory=10 * 1024 * 1024):
-        """
-        统计redis当前使用情况
+        """统计redis当前使用情况
         Args:
             show_key: 是否统计每个key的内存
             filter_key_by_used_memory: 根据内存的使用量过滤key 只显示使用量大于指定内存的key
@@ -924,7 +873,7 @@ class RedisDB:
 
             keys = self._redis.execute_command("keys *")
             for key in tqdm(keys):
-                key_type = self._redis.execute_command("type {}".format(key))
+                key_type = self._redis.execute_command(f"type {key}")
                 if key_type == "set":
                     value_count = self._redis.scard(key)
                 elif key_type == "zset":
@@ -938,9 +887,9 @@ class RedisDB:
                 elif key_type == "none":
                     continue
                 else:
-                    raise TypeError("尚不支持 {} 类型的key".format(key_type))
+                    raise TypeError(f"尚不支持 {key_type} 类型的key")
 
-                used_memory = self._redis.execute_command("memory usage {}".format(key))
+                used_memory = self._redis.execute_command(f"memory usage {key}")
                 if used_memory >= filter_key_by_used_memory:
                     used_memory_human = (
                         "%0.2fMB" % (used_memory / 1024 / 1024) if used_memory else 0

@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2022/7/26 4:28 下午
+"""Created on 2022/7/26 4:28 下午
 ---------
 @summary:
 ---------
@@ -12,7 +10,7 @@ import feapder.setting as setting
 import feapder.utils.tools as tools
 from feapder.network.downloader.base import RenderDownloader
 from feapder.network.response import Response
-from feapder.utils.webdriver import WebDriverPool, SeleniumDriver
+from feapder.utils.webdriver import SeleniumDriver, WebDriverPool
 
 
 class SeleniumDownloader(RenderDownloader):
@@ -90,13 +88,9 @@ class SeleniumDownloader(RenderDownloader):
             self._webdriver_pool.remove(driver)
 
     def put_back(self, driver):
-        """
-        释放浏览器对象
-        """
+        """释放浏览器对象"""
         self._webdriver_pool.put(driver)
 
     def close_all(self):
-        """
-        关闭所有浏览器
-        """
+        """关闭所有浏览器"""
         self._webdriver_pool.close()

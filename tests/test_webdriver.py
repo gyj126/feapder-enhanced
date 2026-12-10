@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2021/3/18 7:05 下午
 ---------
@@ -7,8 +6,10 @@ Created on 2021/3/18 7:05 下午
 @author: Boris
 @email: boris_liu@foxmail.com
 """
-from feapder.utils.webdriver import WebDriverPool, WebDriver
+
 import threading
+
+from feapder.utils.webdriver import WebDriver, WebDriverPool
 
 
 def test_webdirver_pool():
@@ -40,6 +41,8 @@ def test_webdriver():
         print(browser.user_agent)
 
         import time
+
         time.sleep(1000)
+
 
 test_webdriver()

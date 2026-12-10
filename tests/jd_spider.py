@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2021-03-09 20:45:36
 ---------
@@ -26,11 +25,15 @@ class JdSpider(feapder.BatchSpider):
 
     def start_requests(self, task):
         task_id, item_id = task
-        url = "https://item.jd.com/{}.html".format(item_id)
+        url = f"https://item.jd.com/{item_id}.html"
         yield feapder.Request(url, task_id=task_id)  # 携带task_id字段
 
     def parse(self, request, response):
-        title = response.xpath("string(//div[@class='sku-name'])").extract_first(default="").strip()
+        title = (
+            response.xpath("string(//div[@class='sku-name'])")
+            .extract_first(default="")
+            .strip()
+        )
 
         item = Item()
         item.table_name = "jd_item"  # 指定入库的表名

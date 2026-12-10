@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2020/4/22 12:06 AM
+"""Created on 2020/4/22 12:06 AM
 ---------
 @summary:
 ---------
@@ -12,7 +10,7 @@ import os
 import time
 import warnings
 from collections.abc import Iterable
-from typing import List, Tuple, Dict, Union
+from typing import Dict, List, Tuple, Union
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
@@ -20,8 +18,7 @@ from feapder.core.base_parser import TaskParser
 from feapder.core.scheduler import Scheduler
 from feapder.db.mysqldb import MysqlDB
 from feapder.db.redisdb import RedisDB
-from feapder.network.item import Item
-from feapder.network.item import UpdateItem
+from feapder.network.item import Item, UpdateItem
 from feapder.network.request import Request
 from feapder.utils.log import log
 from feapder.utils.perfect_dict import PerfectDict
@@ -53,8 +50,7 @@ class TaskSpider(TaskParser, Scheduler):
         use_mysql=True,
         **kwargs,
     ):
-        """
-        @summary: 任务爬虫
+        """@summary: 任务爬虫
         必要条件 需要指定任务表，可以是redis表或者mysql表作为任务种子
         redis任务种子表：zset类型。值为 {"xxx":xxx, "xxx2":"xxx2"}；若为集成模式，需指定parser_name字段，如{"xxx":xxx, "xxx2":"xxx2", "parser_name":"TestTaskSpider"}
         mysql任务表：
@@ -135,13 +131,11 @@ class TaskSpider(TaskParser, Scheduler):
 
         self._related_batch_record = related_batch_record
         self._task_condition = task_condition
-        self._task_condition_prefix_and = task_condition and " and {}".format(
-            task_condition
+        self._task_condition_prefix_and = task_condition and f" and {task_condition}"
+        self._task_condition_prefix_where = (
+            task_condition and f" where {task_condition}"
         )
-        self._task_condition_prefix_where = task_condition and " where {}".format(
-            task_condition
-        )
-        self._task_order_by = task_order_by and " order by {}".format(task_order_by)
+        self._task_order_by = task_order_by and f" order by {task_order_by}"
 
         self._is_more_parsers = True  # 多模版类爬虫
         self.reset_task()
@@ -156,8 +150,7 @@ class TaskSpider(TaskParser, Scheduler):
         self._parsers.append(parser)
 
     def start_monitor_task(self):
-        """
-        @summary: 监控任务状态
+        """@summary: 监控任务状态
         ---------
         ---------
         @result:
@@ -188,18 +181,19 @@ class TaskSpider(TaskParser, Scheduler):
                                 log.info("任务均已做完，爬虫常驻, 等待新任务")
                                 time.sleep(self._check_task_interval)
                                 continue
-                            elif self.have_alive_spider():
+                            if self.have_alive_spider():
                                 log.info("任务均已做完，但还有爬虫在运行，等待爬虫结束")
                                 time.sleep(self._check_task_interval)
                                 continue
-                            elif not self.related_spider_is_done():
+                            if not self.related_spider_is_done():
                                 continue
-                            else:
-                                log.info("任务均已做完，爬虫结束")
-                                break
+                            log.info("任务均已做完，爬虫结束")
+                            break
 
                 else:
-                    log.info("redis 中尚有%s条积压任务，暂时不派发新任务" % todo_task_count)
+                    log.info(
+                        "redis 中尚有%s条积压任务，暂时不派发新任务" % todo_task_count
+                    )
 
                 if not tasks:
                     if todo_task_count >= self._min_task_count:
@@ -218,8 +212,7 @@ class TaskSpider(TaskParser, Scheduler):
             time.sleep(self._check_task_interval)
 
     def get_task(self, todo_task_count) -> List[Union[Tuple, Dict]]:
-        """
-        获取任务
+        """获取任务
         Args:
             todo_task_count: redis里剩余的任务数
 
@@ -229,7 +222,9 @@ class TaskSpider(TaskParser, Scheduler):
         tasks = []
         if self._task_table_type == "mysql":
             # 从mysql中取任务
-            log.info("redis 中剩余任务%s 数量过小 从mysql中取任务追加" % todo_task_count)
+            log.info(
+                "redis 中剩余任务%s 数量过小 从mysql中取任务追加" % todo_task_count
+            )
             tasks = self.get_todo_task_from_mysql()
             if not tasks:  # 状态为0的任务已经做完，需要检查状态为2的任务是否丢失
                 # redis 中无待做任务，此时mysql中状态为2的任务为丢失任务。需重新做
@@ -237,7 +232,10 @@ class TaskSpider(TaskParser, Scheduler):
                     log.info("无待做任务，尝试取丢失的任务")
                     tasks = self.get_doing_task_from_mysql()
         elif self._task_table_type == "redis":
-            log.info("redis 中剩余任务%s 数量过小 从redis种子任务表中取任务追加" % todo_task_count)
+            log.info(
+                "redis 中剩余任务%s 数量过小 从redis种子任务表中取任务追加"
+                % todo_task_count
+            )
             tasks = self.get_task_from_redis()
         else:
             raise Exception(
@@ -247,8 +245,7 @@ class TaskSpider(TaskParser, Scheduler):
         return tasks
 
     def distribute_task(self, tasks):
-        """
-        @summary: 分发任务
+        """@summary: 分发任务
         ---------
         @param tasks:
         ---------
@@ -268,7 +265,8 @@ class TaskSpider(TaskParser, Scheduler):
                         requests = parser.start_requests(task)
                         if requests and not isinstance(requests, Iterable):
                             raise Exception(
-                                "%s.%s返回值必须可迭代" % (parser.name, "start_requests")
+                                "%s.%s返回值必须可迭代"
+                                % (parser.name, "start_requests")
                             )
 
                         result_type = 1
@@ -288,7 +286,9 @@ class TaskSpider(TaskParser, Scheduler):
                                 ):
                                     self._item_buffer.flush()
 
-                            elif callable(request):  # callbale的request可能是更新数据库操作的函数
+                            elif callable(
+                                request
+                            ):  # callbale的request可能是更新数据库操作的函数
                                 if result_type == 1:
                                     self._request_buffer.put_request(request)
                                 else:
@@ -302,9 +302,7 @@ class TaskSpider(TaskParser, Scheduler):
 
                             else:
                                 raise TypeError(
-                                    "start_requests yield result type error, expect Request、Item、callback func, bug get type: {}".format(
-                                        type(requests)
-                                    )
+                                    f"start_requests yield result type error, expect Request、Item、callback func, bug get type: {type(requests)}"
                                 )
 
                         break
@@ -341,7 +339,9 @@ class TaskSpider(TaskParser, Scheduler):
                             ):
                                 self._item_buffer.flush()
 
-                        elif callable(request):  # callbale的request可能是更新数据库操作的函数
+                        elif callable(
+                            request
+                        ):  # callbale的request可能是更新数据库操作的函数
                             if result_type == 1:
                                 self._request_buffer.put_request(request)
                             else:
@@ -362,8 +362,7 @@ class TaskSpider(TaskParser, Scheduler):
         return tasks
 
     def get_todo_task_from_mysql(self):
-        """
-        @summary: 取待做的任务
+        """@summary: 取待做的任务
         ---------
         ---------
         @result:
@@ -397,13 +396,11 @@ class TaskSpider(TaskParser, Scheduler):
         return tasks
 
     def get_doing_task_from_mysql(self):
-        """
-        @summary: 取正在做的任务
+        """@summary: 取正在做的任务
         ---------
         ---------
         @result:
         """
-
         # 查询任务
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
         sql = "select %s from %s where %s = 2%s%s limit %s" % (
@@ -428,35 +425,25 @@ class TaskSpider(TaskParser, Scheduler):
         return doing_count
 
     def reset_lose_task_from_mysql(self):
-        """
-        @summary: 重置丢失任务为待做
+        """@summary: 重置丢失任务为待做
         ---------
         ---------
         @result:
         """
-
-        sql = "update {table} set {state} = 0 where {state} = 2{task_condition}".format(
-            table=self._task_table,
-            state=self._task_state,
-            task_condition=self._task_condition_prefix_and,
-        )
+        sql = f"update {self._task_table} set {self._task_state} = 0 where {self._task_state} = 2{self._task_condition_prefix_and}"
         return self._mysqldb.update(sql)
 
     def related_spider_is_done(self):
-        """
-        相关连的爬虫是否跑完
+        """相关连的爬虫是否跑完
         @return: True / False / None 表示无相关的爬虫 可由自身的total_count 和 done_count 来判断
         """
-
         for related_redis_task_table in self._related_task_tables:
             if self._redisdb.exists_key(related_redis_task_table):
                 log.info(f"依赖的爬虫还未结束，任务表为：{related_redis_task_table}")
                 return False
 
         if self._related_batch_record:
-            sql = "select is_done from {} order by id desc limit 1".format(
-                self._related_batch_record
-            )
+            sql = f"select is_done from {self._related_batch_record} order by id desc limit 1"
             is_done = self._mysqldb.find(sql)
             is_done = is_done[0][0] if is_done else None
 
@@ -473,8 +460,7 @@ class TaskSpider(TaskParser, Scheduler):
     # -------- 批次结束逻辑 ------------
 
     def task_is_done(self):
-        """
-        @summary: 检查种子表是否做完
+        """@summary: 检查种子表是否做完
         ---------
         ---------
         @result: True / False （做完 / 未做完）
@@ -502,8 +488,7 @@ class TaskSpider(TaskParser, Scheduler):
         return is_done
 
     def run(self):
-        """
-        @summary: 重写run方法 检查mysql中的任务是否做完， 做完停止
+        """@summary: 重写run方法 检查mysql中的任务是否做完， 做完停止
         ---------
         ---------
         @result:
@@ -519,10 +504,13 @@ class TaskSpider(TaskParser, Scheduler):
 
             while True:
                 try:
-                    if self._stop_spider or (
-                        self.all_thread_is_done()
-                        and self.task_is_done()
-                        and self.related_spider_is_done()
+                    if (
+                        self._stop_spider
+                        or (
+                            self.all_thread_is_done()
+                            and self.task_is_done()
+                            and self.related_spider_is_done()
+                        )
                     ):  # redis全部的任务已经做完 并且mysql中的任务已经做完（检查各个线程all_thread_is_done，防止任务没做完，就更新任务状态，导致程序结束的情况）
                         if not self._is_notify_end:
                             self.spider_end()
@@ -531,8 +519,7 @@ class TaskSpider(TaskParser, Scheduler):
                         if not self._keep_alive:
                             self._stop_all_thread()
                             break
-                        else:
-                            log.info("常驻爬虫，等待新任务")
+                        log.info("常驻爬虫，等待新任务")
                     else:
                         self._is_notify_end = False
 
@@ -561,9 +548,7 @@ class TaskSpider(TaskParser, Scheduler):
 
 
 class DebugTaskSpider(TaskSpider):
-    """
-    Debug批次爬虫
-    """
+    """Debug批次爬虫"""
 
     __debug_custom_setting__ = dict(
         COLLECTOR_TASK_COUNT=1,
@@ -592,8 +577,7 @@ class DebugTaskSpider(TaskSpider):
         *args,
         **kwargs,
     ):
-        """
-        @param task_id:  任务id
+        """@param task_id:  任务id
         @param task:  任务  task 与 task_id 二者选一即可。如 task = {"url":""}
         @param save_to_db: 数据是否入库 默认否
         @param update_task: 是否更新任务 默认否
@@ -601,7 +585,8 @@ class DebugTaskSpider(TaskSpider):
         @param kwargs:
         """
         warnings.warn(
-            "您正处于debug模式下，该模式下不会更新任务状态及数据入库，仅用于调试。正式发布前请更改为正常模式", category=Warning
+            "您正处于debug模式下，该模式下不会更新任务状态及数据入库，仅用于调试。正式发布前请更改为正常模式",
+            category=Warning,
         )
 
         if not task and not task_id:
@@ -616,15 +601,14 @@ class DebugTaskSpider(TaskSpider):
             self.__class__.__debug_custom_setting__
         )
 
-        super(DebugTaskSpider, self).__init__(*args, **kwargs)
+        super().__init__(*args, **kwargs)
 
         self._task_id = task_id
         self._task = task
         self._update_task = update_task
 
     def start_monitor_task(self):
-        """
-        @summary: 监控任务状态
+        """@summary: 监控任务状态
         ---------
         ---------
         @result:
@@ -641,19 +625,19 @@ class DebugTaskSpider(TaskSpider):
         else:
             tasks = self.get_todo_task_from_mysql()
             if not tasks:
-                raise Exception("未获取到任务 请检查 task_id: {} 是否存在".format(self._task_id))
+                raise Exception(
+                    f"未获取到任务 请检查 task_id: {self._task_id} 是否存在"
+                )
             self.distribute_task(tasks)
 
         log.debug("下发任务完毕")
 
     def get_todo_task_from_mysql(self):
-        """
-        @summary: 取待做的任务
+        """@summary: 取待做的任务
         ---------
         ---------
         @result:
         """
-
         # 查询任务
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
         sql = "select %s from %s where id=%s" % (
@@ -669,8 +653,7 @@ class DebugTaskSpider(TaskSpider):
         pass
 
     def update_task_state(self, task_id, state=1, *args, **kwargs):
-        """
-        @summary: 更新任务表中任务状态，做完每个任务时代码逻辑中要主动调用。可能会重写
+        """@summary: 更新任务表中任务状态，做完每个任务时代码逻辑中要主动调用。可能会重写
         调用方法为 yield lambda : self.update_task_state(task_id, state)
         ---------
         @param task_id:
@@ -682,8 +665,7 @@ class DebugTaskSpider(TaskSpider):
             super().update_task_state(task_id, state, **kwargs)
 
     def update_task_batch(self, task_id, state=1, *args, **kwargs):
-        """
-        批量更新任务 多处调用，更新的字段必须一致
+        """批量更新任务 多处调用，更新的字段必须一致
         注意：需要 写成 yield update_task_batch(...) 否则不会更新
         @param task_id:
         @param state:

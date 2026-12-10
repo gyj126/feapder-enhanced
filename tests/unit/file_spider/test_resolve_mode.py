@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 FileSpider 接口模式（两步链路）与流式原语单元测试
 
@@ -18,12 +17,12 @@ FileSpider 接口模式（两步链路）与流式原语单元测试
 
 from types import SimpleNamespace
 
+import pytest
 
 import feapder.setting as setting
 from feapder.core.spiders.file_spider import FileSpider
 from feapder.network.item import Item
 from feapder.network.request import Request
-import pytest
 
 
 class DummyPipe:
@@ -378,7 +377,7 @@ class TestOnSlotResponse:
 
         def process_file(request, response):
             captured["request"] = request
-            return None
+            return
 
         self.spider.process_file = process_file
         request = slot_request(self.spider, self.task)

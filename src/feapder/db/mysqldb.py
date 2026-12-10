@@ -1,25 +1,23 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2016-11-16 16:25
+"""Created on 2016-11-16 16:25
 ---------
 @summary: 操作mysql数据库
 ---------
 @author: Boris
 @email: boris_liu@foxmail.com
 """
+
 import datetime
 import json
+from typing import Dict, List, Optional
 from urllib import parse
-from typing import List, Dict, Optional
 
 import pymysql
 from dbutils.pooled_db import PooledDB
-from pymysql import cursors
-from pymysql import err
+from pymysql import cursors, err
 
 import feapder.setting as setting
 from feapder.utils.log import log
-from feapder.utils.tools import make_insert_sql, make_batch_sql, make_update_sql
+from feapder.utils.tools import make_batch_sql, make_insert_sql, make_update_sql
 
 
 def auto_retry(func):
@@ -41,7 +39,15 @@ def auto_retry(func):
 
 class MysqlDB:
     def __init__(
-        self, ip=None, port=None, db=None, user_name=None, user_pass=None, charset="utf8mb4", set_session=None, **kwargs
+        self,
+        ip=None,
+        port=None,
+        db=None,
+        user_name=None,
+        user_pass=None,
+        charset="utf8mb4",
+        set_session=None,
+        **kwargs,
     ):
         # 可能会改setting中的值，所以此处不能直接赋值为默认值，需要后加载赋值
         if not ip:
@@ -71,31 +77,27 @@ class MysqlDB:
                 charset=charset,
                 setsession=set_session,
                 cursorclass=cursors.SSCursor,
-                **kwargs
+                **kwargs,
             )  # cursorclass 使用服务的游标，默认的在多线程下大批量插入数据会使内存递增
 
-        except Exception as e:
+        except Exception:
             log.error(
-                """
+                f"""
             连接失败：
-            ip: {}
-            port: {}
-            db: {}
-            user_name: {}
-            user_pass: {}
-            exception: {}
-            """.format(
-                    ip, port, db, user_name, user_pass, charset, e
-                )
+            ip: {ip}
+            port: {port}
+            db: {db}
+            user_name: {user_name}
+            user_pass: {user_pass}
+            exception: {charset}
+            """
             )
         else:
             log.debug("连接到mysql数据库 %s : %s" % (ip, db))
 
     @classmethod
     def from_url(cls, url, **kwargs):
-        """
-
-        Args:
+        """Args:
             url: mysql://username:password@ip:port/db?charset=utf8mb4
             **kwargs:
 
@@ -107,9 +109,7 @@ class MysqlDB:
         db_type = url_parsed.scheme.strip()
         if db_type != "mysql":
             raise Exception(
-                "url error, expect mysql://username:ip:port/db?charset=utf8mb4, but get {}".format(
-                    url
-                )
+                f"url error, expect mysql://username:ip:port/db?charset=utf8mb4, but get {url}"
             )
 
         connect_params = {
@@ -155,23 +155,20 @@ class MysqlDB:
             cursor.close()
 
     def size_of_connections(self):
-        """
-        当前活跃的连接数
+        """当前活跃的连接数
         @return:
         """
         return self.connect_pool._connections
 
     def size_of_connect_pool(self):
-        """
-        池子里一共有多少连接
+        """池子里一共有多少连接
         @return:
         """
         return len(self.connect_pool._idle_cache)
 
     @auto_retry
     def find(self, sql, limit=0, to_json=False, conver_col=True, params=None):
-        """
-        @summary:
+        """@summary:
         无数据： 返回()
         有数据： 若limit == 1 则返回 (data1, data2)
                 否则返回 ((data1, data2),)
@@ -202,8 +199,8 @@ class MysqlDB:
             def convert(col):
                 if isinstance(col, (datetime.date, datetime.time)):
                     return str(col)
-                elif isinstance(col, str) and (
-                        col.startswith("{") or col.startswith("[")
+                if isinstance(col, str) and (
+                    col.startswith("{") or col.startswith("[")
                 ):
                     try:
                         # col = self.unescape_string(col)
@@ -228,9 +225,7 @@ class MysqlDB:
         return result
 
     def add(self, sql, exception_callfunc=None):
-        """
-
-        Args:
+        """Args:
             sql:
             exception_callfunc: 异常回调
 
@@ -261,8 +256,7 @@ class MysqlDB:
         return affect_count
 
     def add_smart(self, table, data: Dict, **kwargs):
-        """
-        添加数据, 直接传递json格式的数据，不用拼sql
+        """添加数据, 直接传递json格式的数据，不用拼sql
         Args:
             table: 表名
             data: 字典 {"xxx":"xxx"}
@@ -275,8 +269,7 @@ class MysqlDB:
         return self.add(sql)
 
     def add_batch(self, sql, datas: List[List]):
-        """
-        @summary: 批量添加数据
+        """@summary: 批量添加数据
         ---------
         @ param sql: insert ignore into (xxx,xxx,xxx) values (%s, %s, %s)
         @ param datas: 列表 [[v1,v2,v3], [v1,v2,v3]]
@@ -306,8 +299,7 @@ class MysqlDB:
         return affect_count
 
     def add_batch_smart(self, table, datas: List[Dict], **kwargs) -> int:
-        """
-        批量添加数据, 直接传递list格式的数据，不用拼sql
+        """批量添加数据, 直接传递list格式的数据，不用拼sql
         Args:
             table: 表名
             datas: 列表 [{}, {}, {}]
@@ -320,9 +312,7 @@ class MysqlDB:
         return self.add_batch(sql, datas)
 
     def update(self, sql) -> Optional[int]:
-        """
-        Returns: 影响行数；执行异常时返回 None
-        """
+        """Returns: 影响行数；执行异常时返回 None"""
         affect_count = None
         conn, cursor = None, None
 
@@ -344,8 +334,7 @@ class MysqlDB:
         return affect_count
 
     def update_smart(self, table, data: Dict, condition) -> int:
-        """
-        更新, 不用拼sql
+        """更新, 不用拼sql
         Args:
             table: 表名
             data: 数据 {"xxx":"xxx"}
@@ -358,8 +347,7 @@ class MysqlDB:
         return self.update(sql)
 
     def delete(self, sql) -> int:
-        """
-        删除
+        """删除
         Args:
             sql:
 
@@ -386,9 +374,7 @@ class MysqlDB:
         return affect_count
 
     def execute(self, sql, params=None) -> int:
-        """
-
-        Args:
+        """Args:
             sql:
             params: 参数化查询的参数，None 表示不传参；传入时由 pymysql 进行转义，避免 SQL 注入
 

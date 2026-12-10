@@ -22,7 +22,9 @@ def make_spider(mysql_db):
         spider._mysqldb = mysql_db
         spider._task_table = "batch_init_task"
         spider._task_state = "state"
-        spider._task_condition_prefix_where = task_condition and f" where {task_condition}"
+        spider._task_condition_prefix_where = (
+            task_condition and f" where {task_condition}"
+        )
         return spider
 
     return make_spider

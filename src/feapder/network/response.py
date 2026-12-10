@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2018-07-26 11:40:28
+"""Created on 2018-07-26 11:40:28
 ---------
 @summary:
 ---------
@@ -13,12 +11,12 @@ import os
 import re
 import tempfile
 import webbrowser
-from urllib.parse import urlparse, urlunparse, urljoin
+from urllib.parse import urljoin, urlparse, urlunparse
 
-from bs4 import UnicodeDammit, BeautifulSoup
+from bs4 import BeautifulSoup, UnicodeDammit
 from requests.cookies import RequestsCookieJar
 from requests.models import Response as res
-from w3lib.encoding import http_content_type_encoding, html_body_declared_encoding
+from w3lib.encoding import html_body_declared_encoding, http_content_type_encoding
 
 from feapder import setting
 from feapder.network.selector import Selector
@@ -29,7 +27,7 @@ FAIL_ENCODING = "ISO-8859-1"
 # html 源码中的特殊字符，需要删掉，否则会影响etree的构建
 SPECIAL_CHARACTERS = [
     # 移除控制字符 全部字符列表 https://zh.wikipedia.org/wiki/%E6%8E%A7%E5%88%B6%E5%AD%97%E7%AC%A6
-    "[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]"
+    "[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]"
 ]
 
 SPECIAL_CHARACTER_PATTERNS = [
@@ -39,13 +37,11 @@ SPECIAL_CHARACTER_PATTERNS = [
 
 class Response(res):
     def __init__(self, response, make_absolute_links=None):
+        """Args:
+        response: requests请求返回的response
+        make_absolute_links: 是否自动补全url
         """
-
-        Args:
-            response: requests请求返回的response
-            make_absolute_links: 是否自动补全url
-        """
-        super(Response, self).__init__()
+        super().__init__()
         self.__dict__.update(response.__dict__)
 
         self.make_absolute_links = (
@@ -85,8 +81,7 @@ class Response(res):
 
     @classmethod
     def from_dict(cls, response_dict):
-        """
-        利用字典获取Response对象
+        """利用字典获取Response对象
         @param response_dict: 原生的response.__dict__
         @return:
         """
@@ -125,9 +120,7 @@ class Response(res):
 
     @property
     def encoding(self):
-        """
-        编码优先级：自定义编码 > header中编码 > 页面编码 > 根据content猜测的编码
-        """
+        """编码优先级：自定义编码 > header中编码 > 页面编码 > 根据content猜测的编码"""
         self._encoding = (
             self._encoding
             or self._headers_encoding()
@@ -144,9 +137,7 @@ class Response(res):
     code = encoding
 
     def _headers_encoding(self):
-        """
-        从headers获取头部charset编码
-        """
+        """从headers获取头部charset编码"""
         content_type = self.headers.get("Content-Type") or self.headers.get(
             "content-type"
         )
@@ -158,10 +149,7 @@ class Response(res):
             )
 
     def _body_declared_encoding(self):
-        """
-        从html xml等获取<meta charset="编码">
-        """
-
+        """从html xml等获取<meta charset="编码">"""
         return html_body_declared_encoding(self.content)
 
     def _get_unicode_html(self, html):
@@ -181,7 +169,6 @@ class Response(res):
     def _make_absolute(self, link):
         """Makes a given link absolute."""
         try:
-
             link = link.strip()
 
             # Parse the link with stdlib.
@@ -200,11 +187,7 @@ class Response(res):
                 return urlunparse(parsed)
 
         except Exception as e:
-            log.error(
-                "Invalid URL <{}> can't make absolute_link. exception: {}".format(
-                    link, e
-                )
-            )
+            log.error(f"Invalid URL <{link}> can't make absolute_link. exception: {e}")
 
         # Link is absolute and complete with scheme; nothing to be done here.
         return link
@@ -232,9 +215,7 @@ class Response(res):
         return text
 
     def _del_special_character(self, text):
-        """
-        删除特殊字符
-        """
+        """删除特殊字符"""
         for special_character_pattern in SPECIAL_CHARACTER_PATTERNS:
             text = special_character_pattern.sub("", text)
 
@@ -252,7 +233,6 @@ class Response(res):
         non-HTTP knowledge to make a better guess at the encoding, you should
         set ``r.encoding`` appropriately before accessing this property.
         """
-
         if not self.content:
             return ""
 
@@ -300,13 +280,13 @@ class Response(res):
     def json(self, **kwargs):
         if self._cached_json is None:
             self.encoding = self.encoding or "utf-8"
-            self._cached_json = super(Response, self).json(**kwargs)
+            self._cached_json = super().json(**kwargs)
 
         return self._cached_json
 
     @property
     def content(self):
-        content = super(Response, self).content
+        content = super().content
         return content
 
     @property
@@ -314,8 +294,7 @@ class Response(res):
         content_type = self.headers.get("Content-Type", "")
         if "text/html" in content_type:
             return True
-        else:
-            return False
+        return False
 
     @property
     def selector(self):
@@ -337,8 +316,7 @@ class Response(res):
         return self.selector.css(query)
 
     def re(self, regex, replace_entities=False):
-        """
-        @summary: 正则匹配
+        """@summary: 正则匹配
         注意：网页源码<a class='page-numbers'...  会被处理成<a class="page-numbers" ； 写正则时要写<a class="(.*?)"。 但不会改非html的文本引号格式
         为了使用方便，正则单双引号自动处理为不敏感
         ---------
@@ -347,7 +325,6 @@ class Response(res):
         ---------
         @result: 列表
         """
-
         # 将单双引号设置为不敏感
         if isinstance(regex, str):
             regex = re.sub("['\"]", "['\"]", regex)
@@ -355,8 +332,7 @@ class Response(res):
         return self.selector.re(regex, replace_entities)
 
     def re_first(self, regex, default=None, replace_entities=False):
-        """
-        @summary: 正则匹配
+        """@summary: 正则匹配
         注意：网页源码<a class='page-numbers'...  会被处理成<a class="page-numbers" ； 写正则时要写<a class="(.*?)"。 但不会改非html的文本引号格式
         为了使用方便，正则单双引号自动处理为不敏感
         ---------
@@ -366,7 +342,6 @@ class Response(res):
         ---------
         @result: 第一个值或默认值
         """
-
         # 将单双引号设置为不敏感
         if isinstance(regex, str):
             regex = re.sub("['\"]", "['\"]", regex)
@@ -384,7 +359,7 @@ class Response(res):
         body = self.content
         if b"<base" not in body:
             # <head> 标签后插入一个<base href="url">标签
-            repl = fr'\1<base href="{self.url}">'
+            repl = rf'\1<base href="{self.url}">'
             body = re.sub(rb"(<head(?:>|\s.*?>))", repl.encode("utf-8"), body)
 
         fd, fname = tempfile.mkstemp(".html")

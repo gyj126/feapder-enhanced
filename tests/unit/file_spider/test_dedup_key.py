@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 FileSpider dedup_key 接线与 _resolve_dedup_key 单元测试
 
@@ -11,12 +10,12 @@ normalize_url 的纯函数测试见 test_normalize_url.py
 
 from types import SimpleNamespace
 
+import pytest
 
 from feapder.core.spiders.file_spider import FileSpider
 from feapder.network.request import Request
 from feapder.network.response import Response
 from feapder.utils.tools import normalize_url
-import pytest
 
 
 class DummyPipe:

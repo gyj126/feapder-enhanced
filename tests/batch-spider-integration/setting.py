@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
 """爬虫配置文件"""
-import os
 
 # MYSQL
 MYSQL_IP = "localhost"

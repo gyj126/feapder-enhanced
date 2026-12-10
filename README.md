@@ -112,7 +112,6 @@ class FirstSpider(feapder.AirSpider):
 
 if __name__ == "__main__":
     FirstSpider().start()
-        
 ```
 
 直接运行，打印如下：

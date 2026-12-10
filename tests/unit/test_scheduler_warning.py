@@ -80,14 +80,18 @@ def test_export_failed_warning_only_on_new_failures(monkeypatch):
     assert sent_prefixes(scheduler) == ["《MySpider》爬虫导出数据失败"] * 2
 
 
-@pytest.mark.parametrize("redis_key, alerted", [("spider:key", False), ("air_spider", True)])
+@pytest.mark.parametrize(
+    "redis_key, alerted", [("spider:key", False), ("air_spider", True)]
+)
 def test_item_buffer_export_failed_warning(monkeypatch, redis_key, alerted):
     send_msg = Mock()
     monkeypatch.setattr("feapder.buffer.item_buffer.tools.send_msg", send_msg)
     monkeypatch.setattr(
         ItemBuffer, "_ItemBuffer__pick_items", Mock(side_effect=[{"table": [{}]}, {}])
     )
-    monkeypatch.setattr(ItemBuffer, "_ItemBuffer__export_to_db", Mock(return_value=False))
+    monkeypatch.setattr(
+        ItemBuffer, "_ItemBuffer__export_to_db", Mock(return_value=False)
+    )
     buffer = ItemBuffer.__new__(ItemBuffer)
     buffer._redis_key = redis_key
     buffer.export_falied_times = 10

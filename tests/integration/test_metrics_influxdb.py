@@ -50,7 +50,24 @@ def test_emit_counter_written_to_auto_created_bucket(influx, bucket, project):
         '|> filter(fn: (r) => r._field == "_count")'
     )
     records = [record for table in tables for record in table.records]
-    print("DEBUG", [(r.values.get("_key"), r.values.get("_classify"), r.get_value(), r.values.get("spider")) for r in records], [(t.records[0].values.get("_field"), len(t.records)) for t in influx.query_api().query(f'from(bucket: "{bucket}") |> range(start: -1h)')])
+    print(
+        "DEBUG",
+        [
+            (
+                r.values.get("_key"),
+                r.values.get("_classify"),
+                r.get_value(),
+                r.values.get("spider"),
+            )
+            for r in records
+        ],
+        [
+            (t.records[0].values.get("_field"), len(t.records))
+            for t in influx.query_api().query(
+                f'from(bucket: "{bucket}") |> range(start: -1h)'
+            )
+        ],
+    )
     assert sum(record.get_value() for record in records) == 5
     assert {record.values["spider"] for record in records} == {"MySpider"}
     assert {record.values.get("project") for record in records} == {project}

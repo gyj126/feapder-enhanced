@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 Created on 2025-12-16 14:52:29
 ---------
@@ -7,8 +6,9 @@ Created on 2025-12-16 14:52:29
 @author: Boris
 """
 
-import feapder
 from items import *
+
+import feapder
 
 
 class TestCsvPipelineSpider(feapder.AirSpider):

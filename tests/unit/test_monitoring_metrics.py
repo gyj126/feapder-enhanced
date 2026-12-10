@@ -123,7 +123,9 @@ def test_reinit_with_different_args_is_ignored_with_warning(clients, caplog):
 def test_emit_flush_writes_tagged_point(clients):
     init(default_tags={"project": "demo", "spider": "DemoSpider"})
 
-    metrics.emit_counter("download_total", count=2, classify="document", timestamp=1234567890)
+    metrics.emit_counter(
+        "download_total", count=2, classify="document", timestamp=1234567890
+    )
     metrics.flush()
 
     (written,) = clients[0].write_api().written
@@ -149,11 +151,15 @@ def test_explicit_process_tags_are_not_overridden():
         "crawler", key="k", tags={"hostname": "custom-host", "pid": "custom-pid"}
     )
 
-    assert (point["tags"]["hostname"], point["tags"]["pid"]) == ("custom-host", "custom-pid")
+    assert (point["tags"]["hostname"], point["tags"]["pid"]) == (
+        "custom-host",
+        "custom-pid",
+    )
 
 
 @pytest.mark.parametrize(
-    "duration, seconds", [("0", 0), ("", 0), ("30m", 1800), ("24h", 86400), ("2w", 1209600)]
+    "duration, seconds",
+    [("0", 0), ("", 0), ("30m", 1800), ("24h", 86400), ("2w", 1209600)],
 )
 def test_duration_to_seconds(duration, seconds):
     assert metrics._duration_to_seconds(duration) == seconds
@@ -181,7 +187,9 @@ class TestRecordResponseMetrics:
         emitted.timer.assert_called_once_with("MySpider", 1.5, classify="latency")
 
     def test_accepts_elapsed_in_seconds(self, emitted):
-        ParserControl.record_response_metrics(None, Mock(status_code=200, elapsed=2), "S")
+        ParserControl.record_response_metrics(
+            None, Mock(status_code=200, elapsed=2), "S"
+        )
 
         emitted.timer.assert_called_once_with("S", 2.0, classify="latency")
 

@@ -1,6 +1,4 @@
-# -*- coding: utf-8 -*-
-"""
-Created on 2020/2/19 12:57 PM
+"""Created on 2020/2/19 12:57 PM
 ---------
 @summary:
 ---------
@@ -18,7 +16,7 @@ from email.utils import formataddr
 from feapder.utils.log import log
 
 
-class EmailSender(object):
+class EmailSender:
     SENDER = "feapder报警系统"
 
     def __init__(self, username, password, smtpserver="smtp.163.com"):
@@ -50,9 +48,7 @@ class EmailSender(object):
         content_type: str = "plain",
         filepath: str = None,
     ):
-        """
-
-        Args:
+        """Args:
             receivers:
             title:
             content:
@@ -89,7 +85,7 @@ class EmailSender(object):
         msg = message.as_string()
         # 此处直接发送多个邮箱有问题，改成一个个发送
         for receiver in receivers:
-            log.debug("发送邮件到 {}".format(receiver))
+            log.debug(f"发送邮件到 {receiver}")
             self.smtp_client.sendmail(self.username, receiver, msg)
         log.debug("邮件发送成功！！！")
         return True
