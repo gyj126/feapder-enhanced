@@ -3267,23 +3267,23 @@ def reach_freq_limit(rate_limit: int, *key: object) -> bool:
         return False
 
     msg_md5 = get_md5(*key)
-    key = f"rate_limit:{msg_md5}"
+    limit_key = f"rate_limit:{msg_md5}"
     try:
-        if get_redisdb().strget(key):
+        if get_redisdb().strget(limit_key):
             return True
 
-        get_redisdb().strset(key, time.time(), ex=rate_limit)
+        get_redisdb().strset(limit_key, time.time(), ex=rate_limit)
     except redis.exceptions.ConnectionError:
         # 使用内存做频率限制
         global freq_limit_record
 
-        if key not in freq_limit_record:
-            freq_limit_record[key] = time.time()
+        if limit_key not in freq_limit_record:
+            freq_limit_record[limit_key] = time.time()
             return False
 
-        if time.time() - freq_limit_record.get(key) < rate_limit:
+        if time.time() - freq_limit_record.get(limit_key) < rate_limit:
             return True
-        freq_limit_record[key] = time.time()
+        freq_limit_record[limit_key] = time.time()
 
     return False
 

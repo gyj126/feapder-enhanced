@@ -1,7 +1,6 @@
-"""Created on 2021-04-18 14:12:21
----------
-@summary: 操作mongo数据库
----------
+"""操作 mongo 数据库。
+
+Created on 2021-04-18 14:12:21
 @author: Mkdir700
 @email:  mkdir700@gmail.com
 """
@@ -9,6 +8,8 @@
 from __future__ import annotations
 
 import re
+from collections.abc import MutableMapping, Sequence
+from typing import Any
 from urllib import parse
 
 import pymongo
@@ -22,16 +23,31 @@ from feapder.utils.log import log
 
 
 class MongoDB:
+    """mongo 的封装。"""
+
     def __init__(
         self,
-        ip=None,
-        port=None,
-        db=None,
-        user_name=None,
-        user_pass=None,
-        url=None,
-        **kwargs,
-    ):
+        ip: str | None = None,
+        port: int | None = None,
+        db: str | None = None,
+        user_name: str | None = None,
+        user_pass: str | None = None,
+        url: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """初始化并连接 mongo。
+
+        未传入的连接参数从 setting 中读取；url 存在时优先使用 url 连接。
+
+        Args:
+            ip: 数据库地址。
+            port: 端口。
+            db: 数据库名。
+            user_name: 用户名。
+            user_pass: 密码。
+            url: mongo 连接地址。
+            **kwargs: 透传给 MongoClient 的其他参数。
+        """
         if not ip:
             ip = setting.MONGO_IP
         if not port:
@@ -55,17 +71,23 @@ class MongoDB:
         self.db = self.get_database(db)
 
         # 缓存索引信息
-        self.__index__cached = {}
+        self.__index__cached: dict[str, list[str]] = {}
 
     @classmethod
-    def from_url(cls, url, **kwargs):
-        """Args:
-            url: mongodb://[username:password@]host1[:port1][,host2[:port2],...[,hostN[:portN]]][/[database][?options]]
-                 参考：http://mongodb.github.io/mongo-java-driver/3.4/javadoc/com/mongodb/MongoClientURI.html
-            **kwargs:
+    def from_url(cls, url: str, **kwargs: Any) -> MongoDB:
+        """通过 url 创建实例。
+
+        Args:
+            url: mongodb://[username:password@]host1[:port1][,host2[:port2],...
+                [,hostN[:portN]]][/[database][?options]]，参考：
+                http://mongodb.github.io/mongo-java-driver/3.4/javadoc/com/mongodb/MongoClientURI.html
+            **kwargs: 其他连接参数，如 db。
 
         Returns:
+            MongoDB 实例。
 
+        Raises:
+            Exception: url 的协议不是 mongodb。
         """
         url_parsed = parse.urlparse(url)
 
@@ -79,35 +101,48 @@ class MongoDB:
 
         return cls(url=url, **kwargs)
 
-    def get_database(self, database, **kwargs) -> Database:
-        """获取数据库对象
-        @param database: 数据库名
-        @return:
+    def get_database(self, database: str | None, **kwargs: Any) -> Database:
+        """获取数据库对象。
+
+        Args:
+            database: 数据库名，为 None 时使用连接地址中的默认数据库。
+            **kwargs: 透传给 MongoClient.get_database 的参数。
+
+        Returns:
+            数据库对象。
         """
         return self.client.get_database(database, **kwargs)
 
-    def get_collection(self, coll_name, **kwargs) -> Collection:
-        """根据集合名获取集合对象
-        @param coll_name: 集合名
-        @return:
+    def get_collection(self, coll_name: str, **kwargs: Any) -> Collection:
+        """根据集合名获取集合对象。
+
+        Args:
+            coll_name: 集合名。
+            **kwargs: 透传给 Database.get_collection 的参数。
+
+        Returns:
+            集合对象。
         """
         return self.db.get_collection(coll_name, **kwargs)
 
     def find(
-        self, coll_name: str, condition: dict | None = None, limit: int = 0, **kwargs
-    ) -> list[dict]:
-        """@summary:
-        无数据： 返回[]
-        有数据： [{'_id': 'xx', ...}, ...]
-        ---------
-        @param coll_name: 集合名(表名)
-        @param condition: 查询条件
-        @param limit: 结果数量
-        @param kwargs:
-            更多参数 https://docs.mongodb.com/manual/reference/command/find/#command-fields
+        self,
+        coll_name: str,
+        condition: dict[str, Any] | None = None,
+        limit: int = 0,
+        **kwargs: Any,
+    ) -> list[dict[str, Any]]:
+        """查询数据。
 
-        ---------
-        @result:
+        Args:
+            coll_name: 集合名（表名）。
+            condition: 查询条件。
+            limit: 结果数量，0 表示不限制。
+            **kwargs: 更多参数，见
+                https://docs.mongodb.com/manual/reference/command/find/#command-fields
+
+        Returns:
+            无数据时返回 []；有数据时返回 [{'_id': 'xx', ...}, ...]。
         """
         condition = {} if condition is None else condition
         command = {"find": coll_name, "filter": condition, "limit": limit}
@@ -133,24 +168,30 @@ class MongoDB:
 
     def add(
         self,
-        coll_name,
-        data: dict,
-        replace=False,
-        update_columns=(),
-        update_columns_value=(),
-        insert_ignore=False,
-    ):
-        """添加单条数据
+        coll_name: str,
+        data: dict[str, Any],
+        replace: bool = False,
+        update_columns: str | list[str] | tuple[str, ...] = (),
+        update_columns_value: Sequence[object] = (),
+        insert_ignore: bool = False,
+    ) -> int:
+        """添加单条数据。
+
         Args:
-            coll_name: 集合名
-            data: 单条数据
-            replace: 唯一索引冲突时直接覆盖旧数据，默认为False
-            update_columns: 更新指定的列（如果数据唯一索引冲突，则更新指定字段，如 update_columns = ["name", "title"]
-            update_columns_value: 指定更新的字段对应的值, 不指定则用数据本身的值更新
-            insert_ignore: 索引冲突是否忽略 默认False
+            coll_name: 集合名。
+            data: 单条数据。
+            replace: 唯一索引冲突时直接覆盖旧数据，默认为 False。
+            update_columns: 唯一索引冲突时更新指定的列，如
+                update_columns = ["name", "title"]。
+            update_columns_value: 指定更新的字段对应的值，不指定则用数据本身的值更新。
+            insert_ignore: 索引冲突是否忽略，默认 False。
 
-        Returns: 插入成功的行数
+        Returns:
+            插入成功的行数，恒为 1。
 
+        Raises:
+            DuplicateKeyError: 唯一索引冲突，且未指定 update_columns、replace、
+                insert_ignore。
         """
         affect_count = 1
         collection = self.get_collection(coll_name)
@@ -192,23 +233,25 @@ class MongoDB:
     def add_batch(
         self,
         coll_name: str,
-        datas: list[dict],
-        replace=False,
-        update_columns=(),
-        update_columns_value=(),
-        condition_fields: dict | None = None,
-    ):
-        """批量添加数据
+        datas: list[dict[str, Any]],
+        replace: bool = False,
+        update_columns: str | list[str] | tuple[str, ...] = (),
+        update_columns_value: Sequence[object] = (),
+        condition_fields: Sequence[str] | None = None,
+    ) -> int:
+        """批量添加数据。
+
         Args:
-            coll_name: 集合名
-            datas: 数据 [{'_id': 'xx'}, ... ]
-            replace:  唯一索引冲突时直接覆盖旧数据，默认为False
-            update_columns: 更新指定的列（如果数据的唯一索引存在，则更新指定字段，如 update_columns = ["name", "title"]
-            update_columns_value: 指定更新的字段对应的值, 不指定则用数据本身的值更新
-            condition_fields: 用于条件查找的字段，不指定则用索引冲突中的字段查找
+            coll_name: 集合名。
+            datas: 数据 [{'_id': 'xx'}, ... ]。
+            replace: 唯一索引冲突时直接覆盖旧数据，默认为 False。
+            update_columns: 数据的唯一索引存在时更新指定的列，如
+                update_columns = ["name", "title"]。
+            update_columns_value: 指定更新的字段对应的值，不指定则用数据本身的值更新。
+            condition_fields: 用于条件查找的字段，不指定则用索引冲突中的字段查找。
 
-        Returns: 添加行数，不包含更新
-
+        Returns:
+            添加行数，不包含更新。
         """
         add_count = 0
 
@@ -230,7 +273,7 @@ class MongoDB:
                     # 获取重复的数据
                     data = error.get("op")
 
-                    def get_condition():
+                    def get_condition() -> dict[str, Any]:
                         # 获取更新条件
                         if condition_fields:
                             condition = {
@@ -268,39 +311,59 @@ class MongoDB:
 
         return add_count
 
-    def count(self, coll_name, condition: dict | None, limit=0, **kwargs):
-        """计数
-        @param coll_name: 集合名
-        @param condition: 查询条件
-        @param limit: 限制数量
-        @param kwargs:
-        ----
-        command = {
-          count: <collection or view>,
-          query: <document>,
-          limit: <integer>,
-          skip: <integer>,
-          hint: <hint>,
-          readConcern: <document>,
-          collation: <document>,
-          comment: <any>
-        }
-        https://docs.mongodb.com/manual/reference/command/count/#mongodb-dbcommand-dbcmd.count
-        @return: 数据数量
+    def count(
+        self,
+        coll_name: str,
+        condition: dict[str, Any] | None,
+        limit: int = 0,
+        **kwargs: Any,
+    ) -> int:
+        """计数。
+
+        对应的指令格式见
+        https://docs.mongodb.com/manual/reference/command/count/#mongodb-dbcommand-dbcmd.count::
+
+            command = {
+              count: <collection or view>,
+              query: <document>,
+              limit: <integer>,
+              skip: <integer>,
+              hint: <hint>,
+              readConcern: <document>,
+              collation: <document>,
+              comment: <any>
+            }
+
+        Args:
+            coll_name: 集合名。
+            condition: 查询条件。
+            limit: 限制数量。
+            **kwargs: 指令的其他字段，如 skip、hint。
+
+        Returns:
+            数据数量。
         """
         command = {"count": coll_name, "query": condition, "limit": limit, **kwargs}
         result = self.run_command(command)
         return result["n"]
 
-    def update(self, coll_name, data: dict, condition: dict, upsert: bool = False):
-        """更新
-        Args:
-            coll_name: 集合名
-            data: 单条数据 {"xxx":"xxx"}
-            condition: 更新条件 {"_id": "xxxx"}
-            upsert: 数据不存在则插入,默认为 False
+    def update(
+        self,
+        coll_name: str,
+        data: dict[str, Any],
+        condition: dict[str, Any],
+        upsert: bool = False,
+    ) -> bool:
+        """更新匹配条件的第一条数据。
 
-        Returns: True / False
+        Args:
+            coll_name: 集合名。
+            data: 单条数据 {"xxx":"xxx"}。
+            condition: 更新条件 {"_id": "xxxx"}。
+            upsert: 数据不存在则插入，默认为 False。
+
+        Returns:
+            是否更新成功，出错时记录日志并返回 False。
         """
         try:
             collection = self.get_collection(coll_name)
@@ -318,15 +381,23 @@ class MongoDB:
         else:
             return True
 
-    def update_many(self, coll_name, data: dict, condition: dict, upsert: bool = False):
-        """批量更新
-        Args:
-            coll_name: 集合名
-            data: 单条数据 {"xxx":"xxx"}
-            condition: 更新条件 {"_id": "xxxx"}
-            upsert: 数据不存在则插入,默认为 False
+    def update_many(
+        self,
+        coll_name: str,
+        data: dict[str, Any],
+        condition: dict[str, Any],
+        upsert: bool = False,
+    ) -> bool:
+        """批量更新匹配条件的所有数据。
 
-        Returns: True / False
+        Args:
+            coll_name: 集合名。
+            data: 单条数据 {"xxx":"xxx"}。
+            condition: 更新条件 {"_id": "xxxx"}。
+            upsert: 数据不存在则插入，默认为 False。
+
+        Returns:
+            是否更新成功，出错时记录日志并返回 False。
         """
         try:
             collection = self.get_collection(coll_name)
@@ -347,19 +418,20 @@ class MongoDB:
     def update_batch(
         self,
         coll_name: str,
-        update_data_list: list[dict],
+        update_data_list: list[dict[str, Any]],
         condition_field: str,
         upsert: bool = False,
-    ):
-        """批量更新数据
+    ) -> int:
+        """批量更新数据，每条数据按 condition_field 的值匹配。
+
         Args:
-            coll_name: 集合名
-            update_data_list: 更新数据列表
-            condition_field: 更新条件字段
-            upsert: 数据不存在则插入，默认为 False
+            coll_name: 集合名。
+            update_data_list: 更新数据列表。
+            condition_field: 更新条件字段。
+            upsert: 数据不存在则插入，默认为 False。
 
-        Returns: 更新行数
-
+        Returns:
+            更新行数（含 upsert 插入的行数）；批量写入出错时返回 0。
         """
         if not update_data_list:
             return 0
@@ -380,13 +452,15 @@ class MongoDB:
             log.error("Bulk write error: %s", e.details)
             return 0
 
-    def delete(self, coll_name, condition: dict) -> bool:
-        """删除
-        Args:
-            coll_name: 集合名
-            condition: 查找条件
-        Returns: True / False
+    def delete(self, coll_name: str, condition: dict[str, Any]) -> bool:
+        """删除匹配条件的第一条数据。
 
+        Args:
+            coll_name: 集合名。
+            condition: 查找条件。
+
+        Returns:
+            是否删除成功，出错时记录日志并返回 False。
         """
         try:
             collection = self.get_collection(coll_name)
@@ -404,37 +478,73 @@ class MongoDB:
         else:
             return True
 
-    def run_command(self, command: dict):
-        """运行指令
-        参考文档 https://www.geek-book.com/src/docs/mongodb/mongodb/docs.mongodb.com/manual/reference/command/index.html
-        @param command:
-        @return:
+    def run_command(self, command: dict[str, Any]) -> MutableMapping[str, Any]:
+        """运行指令。
+
+        参考文档
+        https://www.geek-book.com/src/docs/mongodb/mongodb/docs.mongodb.com/manual/reference/command/index.html
+
+        Args:
+            command: 指令。
+
+        Returns:
+            指令的执行结果。
         """
         return self.db.command(command)
 
-    def create_index(self, coll_name, keys, unique=True):
+    def create_index(
+        self, coll_name: str, keys: Sequence[str], unique: bool = True
+    ) -> None:
+        """创建升序的复合索引。
+
+        Args:
+            coll_name: 集合名。
+            keys: 参与索引的字段。
+            unique: 是否为唯一索引。
+        """
         collection = self.get_collection(coll_name)
         _keys = [(key, pymongo.ASCENDING) for key in keys]
         collection.create_index(_keys, unique=unique)
 
-    def get_index(self, coll_name):
-        return self.get_collection(coll_name).index_information()
+    def get_index(self, coll_name: str) -> MutableMapping[str, Any]:
+        """获取集合的索引信息。
 
-    def drop_collection(self, coll_name):
-        return self.db.drop_collection(coll_name)
-
-    def get_index_key(self, coll_name, index_name):
-        """获取参与索引的key
         Args:
-            index_name: 索引名
+            coll_name: 集合名。
 
         Returns:
+            索引名到索引详情的字典。
+        """
+        return self.get_collection(coll_name).index_information()
 
+    def drop_collection(self, coll_name: str) -> MutableMapping[str, Any]:
+        """删除集合。
+
+        Args:
+            coll_name: 集合名。
+
+        Returns:
+            指令的执行结果。
+        """
+        return self.db.drop_collection(coll_name)
+
+    def get_index_key(self, coll_name: str, index_name: str) -> list[str]:
+        """获取参与索引的 key，结果会被缓存。
+
+        Args:
+            coll_name: 集合名。
+            index_name: 索引名。
+
+        Returns:
+            参与索引的字段列表。
+
+        Raises:
+            Exception: 集合中不存在该索引。
         """
         cache_key = f"{coll_name}:{index_name}"
 
         if cache_key in self.__index__cached:
-            return self.__index__cached.get(cache_key)
+            return self.__index__cached[cache_key]
 
         index = self.get_index(coll_name)
         index_detail = index.get(index_name)
@@ -447,22 +557,33 @@ class MongoDB:
         return index_keys
 
     def __get_update_condition(
-        self, coll_name: str, data: dict, duplicate_errmsg: str
-    ) -> dict:
-        """根据索引冲突的报错信息 获取更新条件
+        self, coll_name: str, data: dict[str, Any], duplicate_errmsg: str
+    ) -> dict[str, Any]:
+        """根据索引冲突的报错信息获取更新条件。
+
         Args:
-            duplicate_errmsg: E11000 duplicate key error collection: feapder.test index: a_1_b_1 dup key: { : 1, : "你好" }
-            data: {"a": 1, "b": "你好", "c": "嘻嘻"}
+            coll_name: 集合名。
+            data: 数据，如 {"a": 1, "b": "你好", "c": "嘻嘻"}。
+            duplicate_errmsg: 索引冲突的报错信息，如 E11000 duplicate key error
+                collection: feapder.test index: a_1_b_1 dup key: { : 1, : "你好" }
 
-        Returns: {"a": 1, "b": "你好"}
-
+        Returns:
+            由索引字段组成的条件，如 {"a": 1, "b": "你好"}。
         """
         index_name = re.search(r"index: (\w+)", duplicate_errmsg).group(1)
         index_keys = self.get_index_key(coll_name, index_name)
 
         return {key: data.get(key) for key in index_keys}
 
-    def __getattr__(self, name):
+    def __getattr__(self, name: str) -> Any:  # noqa: ANN401 透传数据库对象的任意属性
+        """把未定义的属性透传给数据库对象。
+
+        Args:
+            name: 属性名。
+
+        Returns:
+            数据库对象的同名属性。
+        """
         return getattr(self.db, name)
 
 

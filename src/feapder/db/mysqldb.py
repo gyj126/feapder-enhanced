@@ -1,7 +1,6 @@
-"""Created on 2016-11-16 16:25
----------
-@summary: 操作mysql数据库
----------
+"""操作 mysql 数据库。
+
+Created on 2016-11-16 16:25
 @author: Boris
 @email: boris_liu@foxmail.com
 """
@@ -11,6 +10,8 @@ from __future__ import annotations
 import datetime
 import functools
 import json
+from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING, Any
 from urllib import parse
 
 import pymysql
@@ -21,10 +22,28 @@ import feapder.setting as setting
 from feapder.utils.log import log
 from feapder.utils.tools import make_batch_sql, make_insert_sql, make_update_sql
 
+if TYPE_CHECKING:
+    from typing import TypeVar
 
-def auto_retry(func):
+    from dbutils.pooled_db import PooledDedicatedDBConnection
+    from typing_extensions import ParamSpec
+
+    P = ParamSpec("P")
+    R = TypeVar("R")
+
+
+def auto_retry(func: Callable[P, R]) -> Callable[P, R]:
+    """装饰器：遇到 mysql 连接类异常时重试，最多执行 3 次。
+
+    Args:
+        func: 被装饰的方法，sql 需作为第一个位置参数或 sql 关键字参数传入。
+
+    Returns:
+        包装后的方法，第 3 次仍失败时抛出原异常。
+    """
+
     @functools.wraps(func)
-    def wapper(*args, **kwargs):
+    def wapper(*args: P.args, **kwargs: P.kwargs) -> R:
         # 连接类错误先重试两次，第三次失败时把异常抛给调用方
         for _ in range(2):
             try:
@@ -44,17 +63,33 @@ def auto_retry(func):
 
 
 class MysqlDB:
+    """mysql 的封装，基于连接池。"""
+
     def __init__(
         self,
-        ip=None,
-        port=None,
-        db=None,
-        user_name=None,
-        user_pass=None,
-        charset="utf8mb4",
-        set_session=None,
-        **kwargs,
-    ):
+        ip: str | None = None,
+        port: int | None = None,
+        db: str | None = None,
+        user_name: str | None = None,
+        user_pass: str | None = None,
+        charset: str = "utf8mb4",
+        set_session: list[str] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """初始化连接池。
+
+        未传入的连接参数从 setting 中读取。连接失败时只记录日志，不抛出异常。
+
+        Args:
+            ip: 数据库地址。
+            port: 端口。
+            db: 数据库名。
+            user_name: 用户名。
+            user_pass: 密码。
+            charset: 字符集。
+            set_session: 每个连接建立后执行的 sql 列表。
+            **kwargs: 透传给 PooledDB 的其他参数。
+        """
         # 可能会改setting中的值，所以此处不能直接赋值为默认值，需要后加载赋值
         if not ip:
             ip = setting.MYSQL_IP
@@ -108,13 +143,18 @@ class MysqlDB:
             log.debug("连接到mysql数据库 %s : %s", ip, db)
 
     @classmethod
-    def from_url(cls, url, **kwargs):
-        """Args:
+    def from_url(cls, url: str, **kwargs: Any) -> MysqlDB:
+        """通过 url 创建实例。
+
+        Args:
             url: mysql://username:password@ip:port/db?charset=utf8mb4
-            **kwargs:
+            **kwargs: 其他连接参数，会覆盖 url 中的同名参数。
 
         Returns:
+            MysqlDB 实例。
 
+        Raises:
+            Exception: url 的协议不是 mysql。
         """
         url_parsed = parse.urlparse(url)
 
@@ -125,11 +165,12 @@ class MysqlDB:
                 f"but get {url}"
             )
 
-        connect_params = {
-            "ip": url_parsed.hostname.strip(),
+        # url 缺少 host、用户名或密码时这里会抛 AttributeError（存量行为，暂不处理）
+        connect_params: dict[str, Any] = {
+            "ip": url_parsed.hostname.strip(),  # ty: ignore[missing-union-attribute]
             "port": url_parsed.port,
-            "user_name": url_parsed.username.strip(),
-            "user_pass": url_parsed.password.strip(),
+            "user_name": url_parsed.username.strip(),  # ty: ignore[missing-union-attribute]
+            "user_pass": url_parsed.password.strip(),  # ty: ignore[missing-union-attribute]
             "db": url_parsed.path.strip("/").strip(),
         }
         # 解析 query 字符串参数，比如 ?charset=utf8
@@ -140,7 +181,15 @@ class MysqlDB:
         return cls(**connect_params)
 
     @staticmethod
-    def unescape_string(value):
+    def unescape_string(value: object) -> object:
+        """还原 mysql 转义过的字符串。
+
+        Args:
+            value: 待还原的值，非字符串原样返回。
+
+        Returns:
+            还原后的字符串，或原值。
+        """
         if not isinstance(value, str):
             return value
 
@@ -152,45 +201,74 @@ class MysqlDB:
         value = value.replace('\\"', '"')
         return value.replace("\\'", "'")
 
-    def get_connection(self):
+    def get_connection(self) -> tuple[PooledDedicatedDBConnection, cursors.SSCursor]:
+        """从连接池中获取连接和游标。
+
+        Returns:
+            连接和游标。
+        """
         conn = self.connect_pool.connection(shareable=False)
         # cursor = conn.cursor(cursors.SSCursor)
         cursor = conn.cursor()
 
         return conn, cursor
 
-    def close_connection(self, conn, cursor):
+    def close_connection(
+        self,
+        conn: PooledDedicatedDBConnection | None,
+        cursor: cursors.SSCursor | None,
+    ) -> None:
+        """关闭连接和游标，连接归还给连接池。
+
+        Args:
+            conn: 连接，为 None 时跳过。
+            cursor: 游标，为 None 时跳过。
+        """
         if conn:
             conn.close()
         if cursor:
             cursor.close()
 
-    def size_of_connections(self):
-        """当前活跃的连接数
-        @return:
+    def size_of_connections(self) -> int:
+        """当前活跃的连接数。
+
+        Returns:
+            活跃的连接数。
         """
         return self.connect_pool._connections
 
-    def size_of_connect_pool(self):
-        """池子里一共有多少连接
-        @return:
+    def size_of_connect_pool(self) -> int:
+        """池子里一共有多少空闲连接。
+
+        Returns:
+            空闲连接数。
         """
         return len(self.connect_pool._idle_cache)
 
     @auto_retry
-    def find(self, sql, limit=0, to_json=False, conver_col=True, params=None):
-        """@summary:
-        无数据： 返回()
-        有数据： 若limit == 1 则返回 (data1, data2)
-                否则返回 ((data1, data2),)
-        ---------
-        @param sql:
-        @param limit:
-        @param to_json 是否将查询结果转为json
-        @param conver_col 是否处理查询结果，如date类型转字符串，json字符串转成json。仅当to_json=True时生效
-        @param params: 参数化查询的参数，None 表示不传参；传入时由 pymysql 进行转义，避免 SQL 注入
-        ---------
-        @result:
+    def find(
+        self,
+        sql: str,
+        limit: int = 0,
+        to_json: bool = False,
+        conver_col: bool = True,
+        params: Sequence[object] | dict[str, object] | None = None,
+    ) -> Any:  # noqa: ANN401 结果形态随 limit、to_json 变化，见 Returns
+        """查询数据。
+
+        Args:
+            sql: 查询语句。
+            limit: 返回的条数，0 表示全部。
+            to_json: 是否将查询结果转为字典。
+            conver_col: 是否处理查询结果，如 date 类型转字符串，json 字符串转成 json。
+                仅当 to_json=True 时生效。
+            params: 参数化查询的参数，None 表示不传参；传入时由 pymysql 进行转义，
+                避免 SQL 注入。
+
+        Returns:
+            无数据时 limit == 1 返回 None，否则返回空列表；
+            有数据时 limit == 1 返回 (data1, data2)，否则返回 [(data1, data2), ...]；
+            to_json=True 时行数据为 {列名: 值} 的字典。
         """
         conn, cursor = self.get_connection()
 
@@ -204,10 +282,10 @@ class MysqlDB:
             result = cursor.fetchall()
 
         if to_json and result:
-            columns = [i[0] for i in cursor.description]
+            columns = [i[0] for i in cursor.description]  # ty: ignore[not-iterable]  执行查询后 description 不为 None
 
             # 处理数据
-            def convert(col):
+            def convert(col: object) -> object:
                 if isinstance(col, (datetime.date, datetime.time)):
                     return str(col)
                 if isinstance(col, str) and (col.startswith(("{", "["))):
@@ -233,13 +311,17 @@ class MysqlDB:
 
         return result
 
-    def add(self, sql, exception_callfunc=None):
-        """Args:
-            sql:
-            exception_callfunc: 异常回调
+    def add(
+        self, sql: str, exception_callfunc: Callable[[Exception], object] | None = None
+    ) -> int | None:
+        """执行插入语句。
 
-        Returns: 添加行数
+        Args:
+            sql: 插入语句。
+            exception_callfunc: 异常回调，参数为捕获的异常。
 
+        Returns:
+            添加行数；执行异常时返回 None。
         """
         affect_count = None
         conn, cursor = None, None
@@ -265,27 +347,31 @@ class MysqlDB:
 
         return affect_count
 
-    def add_smart(self, table, data: dict, **kwargs):
-        """添加数据, 直接传递json格式的数据，不用拼sql
+    def add_smart(self, table: str, data: dict[str, Any], **kwargs: Any) -> int | None:
+        """添加数据，直接传递字典格式的数据，不用拼 sql。
+
         Args:
-            table: 表名
-            data: 字典 {"xxx":"xxx"}
-            **kwargs:
+            table: 表名。
+            data: 字典 {"xxx": "xxx"}。
+            **kwargs: 透传给 make_insert_sql，如 auto_update、update_columns、
+                insert_ignore。
 
-        Returns: 添加行数
-
+        Returns:
+            添加行数；执行异常时返回 None。
         """
         sql = make_insert_sql(table, data, **kwargs)
         return self.add(sql)
 
-    def add_batch(self, sql, datas: list[list]):
-        """@summary: 批量添加数据
-        ---------
-        @ param sql: insert ignore into (xxx,xxx,xxx) values (%s, %s, %s)
-        @ param datas: 列表 [[v1,v2,v3], [v1,v2,v3]]
-                       列表里的值要和插入的key的顺序对应上
-        ---------
-        @result: 添加行数
+    def add_batch(self, sql: str, datas: list[list[Any]]) -> int | None:
+        """批量添加数据。
+
+        Args:
+            sql: 如 insert ignore into (xxx,xxx,xxx) values (%s, %s, %s)。
+            datas: 列表 [[v1,v2,v3], [v1,v2,v3]]，列表里的值要和插入的 key 的
+                顺序对应上。
+
+        Returns:
+            添加行数；执行异常时返回 None。
         """
         affect_count = None
         conn, cursor = None, None
@@ -309,21 +395,32 @@ class MysqlDB:
 
         return affect_count
 
-    def add_batch_smart(self, table, datas: list[dict], **kwargs) -> int:
-        """批量添加数据, 直接传递list格式的数据，不用拼sql
+    def add_batch_smart(
+        self, table: str, datas: list[dict[str, Any]], **kwargs: Any
+    ) -> int | None:
+        """批量添加数据，直接传递字典列表，不用拼 sql。
+
         Args:
-            table: 表名
-            datas: 列表 [{}, {}, {}]
-            **kwargs:
+            table: 表名。
+            datas: 列表 [{}, {}, {}]。
+            **kwargs: 透传给 make_batch_sql，如 auto_update、update_columns、
+                update_columns_value。
 
-        Returns: 添加行数
-
+        Returns:
+            添加行数；执行异常时返回 None。
         """
         sql, datas = make_batch_sql(table, datas, **kwargs)
         return self.add_batch(sql, datas)
 
-    def update(self, sql) -> int | None:
-        """Returns: 影响行数；执行异常时返回 None"""
+    def update(self, sql: str) -> int | None:
+        """执行更新语句。
+
+        Args:
+            sql: 更新语句。
+
+        Returns:
+            影响行数；执行异常时返回 None。
+        """
         affect_count = None
         conn, cursor = None, None
 
@@ -345,26 +442,30 @@ class MysqlDB:
 
         return affect_count
 
-    def update_smart(self, table, data: dict, condition) -> int:
-        """更新, 不用拼sql
+    def update_smart(
+        self, table: str, data: dict[str, Any], condition: str
+    ) -> int | None:
+        """更新数据，不用拼 sql。
+
         Args:
-            table: 表名
-            data: 数据 {"xxx":"xxx"}
-            condition: 更新条件 where后面的条件，如 condition='status=1'
+            table: 表名。
+            data: 数据 {"xxx": "xxx"}。
+            condition: 更新条件，where 后面的条件，如 condition='status=1'。
 
-        Returns: 影响行数
-
+        Returns:
+            影响行数；执行异常时返回 None。
         """
         sql = make_update_sql(table, data, condition)
         return self.update(sql)
 
-    def delete(self, sql) -> int:
-        """删除
+    def delete(self, sql: str) -> int | None:
+        """执行删除语句。
+
         Args:
-            sql:
+            sql: 删除语句。
 
-        Returns: 影响行数
-
+        Returns:
+            影响行数；执行异常时返回 None。
         """
         affect_count = None
         conn, cursor = None, None
@@ -386,12 +487,18 @@ class MysqlDB:
 
         return affect_count
 
-    def execute(self, sql, params=None) -> int:
-        """Args:
-            sql:
-            params: 参数化查询的参数，None 表示不传参；传入时由 pymysql 进行转义，避免 SQL 注入
+    def execute(
+        self, sql: str, params: Sequence[object] | dict[str, object] | None = None
+    ) -> int | None:
+        """执行任意 sql 并提交。
 
-        Returns: 影响行数
+        Args:
+            sql: sql 语句。
+            params: 参数化查询的参数，None 表示不传参；传入时由 pymysql 进行转义，
+                避免 SQL 注入。
+
+        Returns:
+            影响行数；执行异常时返回 None。
         """
         affect_count = None
         conn, cursor = None, None
