@@ -9,84 +9,11 @@ include = ["src/feapder"]
 # 以下为存量代码的诊断豁免基线：只允许删除，不允许新增。
 # 文件清理达标后删掉对应的 overrides 条目，新文件必须零诊断。
 
-[[overrides]]
-include = ["src/feapder/buffer/item_buffer.py"]
-[overrides.rules]
-missing-attribute = "ignore"
-missing-union-attribute = "ignore"
-
-[[overrides]]
-include = ["src/feapder/buffer/request_buffer.py"]
-[overrides.rules]
-incompatible-method-override = "ignore"
-missing-attribute = "ignore"
-missing-union-attribute = "ignore"
 
 [[overrides]]
 include = ["src/feapder/commands/create/create_kafka_item.py"]
 [overrides.rules]
 incompatible-method-override = "ignore"
-
-[[overrides]]
-include = ["src/feapder/commands/zip.py"]
-[overrides.rules]
-invalid-parameter-default = "ignore"
-
-[[overrides]]
-include = ["src/feapder/core/base_parser.py"]
-[overrides.rules]
-incompatible-method-override = "ignore"
-
-[[overrides]]
-include = ["src/feapder/core/collector.py"]
-[overrides.rules]
-missing-attribute = "ignore"
-
-[[overrides]]
-include = ["src/feapder/core/parser_control.py"]
-[overrides.rules]
-missing-argument = "ignore"
-missing-attribute = "ignore"
-
-[[overrides]]
-include = ["src/feapder/core/scheduler.py"]
-[overrides.rules]
-missing-attribute = "ignore"
-
-[[overrides]]
-include = ["src/feapder/core/spiders/air_spider.py"]
-[overrides.rules]
-incompatible-property-override = "ignore"
-missing-attribute = "ignore"
-
-[[overrides]]
-include = ["src/feapder/core/spiders/batch_spider.py"]
-[overrides.rules]
-incompatible-property-override = "ignore"
-invalid-assignment = "ignore"
-unsupported-operator = "ignore"
-
-[[overrides]]
-include = ["src/feapder/core/spiders/file_spider.py"]
-[overrides.rules]
-invalid-argument-type = "ignore"
-invalid-assignment = "ignore"
-missing-union-attribute = "ignore"
-not-iterable = "ignore"
-
-[[overrides]]
-include = ["src/feapder/core/spiders/spider.py"]
-[overrides.rules]
-incompatible-property-override = "ignore"
-
-[[overrides]]
-include = ["src/feapder/core/spiders/task_spider.py"]
-[overrides.rules]
-incompatible-property-override = "ignore"
-invalid-argument-type = "ignore"
-invalid-assignment = "ignore"
-missing-union-attribute = "ignore"
-not-iterable = "ignore"
 
 [[overrides]]
 include = ["src/feapder/db/mongodb.py"]
@@ -96,31 +23,11 @@ missing-union-attribute = "ignore"
 not-iterable = "ignore"
 
 [[overrides]]
-include = ["src/feapder/db/mysqldb.py"]
-[overrides.rules]
-invalid-explicit-return = "ignore"
-
-[[overrides]]
 include = ["src/feapder/db/redisdb.py"]
 [overrides.rules]
 import-not-found = "ignore"
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-
-[[overrides]]
-include = ["src/feapder/dedup/bitarray.py"]
-[overrides.rules]
-missing-union-attribute = "ignore"
-
-[[overrides]]
-include = ["src/feapder/dedup/expirefilter.py"]
-[overrides.rules]
-missing-union-attribute = "ignore"
-
-[[overrides]]
-include = ["src/feapder/dedup/litefilter.py"]
-[overrides.rules]
-incompatible-method-override = "ignore"
 
 [[overrides]]
 include = ["src/feapder/network/downloader/_playwright.py"]
@@ -132,16 +39,6 @@ missing-union-attribute = "ignore"
 include = ["src/feapder/network/downloader/_selenium.py"]
 [overrides.rules]
 invalid-type-form = "ignore"
-
-[[overrides]]
-include = ["src/feapder/network/downloader/base.py"]
-[overrides.rules]
-lost-keyword-for-regular-parameter = "ignore"
-
-[[overrides]]
-include = ["src/feapder/network/item.py"]
-[overrides.rules]
-invalid-assignment = "ignore"
 
 [[overrides]]
 include = ["src/feapder/network/proxy_pool/proxy_pool.py"]
@@ -186,11 +83,6 @@ invalid-argument-type = "ignore"
 include = ["src/feapder/network/user_pool/guest_user_pool.py"]
 [overrides.rules]
 abstract-class-instantiation = "ignore"
-
-[[overrides]]
-include = ["src/feapder/setting.py"]
-[overrides.rules]
-unresolved-reference = "ignore"
 
 [[overrides]]
 include = ["src/feapder/utils/email_sender.py"]

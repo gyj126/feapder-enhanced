@@ -12,7 +12,7 @@ import warnings
 from collections import namedtuple
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 from urllib.parse import unquote, urlparse
 
 from redis.exceptions import NoScriptError
@@ -646,7 +646,7 @@ return {0, total, success, fail, skipped, dup}
         if isinstance(task, dict):
             return PerfectDict(_dict=task)
         return PerfectDict(
-            _dict=dict(zip(self._task_keys, task)),
+            _dict=dict(zip(self._task_key_names(), task)),
             _values=list(task),
         )
 
@@ -769,8 +769,10 @@ return {0, total, success, fail, skipped, dup}
                 return
             plan.seen_keys[dedup_key] = index
 
-        if self._file_dedup and self._hit_file_dedup_cache(
-            request, plan, index, dedup_key
+        if (
+            self._file_dedup
+            and dedup_key is not None
+            and self._hit_file_dedup_cache(request, plan, index, dedup_key)
         ):
             return
 
@@ -783,16 +785,17 @@ return {0, total, success, fail, skipped, dup}
             return
 
         if is_download:
-            request.callback = self.save_file
+            # Request.callback 的 Protocol 要求接受任意参数，绑定方法无法满足
+            request.callback = cast(Any, self.save_file)
         else:
             # 接口模式：把用户回调收进 slot_callback，由框架分派器接管，
             # 以便在回调产出下载请求后立刻在同一线程完成下载
             request.slot_callback = request.callback_name or "parse"
-            request.callback = self._on_slot_response
+            request.callback = cast(Any, self._on_slot_response)
         request.parser_name = request.parser_name or parser.name
         plan.pending_requests.append(request)
 
-    def _slot_dedup_key(self, request: Request, *, is_download: bool) -> object:
+    def _slot_dedup_key(self, request: Request, *, is_download: bool) -> str | None:
         """返回槽位的去重键，不参与去重时返回 None。
 
         直链模式下 url 就是文件身份，可作为默认去重键；接口模式下 url 是接口地址，
@@ -819,15 +822,18 @@ return {0, total, success, fail, skipped, dup}
         return None
 
     def _hit_file_dedup_cache(
-        self, request: Request, plan: _SlotPlan, index: int, dedup_key: object
+        self, request: Request, plan: _SlotPlan, index: int, dedup_key: str
     ) -> bool:
         """查询跨任务去重缓存，命中时记录结果并触发 on_file_downloaded。
 
         Returns:
             是否命中缓存；查询异常视为未命中。
         """
+        file_dedup = self._file_dedup
+        if file_dedup is None:
+            return False
         try:
-            cached_result = self._file_dedup.get(dedup_key)
+            cached_result = file_dedup.get(dedup_key)
         except Exception as e:
             log.error(
                 "任务%s 去重缓存查询异常 key=%s error=%s", request.task_id, dedup_key, e
@@ -1045,8 +1051,13 @@ return {0, total, success, fail, skipped, dup}
         finally:
             # 浏览器归还与连接关闭分别保护，任一清理异常都不能阻止另一项或覆盖真实错误
             try:
-                if getattr(response, "browser", None):
-                    request.render_downloader.put_back(response.browser)
+                browser = getattr(response, "browser", None)
+                downloader = request.render_downloader
+                if browser is not None and downloader is not None:
+                    # 渲染下载才需要 WebDriver，顶层导入会把 playwright 带进精简安装
+                    from feapder.utils.webdriver.webdirver import WebDriver
+
+                    downloader.put_back(cast(WebDriver, browser))
             except Exception as e:
                 log.debug("归还下载浏览器异常 url=%s error=%s", request.url, e)
             try:
@@ -1437,9 +1448,9 @@ class DebugFileSpider(FileSpider):
         Returns:
             查询到的任务行，未查到时为空列表。
         """
-        task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
+        task_keys = ", ".join([f"`{key}`" for key in self._task_key_names()])
         sql = f"select {task_keys} from {self._task_table} where id={self._task_id}"
-        return self._mysqldb.find(sql)
+        return self._mysql().find(sql)
 
     def save_cached(self, request: Request, response: Response, table: str) -> None:
         """Debug 模式不缓存响应。"""

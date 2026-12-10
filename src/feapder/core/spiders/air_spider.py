@@ -22,7 +22,7 @@ from feapder.utils.log import log
 from feapder.utils.tail_thread import TailThread
 
 
-class AirSpider(BaseParser, TailThread):
+class AirSpider(BaseParser, TailThread):  # ty: ignore[incompatible-property-override] BaseParser.name 是公开的 parser 名，有意覆盖 Thread.name
     """基于内存队列的轻量爬虫，不支持分布式。"""
 
     # 子类覆盖以定制配置，启动时写入全局 setting

@@ -190,6 +190,17 @@ class RedisBitArray(BitArray):
         if not self.__class__.redis_db:
             self.__class__.redis_db = RedisDB(url=redis_url)
 
+    def _redis(self) -> RedisDB:
+        """返回共享的 Redis 连接。
+
+        Raises:
+            RuntimeError: 连接尚未创建。
+        """
+        redis_db = self.__class__.redis_db
+        if redis_db is None:
+            raise RuntimeError("Redis 连接未初始化")
+        return redis_db
+
     def __repr__(self) -> str:
         """返回包含 Redis key 的描述。"""
         return f"RedisBitArray: {self.name}"
@@ -209,7 +220,7 @@ class RedisBitArray(BitArray):
         batch_size = 170000
         for i in range(0, len(offsets), batch_size):
             results.extend(
-                self.redis_db.setbit(
+                self._redis().setbit(
                     self.name,
                     offsets[i : i + batch_size],
                     values[i : i + batch_size] if isinstance(values, list) else values,
@@ -226,7 +237,7 @@ class RedisBitArray(BitArray):
         Returns:
             各位的值。
         """
-        return self.redis_db.getbit(self.name, offsets)
+        return self._redis().getbit(self.name, offsets)
 
     def count(self, value: bool = True) -> int:
         """统计值为 1 的位数，结果在 Redis 中缓存半小时。
@@ -238,9 +249,9 @@ class RedisBitArray(BitArray):
             值为 1 的位数。
         """
         # 先查redis的缓存，若没有 在统计数量
-        count = self.redis_db.strget(self.count_cached_name)
+        count = self._redis().strget(self.count_cached_name)
         if count:
             return int(count)
-        count = self.redis_db.bitcount(self.name)  # 被设置为 1 的比特位的数量
-        self.redis_db.strset(self.count_cached_name, count, ex=1800)  # 半小时过期
+        count = self._redis().bitcount(self.name)  # 被设置为 1 的比特位的数量
+        self._redis().strset(self.count_cached_name, count, ex=1800)  # 半小时过期
         return count
