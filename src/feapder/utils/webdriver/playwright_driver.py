@@ -1,7 +1,6 @@
-"""Created on 2022/9/7 4:11 PM
----------
-@summary:
----------
+"""基于 Playwright 的浏览器驱动。
+
+Created on 2022/9/7 4:11 PM
 @author: Boris
 @email: boris_liu@foxmail.com
 """
@@ -12,12 +11,8 @@ import json
 import os
 import re
 from collections import defaultdict
-
-try:
-    from typing import Literal  # python >= 3.8
-except ImportError:  # python <3.8
-    from typing_extensions import Literal
-
+from types import TracebackType
+from typing import Any, Callable, Literal
 
 from playwright.sync_api import (
     Browser,
@@ -32,27 +27,36 @@ from playwright.sync_api import (
 
 from feapder.utils import tools
 from feapder.utils.log import log
-from feapder.utils.webdriver.webdirver import *
+from feapder.utils.webdriver.webdirver import (
+    InterceptRequest,
+    InterceptResponse,
+    WebDriver,
+)
 
 
 class PlaywrightDriver(WebDriver):
+    """基于 Playwright 的浏览器驱动，支持拦截接口响应。"""
+
     def __init__(
         self,
         *,
-        page_on_event_callback: dict | None = None,
+        page_on_event_callback: dict[str, Callable] | None = None,
         storage_state_path: str | None = None,
         driver_type: Literal["chromium", "firefox", "webkit"] = "chromium",
-        url_regexes: list = None,
+        url_regexes: list[str] | None = None,
         save_all: bool = False,
-        **kwargs,
-    ):
-        """Args:
-        page_on_event_callback: page.on() 事件的回调 如 page_on_event_callback={"dialog": lambda dialog: dialog.accept()}
-        storage_state_path: 保存浏览器状态的路径
-        driver_type: 浏览器类型 chromium, firefox, webkit
-        url_regexes: 拦截接口，支持正则，数组类型
-        save_all: 是否保存所有拦截的接口, 默认只保存最后一个
-        **kwargs:
+        **kwargs: Any,
+    ) -> None:
+        """初始化并启动浏览器。
+
+        Args:
+            page_on_event_callback: ``page.on()`` 事件的回调，
+                如 ``{"dialog": lambda dialog: dialog.accept()}``。
+            storage_state_path: 保存浏览器状态的路径。
+            driver_type: 浏览器类型，chromium、firefox 或 webkit。
+            url_regexes: 需要拦截的接口地址正则。
+            save_all: 是否保存所有拦截的响应，默认只保存最后一个。
+            **kwargs: 透传给 WebDriver 的公共参数。
         """
         super().__init__(**kwargs)
         self.driver: Playwright = None
@@ -73,13 +77,13 @@ class PlaywrightDriver(WebDriver):
                 "请主动调用PlaywrightDriver的clear_cache()方法清空拦截的数据，"
                 "否则数据会一直累加，导致内存溢出"
             )
-            self._cache_data = defaultdict(list)
+            self._cache_data: dict[str, Any] = defaultdict(list)
         else:
             self._cache_data = {}
 
         self._setup()
 
-    def _setup(self):
+    def _setup(self) -> None:
         # 处理参数
         if self._proxy:
             proxy = self._proxy() if callable(self._proxy) else self._proxy
@@ -91,8 +95,10 @@ class PlaywrightDriver(WebDriver):
             self._user_agent() if callable(self._user_agent) else self._user_agent
         )
 
-        view_size = ViewportSize(
-            width=self._window_size[0], height=self._window_size[1]
+        view_size = (
+            ViewportSize(width=self._window_size[0], height=self._window_size[1])
+            if self._window_size
+            else None
         )
 
         # 初始化浏览器对象
@@ -135,26 +141,33 @@ class PlaywrightDriver(WebDriver):
         if self._url_regexes:
             self.page.on("response", self.on_response)
 
-    def __enter__(self):
+    def __enter__(self) -> PlaywrightDriver:
+        """返回自身。"""
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool:
+        """记录异常并关闭浏览器；返回 True，with 块中的异常不会向外抛出。"""
         if exc_val:
             log.error(exc_val)
 
         self.quit()
         return True
 
-    def format_context_proxy(self, proxy) -> ProxySettings:
-        """Args:
-            proxy: username:password@ip:port / ip:port
+    def format_context_proxy(self, proxy: str) -> ProxySettings:
+        """把代理字符串转为 Playwright 的代理配置。
+
+        Args:
+            proxy: ``username:password@ip:port`` 或 ``ip:port``。
+
         Returns:
-            {
-                "server": "ip:port"
-                "username": username,
-                "password": password,
-            }
-            server: http://ip:port or socks5://ip:port. Short form ip:port is considered an HTTP proxy.
+            包含 server，以及可选 username、password 的代理配置。
+            server 形如 ``http://ip:port`` 或 ``socks5://ip:port``，
+            简写 ``ip:port`` 视为 HTTP 代理。
         """
         if "@" in proxy:
             certification, _proxy = proxy.split("@")
@@ -170,23 +183,27 @@ class PlaywrightDriver(WebDriver):
 
         return context_proxy
 
-    def save_storage_stage(self):
+    def save_storage_stage(self) -> None:
+        """把浏览器状态保存到 storage_state_path。"""
         if self.storage_state_path:
             os.makedirs(os.path.dirname(self.storage_state_path), exist_ok=True)
             self.context.storage_state(path=self.storage_state_path)
 
-    def quit(self):
+    def quit(self) -> None:
+        """关闭页面、上下文与浏览器。"""
         self.page.close()
         self.context.close()
         self.browser.close()
         self.driver.stop()
 
     @property
-    def domain(self):
+    def domain(self) -> str:
+        """当前页面的域名。"""
         return tools.get_domain(self.url or self.page.url)
 
     @property
-    def cookies(self):
+    def cookies(self) -> dict[str, str]:
+        """当前上下文的 cookie，形如 ``{name: value}``。"""
         cookies_json = {}
         for cookie in self.page.context.cookies():
             cookies_json[cookie["name"]] = cookie["value"]
@@ -194,14 +211,9 @@ class PlaywrightDriver(WebDriver):
         return cookies_json
 
     @cookies.setter
-    def cookies(self, val: dict | list[dict]):
-        """设置cookie
-        Args:
-            val: List[{name: str, value: str, url: Union[str, NoneType], domain: Union[str, NoneType], path: Union[str, NoneType], expires: Union[float, NoneType], httpOnly: Union[bool, NoneType], secure: Union[bool, NoneType], sameSite: Union["Lax", "None", "Strict", NoneType]}]
-
-        Returns:
-
-        """
+    def cookies(self, val: dict | list[dict]) -> None:
+        # val 为 {name: value}，或 Playwright 的 cookie 列表：
+        # [{name, value, url, domain, path, expires, httpOnly, secure, sameSite}]
         if isinstance(val, list):
             self.page.context.add_cookies(val)
         else:
@@ -213,11 +225,13 @@ class PlaywrightDriver(WebDriver):
             self.page.context.add_cookies(cookies)
 
     @property
-    def user_agent(self):
+    def user_agent(self) -> str:
+        """当前页面的 user_agent。"""
         return self.page.evaluate("() => navigator.userAgent")
 
-    def on_response(self, response: Response):
-        for regex in self._url_regexes:
+    def on_response(self, response: Response) -> None:
+        """缓存地址匹配 url_regexes 的响应。"""
+        for regex in self._url_regexes or ():
             if re.search(regex, response.request.url):
                 intercept_request = InterceptRequest(
                     url=response.request.url,
@@ -237,61 +251,41 @@ class PlaywrightDriver(WebDriver):
                 else:
                     self._cache_data[regex] = intercept_response
 
-    def get_response(self, url_regex) -> InterceptResponse:
+    def get_response(self, url_regex: str) -> InterceptResponse | None:
+        """返回最近一次拦截到的匹配响应，没有时返回 None。"""
         if self._save_all:
             response_list = self._cache_data.get(url_regex)
             if response_list:
                 return response_list[-1]
         return self._cache_data.get(url_regex)
 
-    def get_all_response(self, url_regex) -> list[InterceptResponse]:
-        """获取所有匹配的响应, 仅在save_all=True时有效
-        Args:
-            url_regex:
-
-        Returns:
-
-        """
+    def get_all_response(self, url_regex: str) -> list[InterceptResponse]:
+        """返回所有拦截到的匹配响应，仅在 save_all=True 时有效。"""
         response_list = self._cache_data.get(url_regex, [])
         if not isinstance(response_list, list):
             return [response_list]
         return response_list
 
-    def get_text(self, url_regex):
-        return (
-            self.get_response(url_regex).content.decode()
-            if self.get_response(url_regex)
-            else None
-        )
+    def get_text(self, url_regex: str) -> str | None:
+        """返回最近一次匹配响应的文本，没有时返回 None。"""
+        response = self.get_response(url_regex)
+        return response.content.decode() if response else None
 
-    def get_all_text(self, url_regex):
-        """获取所有匹配的响应文本, 仅在save_all=True时有效
-        Args:
-            url_regex:
-
-        Returns:
-
-        """
+    def get_all_text(self, url_regex: str) -> list[str]:
+        """返回所有匹配响应的文本，仅在 save_all=True 时有效。"""
         return [
             response.content.decode() for response in self.get_all_response(url_regex)
         ]
 
-    def get_json(self, url_regex):
-        return (
-            json.loads(self.get_text(url_regex))
-            if self.get_response(url_regex)
-            else None
-        )
+    def get_json(self, url_regex: str) -> Any:  # noqa: ANN401 JSON 结构由接口决定
+        """返回最近一次匹配响应解析后的 JSON，没有时返回 None。"""
+        text = self.get_text(url_regex)
+        return json.loads(text) if text is not None else None
 
-    def get_all_json(self, url_regex):
-        """获取所有匹配的响应json, 仅在save_all=True时有效
-        Args:
-            url_regex:
-
-        Returns:
-
-        """
+    def get_all_json(self, url_regex: str) -> list[Any]:
+        """返回所有匹配响应解析后的 JSON，仅在 save_all=True 时有效。"""
         return [json.loads(text) for text in self.get_all_text(url_regex)]
 
-    def clear_cache(self):
+    def clear_cache(self) -> None:
+        """清空拦截缓存。"""
         self._cache_data = defaultdict(list)

@@ -239,8 +239,6 @@ include = ["src/feapder/utils/webdriver/playwright_driver.py"]
 [overrides.rules]
 invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
-invalid-explicit-return = "ignore"
-invalid-parameter-default = "ignore"
 
 [[overrides]]
 include = ["src/feapder/utils/webdriver/selenium_driver.py"]
