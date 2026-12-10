@@ -1,16 +1,19 @@
-"""Created on 2018/12/13 4:11 PM
----------
-@summary:
----------
+"""基于位数组的布隆过滤器及可自动扩容的布隆过滤器。
+
+Created on 2018/12/13 4:11 PM
 @author: Boris
 @email: boris_liu@foxmail.com
 """
+
+from __future__ import annotations
 
 import hashlib
 import math
 import threading
 import time
+from collections.abc import Callable, Iterator
 from struct import pack, unpack
+from typing import Any
 
 from feapder.dedup.basefilter import BaseFilter
 from feapder.utils.redis_lock import RedisLock
@@ -18,7 +21,17 @@ from feapder.utils.redis_lock import RedisLock
 from . import bitarray
 
 
-def make_hashfuncs(num_slices, num_bits):
+def make_hashfuncs(num_slices: int, num_bits: int) -> Callable[[object], Iterator[int]]:
+    """生成计算 key 在各个分片内偏移量的哈希函数。
+
+    Args:
+        num_slices: 分片数，即每个 key 产生的哈希值个数。
+        num_bits: 每个分片的位数，哈希值会对其取模。
+
+    Returns:
+        哈希函数，接收 key 并逐个产出 num_slices 个 [0, num_bits) 范围内的偏移量。
+        非 str 的 key 会先转为 str。
+    """
     if num_bits >= (1 << 31):
         fmt_code, chunk_size = "Q", 8
     elif num_bits >= (1 << 15):
@@ -42,7 +55,7 @@ def make_hashfuncs(num_slices, num_bits):
         num_salts += 1
     salts = tuple(hashfn(hashfn(pack("I", i)).digest()) for i in range(num_salts))
 
-    def _make_hashfuncs(key):
+    def _make_hashfuncs(key: object) -> Iterator[int]:
         key = key.encode("utf-8") if isinstance(key, str) else str(key).encode("utf-8")
 
         i = 0
@@ -59,6 +72,8 @@ def make_hashfuncs(num_slices, num_bits):
 
 
 class BloomFilter:
+    """固定容量的布隆过滤器，位数组可存放在内存或 Redis 中。"""
+
     BASE_MEMORY = 1
     BASE_REDIS = 2
 
@@ -66,10 +81,23 @@ class BloomFilter:
         self,
         capacity: int,
         error_rate: float = 0.00001,
-        bitarray_type=BASE_REDIS,
-        name=None,
-        redis_url=None,
-    ):
+        bitarray_type: int = BASE_REDIS,
+        name: str | None = None,
+        redis_url: str | None = None,
+    ) -> None:
+        """根据容量与误判率计算分片数和位数，并创建位数组。
+
+        Args:
+            capacity: 容量。
+            error_rate: 误判率，需在 (0, 1) 之间。
+            bitarray_type: 位数组类型，BASE_MEMORY 或 BASE_REDIS。
+            name: 位数组的 Redis key，BASE_REDIS 时必填。
+            redis_url: Redis 连接地址，为 None 时读取 setting 中的配置。
+
+        Raises:
+            ValueError: error_rate 或 capacity 不合法，或 bitarray_type 不支持。
+            AssertionError: BASE_REDIS 时未传 name。
+        """
         if not (0 < error_rate < 1):
             raise ValueError("Error_Rate must be between 0 and 1.")
         if not capacity > 0:
@@ -96,7 +124,9 @@ class BloomFilter:
         else:
             raise ValueError("not support this bitarray type")
 
-    def _setup(self, error_rate, num_slices, bits_per_slice, capacity):
+    def _setup(
+        self, error_rate: float, num_slices: int, bits_per_slice: int, capacity: int
+    ) -> None:
         self.error_rate = error_rate
         self.num_slices = num_slices
         self.bits_per_slice = bits_per_slice
@@ -107,10 +137,21 @@ class BloomFilter:
         self._is_at_capacity = False
         self._check_capacity_time = 0
 
-    def __repr__(self):
+    def __repr__(self) -> str:
+        """返回包含位数组描述的字符串。"""
         return f"<BloomFilter: {self.bitarray}>"
 
-    def get(self, keys, to_list=False):
+    def get(self, keys: list[str] | str, to_list: bool = False) -> Any:  # noqa: ANN401 返回列表还是单个值由 keys 与 to_list 共同决定
+        """检查数据是否存在。
+
+        Args:
+            keys: 单个值或列表。
+            to_list: 为 True 时无论 keys 是否为列表都返回列表。
+
+        Returns:
+            keys 为列表或 to_list 为 True 时返回列表，否则返回单个值；
+            数据已存在为 1，否则为 0。
+        """
         is_list = isinstance(keys, list)
         keys = keys if is_list else [keys]
         is_exists = []
@@ -132,10 +173,11 @@ class BloomFilter:
         return is_exists if is_list else is_exists[0]
 
     @property
-    def is_at_capacity(self):
-        """是否容量已满, 1的个数满位数组的一半的时，则看做已满
-        比较耗时 半小时检查一次
-        @return:
+    def is_at_capacity(self) -> bool:
+        """容量是否已满。
+
+        位数组中 1 的个数超过一半时视为已满。统计比较耗时，半小时才重新检查一次，
+        一旦判定已满便不再检查。
         """
         if self._is_at_capacity:
             return self._is_at_capacity
@@ -152,11 +194,14 @@ class BloomFilter:
 
         return self._is_at_capacity
 
-    def add(self, keys):
-        """Adds a key to this bloom filter. If the key already exists in this
-        filter it will return False. Otherwise True. keys support list
-        @param keys: list or one key
-        @return:
+    def add(self, keys: list[str] | str) -> list[int] | int:
+        """添加数据。
+
+        Args:
+            keys: 单个值或列表。
+
+        Returns:
+            与 keys 形式一致的单个值或列表，数据已存在返回 0，否则返回 1。
         """
         # if self.is_at_capacity:
         #     raise IndexError("BloomFilter is at capacity")
@@ -182,7 +227,7 @@ class BloomFilter:
 
 
 class ScalableBloomFilter(BaseFilter):
-    """自动扩展空间的bloomfilter, 当一个filter满一半的时候，创建下一个"""
+    """自动扩容的布隆过滤器，当前过滤器满一半时创建下一个。"""
 
     BASE_MEMORY = BloomFilter.BASE_MEMORY
     BASE_REDIS = BloomFilter.BASE_REDIS
@@ -191,11 +236,22 @@ class ScalableBloomFilter(BaseFilter):
         self,
         initial_capacity: int = 100000000,
         error_rate: float = 0.00001,
-        bitarray_type=BASE_REDIS,
-        name=None,
-        redis_url=None,
-    ):
+        bitarray_type: int = BASE_REDIS,
+        name: str | None = None,
+        redis_url: str | None = None,
+    ) -> None:
+        """初始化并创建第一个布隆过滤器。
 
+        Args:
+            initial_capacity: 单个布隆过滤器的容量。
+            error_rate: 误判率。
+            bitarray_type: 位数组类型，BASE_MEMORY 或 BASE_REDIS。
+            name: Redis key 前缀，各级过滤器的 key 为 name 加序号，BASE_REDIS 时必填。
+            redis_url: Redis 连接地址，为 None 时读取 setting 中的配置。
+
+        Raises:
+            ValueError: error_rate 为 0 或负数。
+        """
         if not error_rate or error_rate < 0:
             raise ValueError("Error_Rate must be a decimal less than 0.")
 
@@ -203,23 +259,36 @@ class ScalableBloomFilter(BaseFilter):
             initial_capacity, error_rate, name, bitarray_type, redis_url=redis_url
         )
 
-    def _setup(self, initial_capacity, error_rate, name, bitarray_type, redis_url):
+    def _setup(
+        self,
+        initial_capacity: int,
+        error_rate: float,
+        name: str | None,
+        bitarray_type: int,
+        redis_url: str | None,
+    ) -> None:
         self.initial_capacity = initial_capacity
         self.error_rate = error_rate
         self.name = name
         self.bitarray_type = bitarray_type
         self.redis_url = redis_url
 
-        self.filters = []
+        self.filters: list[BloomFilter] = []
 
         self.filters.append(self.create_filter())
         self._thread_lock = threading.RLock()
         self._check_capacity_time = 0
 
-    def __repr__(self):
+    def __repr__(self) -> str:
+        """返回包含当前过滤器位数组描述的字符串。"""
         return f"<ScalableBloomFilter: {self.filters[-1].bitarray}>"
 
-    def create_filter(self):
+    def create_filter(self) -> BloomFilter:
+        """按当前过滤器数量创建下一级布隆过滤器。
+
+        Returns:
+            新的布隆过滤器，未加入 filters。
+        """
         return BloomFilter(
             capacity=self.initial_capacity,
             error_rate=self.error_rate,
@@ -228,9 +297,11 @@ class ScalableBloomFilter(BaseFilter):
             redis_url=self.redis_url,
         )
 
-    def check_filter_capacity(self):
-        """检测filter状态，如果已满，加载新的filter
-        @return:
+    def check_filter_capacity(self) -> None:
+        """检测当前过滤器是否已满，已满则追加新的过滤器。
+
+        半小时检查一次。Redis 模式下通过分布式锁保证同一时间只有一个进程检查，
+        未抢到锁的进程本次跳过。
         """
         if (
             not self._check_capacity_time
@@ -263,12 +334,20 @@ class ScalableBloomFilter(BaseFilter):
 
                         self._check_capacity_time = time.time()
 
-    def add(self, keys, skip_check=False):
-        """Adds a key to this bloom filter. If the key already exists in this
-        filter it will return False. Otherwise True. keys support list
-        @param keys: list or one key
-        @param skip_check: add directly，not check if is exist in bloomfilters
-        @return:
+    def add(
+        self,
+        keys: Any,  # noqa: ANN401 为列表时会被原地改写为 0/1 结果列表
+        skip_check: bool = False,
+    ) -> list[int] | int:
+        """添加数据。
+
+        Args:
+            keys: 单个值或列表。为列表时会被原地改写为结果列表。
+            skip_check: 为 True 时直接写入当前过滤器，不检查之前的过滤器中是否存在。
+
+        Returns:
+            与 keys 形式一致的单个值或列表，数据已存在返回 0，否则返回 1。
+            列表内重复的值只有第一个算作不存在。
         """
         self.check_filter_capacity()
 
@@ -318,7 +397,19 @@ class ScalableBloomFilter(BaseFilter):
         is_added = keys
         return is_added if is_list else is_added[0]
 
-    def get(self, keys):
+    def get(
+        self,
+        keys: Any,  # noqa: ANN401 为列表时会被原地改写为 0/1 结果列表
+    ) -> list[int] | int:
+        """检查数据是否存在于任意一级过滤器中。
+
+        Args:
+            keys: 单个值或列表。为列表时会被原地改写为结果列表。
+
+        Returns:
+            与 keys 形式一致的单个值或列表，数据已存在返回 1，否则返回 0。
+            列表内重复的值只有第一个算作不存在。
+        """
         self.check_filter_capacity()
 
         is_list = isinstance(keys, list)
@@ -361,6 +452,6 @@ class ScalableBloomFilter(BaseFilter):
         return is_exists if is_list else is_exists[0]
 
     @property
-    def capacity(self):
-        """Returns the total capacity for all filters in this SBF"""
+    def capacity(self) -> int:
+        """所有过滤器的容量之和。"""
         return sum(f.capacity for f in self.filters)
