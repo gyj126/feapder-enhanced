@@ -202,7 +202,7 @@ class Response(RequestsResponse):
         if not converted.unicode_markup:
             raise Exception(
                 "Failed to detect encoding of article HTML, tried: "
-                f"{', '.join(converted.tried_encodings)}"
+                f"{', '.join(encoding for encoding, _ in converted.tried_encodings)}"
             )
 
         return converted.unicode_markup

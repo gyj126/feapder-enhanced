@@ -7,7 +7,7 @@ Created on 2022/7/26 4:28 下午
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
@@ -71,8 +71,9 @@ class SeleniumDownloader(RenderDownloader):
         if request.get_params():
             url = tools.joint_url(url, request.get_params())
 
-        browser: SeleniumDriver = self._webdriver_pool.get(
-            user_agent=user_agent, proxy=proxy
+        # 浏览器池按 driver=SeleniumDriver 创建
+        browser = cast(
+            SeleniumDriver, self._webdriver_pool.get(user_agent=user_agent, proxy=proxy)
         )
         try:
             browser.get(url)

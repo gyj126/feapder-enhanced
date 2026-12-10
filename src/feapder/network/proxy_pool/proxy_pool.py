@@ -52,8 +52,11 @@ class ProxyPool(BaseProxyPool):
             ``ip:port`` 格式的代理列表，按 ``\r\n`` 分隔得到。
 
         Raises:
+            ValueError: 未配置代理提取接口。
             Exception: API 返回为空或返回了 JSON（通常是错误信息）。
         """
+        if not self.proxy_api:
+            raise ValueError("未配置代理提取接口 PROXY_EXTRACT_API")
         resp = requests.get(self.proxy_api)
         proxies = resp.text.strip()
         resp.close()

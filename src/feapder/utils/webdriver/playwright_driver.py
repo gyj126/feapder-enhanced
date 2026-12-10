@@ -12,7 +12,7 @@ import os
 import re
 from collections import defaultdict
 from types import TracebackType
-from typing import Any, Callable, Literal
+from typing import TYPE_CHECKING, Any, Callable, Literal, cast
 
 from playwright.sync_api import (
     Browser,
@@ -33,9 +33,18 @@ from feapder.utils.webdriver.webdirver import (
     WebDriver,
 )
 
+if TYPE_CHECKING:
+    from playwright._impl._api_structures import SetCookieParam
+
 
 class PlaywrightDriver(WebDriver):
     """基于 Playwright 的浏览器驱动，支持拦截接口响应。"""
+
+    # 均在 __init__ 调用的 _setup 中创建
+    driver: Playwright
+    browser: Browser
+    context: BrowserContext
+    page: Page
 
     def __init__(
         self,
@@ -59,14 +68,10 @@ class PlaywrightDriver(WebDriver):
             **kwargs: 透传给 WebDriver 的公共参数。
         """
         super().__init__(**kwargs)
-        self.driver: Playwright = None
-        self.browser: Browser = None
-        self.context: BrowserContext = None
-        self.page: Page = None
         self.url = None
         self.storage_state_path = storage_state_path
 
-        self._driver_type = driver_type or "chromium"
+        self._browser_type = driver_type or "chromium"
         self._page_on_event_callback = page_on_event_callback
         self._url_regexes = url_regexes
         self._save_all = save_all
@@ -86,8 +91,8 @@ class PlaywrightDriver(WebDriver):
     def _setup(self) -> None:
         # 处理参数
         if self._proxy:
-            proxy = self._proxy() if callable(self._proxy) else self._proxy
-            proxy = self.format_context_proxy(proxy)
+            raw_proxy = self._proxy if isinstance(self._proxy, str) else self._proxy()
+            proxy = self.format_context_proxy(raw_proxy)
         else:
             proxy = None
 
@@ -103,7 +108,7 @@ class PlaywrightDriver(WebDriver):
 
         # 初始化浏览器对象
         self.driver = sync_playwright().start()
-        self.browser = getattr(self.driver, self._driver_type).launch(
+        self.browser = getattr(self.driver, self._browser_type).launch(
             headless=self._headless,
             args=["--no-sandbox"],
             proxy=proxy,
@@ -215,13 +220,12 @@ class PlaywrightDriver(WebDriver):
         # val 为 {name: value}，或 Playwright 的 cookie 列表：
         # [{name, value, url, domain, path, expires, httpOnly, secure, sameSite}]
         if isinstance(val, list):
-            self.page.context.add_cookies(val)
+            self.page.context.add_cookies(cast("list[SetCookieParam]", val))
         else:
-            cookies = []
-            for key, value in val.items():
-                cookies.append(
-                    {"name": key, "value": value, "url": self.url or self.page.url}
-                )
+            cookies: list[SetCookieParam] = [
+                {"name": key, "value": value, "url": self.url or self.page.url}
+                for key, value in val.items()
+            ]
             self.page.context.add_cookies(cookies)
 
     @property

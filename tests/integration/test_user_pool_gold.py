@@ -134,6 +134,13 @@ def test_get_user_exclusive_for_spider() -> None:
     assert taken.get_used_for_spider_name() == "spider_b"
 
 
+def test_get_user_without_block_returns_none_when_empty() -> None:
+    pool = GoldPool([make_user()])
+
+    assert pool.get_user(block=False) is None
+    assert pool.login_calls == 0
+
+
 def test_get_user_off_work_without_block_returns_none() -> None:
     pool = GoldPool([make_user(work_time=(0, 0))])
     pool.run()

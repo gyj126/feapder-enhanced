@@ -198,7 +198,8 @@ def get_proxy_from_redis(proxy_source_url: str, **kwargs: Any) -> list[dict[str,
     proxies = redis_conn.zrange(key, 0, -1)
     proxies_list = []
     for proxy in proxies:
-        proxy = proxy.decode()
+        if isinstance(proxy, bytes):
+            proxy = proxy.decode()
         proxies_list.append({"https": f"http://{proxy}", "http": f"http://{proxy}"})
     return proxies_list
 
@@ -311,7 +312,7 @@ class ProxyItem:
         # 使用间隔 单位秒
         self.use_interval = use_interval
         # 使用时间
-        self.use_ts = 0
+        self.use_ts: float = 0
 
         self.proxy_args = self.parse_proxies(self.proxies)
         self.proxy_ip = self.proxy_args["ip"]
@@ -685,7 +686,9 @@ class ProxyPool(ProxyPoolBase):
         Args:
             proxy_item: 代理对象。
         """
-        return self.proxy_queue.put_nowait(proxy_item)
+        if self.proxy_queue is None:
+            raise RuntimeError("代理池尚未初始化，请先调用 reset_proxy_pool")
+        self.proxy_queue.put_nowait(proxy_item)
 
     def reset_proxy_pool(self, force: bool = False) -> None:
         """重置代理池。

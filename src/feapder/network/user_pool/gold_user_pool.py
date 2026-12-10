@@ -155,16 +155,14 @@ class GoldUserPool(UserPoolInterface):
             not_limit_use_interval: 不限制使用频率。
 
         Returns:
-            用户；不等待且用户不在工作时间时返回 None。
+            用户；不等待且没有可用用户或用户不在工作时间时返回 None。
         """
         while True:
             try:
-                user_id = username or self._get_user_id()
-                user_str = None
-                if user_id:
-                    user_str = self._redisdb.hget(self._tab_user_pool, user_id)
-
-                if (not user_id or not user_str) and block:
+                user_str = self._fetch_user_str(username)
+                if not user_str:
+                    if not block:
+                        return None
                     self._keep_alive = False
                     self.run(username)
                     continue
@@ -191,6 +189,13 @@ class GoldUserPool(UserPoolInterface):
             except Exception as e:
                 log.exception(e)
                 time.sleep(1)
+
+    def _fetch_user_str(self, username: str | None) -> str | None:
+        """从 redis 取指定用户或随机一个用户的序列化信息，没有时返回 None。"""
+        user_id = username or self._get_user_id()
+        if not user_id:
+            return None
+        return self._redisdb.hget(self._tab_user_pool, user_id)
 
     @staticmethod
     def _is_exclusive_to_other(
