@@ -27,7 +27,7 @@ feapder 内置打点监控，运行时将请求下载、运行状态、响应耗
 在项目 `setting.py` 或环境变量中配置 InfluxDB 2.x 连接：
 
 ```python
-INFLUXDB_URL = "http://106.54.14.129:8086"
+INFLUXDB_URL = "http://localhost:8086"
 INFLUXDB_TOKEN = "my-token"
 INFLUXDB_ORG = "my-org"
 INFLUXDB_BUCKET = "crawler"
@@ -45,7 +45,7 @@ PROJECT_NAME = "taobao"
 
 1. Grafana 进入 `Connections` -> `Data sources` -> `Add data source` -> `InfluxDB`。
 2. `Query Language` 选择 `Flux`。
-3. `HTTP URL` 填 `http://106.54.14.129:8086`。
+3. `HTTP URL` 填 `http://localhost:8086`。
 4. `InfluxDB Details` 中填写 `Organization`、`Token`，`Default Bucket` 填 `crawler`。
 5. 保存并测试连接。
 
@@ -149,7 +149,7 @@ PROJECT_NAME = "taobao"
 
 **与看板下载成功率的差异：** 看板按每次 `deal_request` 计 `download_total`，中间重试会拉高分母；告警按 URL 最终结局统计，分母为 `success + failed`。可能出现告警成功率仍高、看板下载成功率偏低的情况（大量重试时）。
 
-相关配置项：`WARNING_SUCCESS_RATE`、`WARNING_SUCCESS_RATE_MIN_COUNT`。详见 `docs/source_code/报警及监控.md`。
+相关配置项：`WARNING_SUCCESS_RATE`、`WARNING_SUCCESS_RATE_MIN_COUNT`。详见 [docs/monitoring.md](../../docs/monitoring.md)。
 
 ### 请求下载趋势（滚动窗口比率）
 

@@ -9,8 +9,15 @@ assignees: ''
 
 **需知**
 
-升级feapder，保证feapder是最新版，若BUG仍然存在，则详细描述问题
-> pip install --upgrade feapder
+请先升级到最新版，确认问题仍然存在后再提交：
+
+```shell
+uv lock --upgrade-package feapder-enhanced && uv sync
+```
+
+**版本**
+
+`uv run feapder` 输出的版本号：
 
 **问题**
 
