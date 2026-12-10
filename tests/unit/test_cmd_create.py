@@ -1,4 +1,5 @@
 import io
+import subprocess
 import sys
 from unittest.mock import Mock
 
@@ -148,6 +149,23 @@ def test_create_project(workdir, capsys):
     assert (project / "spiders" / "__init__.py").exists()
     assert (project / "README.md").exists()
     assert capsys.readouterr().out == "\ndemo 项目生成成功\n"
+
+
+def test_created_project_entry_runs(workdir):
+    CreateProject().create("demo")
+    project = workdir / "demo"
+
+    demo_spider = (project / "spiders" / "demo_spider.py").read_text(encoding="utf-8")
+    assert "@author: tester" in demo_spider
+    result = subprocess.run(
+        [sys.executable, "main.py", "--help"],
+        cwd=project,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "--crawl_demo" in result.stdout
 
 
 def test_create_project_existing(workdir, capsys):
