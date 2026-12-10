@@ -32,7 +32,7 @@ class ${spider_name}(feapder.FileSpider):
 
     def start_requests(self, task):
         """
-        yield 该任务的所有文件请求，每个 Request 占一个文件槽位，详见 docs/usage/FileSpider.md
+        yield 该任务的所有文件请求，每个 Request 占一个文件槽位，详见 docs/FileSpider.md
 
         直链模式：任务表里就是直链，直接下载
         接口模式：直链需先调接口签发且有效期很短时，改为 yield 接口请求，

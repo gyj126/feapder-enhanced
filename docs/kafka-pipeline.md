@@ -1,0 +1,69 @@
+# Kafka 管道
+
+`KafkaPipeline` 基于 `confluent-kafka`，把爬虫数据发送到 Kafka topic。它需要配合 `KafkaItem` 使用：`message` 字段是消息内容，`key` 字段是消息 key。
+
+Pipeline 的通用用法（内置管道、自定义管道）见[官方文档](https://feapder.com/#/source_code/pipeline)。
+
+## 安装
+
+```bash
+uv add "feapder-enhanced[kafka]"
+```
+
+## 配置
+
+在 `setting.py` 中配置并启用：
+
+```python
+# broker 地址，支持环境变量 KAFKA_BOOTSTRAP_SERVERS
+KAFKA_BOOTSTRAP_SERVERS = "localhost:9092"
+# confluent-kafka Producer 额外配置，如 {"acks": "all", "retries": 3}
+KAFKA_PRODUCER_CONFIG = {}
+# flush 超时时间（秒），支持环境变量 KAFKA_FLUSH_TIMEOUT
+KAFKA_FLUSH_TIMEOUT = 10
+
+ITEM_PIPELINES = [
+    "feapder.pipelines.kafka_pipeline.KafkaPipeline",
+]
+```
+
+## 创建 KafkaItem
+
+`feapder create -i` 创建 KafkaItem 时不需要数据库连接，选择“KafkaItem table_name为topic名称”即可：
+
+```bash
+uv run feapder create -i spider_data_topic
+```
+
+生成的 `spider_data_topic_item.py`：
+
+```python
+from feapder import KafkaItem
+
+
+class SpiderDataTopicItem(KafkaItem):
+    __table_name__ = "spider_data_topic"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(**kwargs)
+```
+
+## 使用 KafkaItem
+
+```python
+from items.spider_data_topic_item import SpiderDataTopicItem
+
+
+def parse(self, request, response):
+    item = SpiderDataTopicItem()
+    item.message = {
+        "url": response.url,
+        "title": response.xpath("//title/text()").extract_first(),
+    }
+    item.key = "custom_key"  # 可选，用于 Kafka 分区路由
+    yield item
+```
+
+- `message`：消息内容，支持 dict（自动 JSON 序列化）、str、bytes。
+- `key`：消息 key，可选，用于分区路由。
+- `__table_name__`：对应的 Kafka topic 名称。
