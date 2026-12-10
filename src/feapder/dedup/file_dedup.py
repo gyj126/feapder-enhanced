@@ -1,4 +1,4 @@
-"""文件去重缓存
+"""文件去重缓存。
 
 与现有 Dedup（布隆过滤器等，只判断存在性）不同，
 FileDedup 存储 dedup_key -> result_url 的完整映射，用于直接复用下载结果。
@@ -9,58 +9,73 @@ FileDedup 存储 dedup_key -> result_url 的完整映射，用于直接复用下
     传入归一化后的稳定键，避免缓存膨胀与命中率下降。
 """
 
+from __future__ import annotations
+
 import hashlib
+from collections.abc import MutableSet
+from typing import ClassVar
 
 from feapder.db.mysqldb import MysqlDB
 from feapder.db.redisdb import RedisDB
 
 
 class FileDedup:
-    """文件去重缓存接口
+    """文件去重缓存接口。
 
     用于存储和检索文件下载结果的缓存。
     子类需实现 get / set 方法。
     """
 
-    def get(self, url):
-        """获取去重键对应的缓存结果
+    def get(self, url: str) -> str | None:
+        """获取去重键对应的缓存结果。
 
         Args:
-            url: 去重键（默认为文件原始 URL；签名 URL 场景下为归一化后的稳定键）
+            url: 去重键（默认为文件原始 URL；签名 URL 场景下为归一化后的稳定键）。
 
         Returns:
-            str or None: 缓存的文件存储位置，无缓存返回 None
+            缓存的文件存储位置，无缓存返回 None。
         """
         return
 
-    def set(self, url, result_url):
-        """缓存去重键的处理结果
+    def set(self, url: str, result_url: str) -> None:
+        """缓存去重键的处理结果。
 
         Args:
-            url: 去重键（默认为文件原始 URL；签名 URL 场景下为归一化后的稳定键）
-            result_url: 文件最终存储位置（本地路径或云存储 URL）
+            url: 去重键（默认为文件原始 URL；签名 URL 场景下为归一化后的稳定键）。
+            result_url: 文件最终存储位置（本地路径或云存储 URL）。
         """
 
-    def close(self):
-        pass
+    def close(self) -> None:
+        """释放资源，默认不做任何操作。"""
 
 
 class RedisFileDedup(FileDedup):
-    """基于 Redis Hash 的文件去重
+    """基于 Redis Hash 的文件去重。
 
     适合分布式场景，多进程共享。
     """
 
-    def __init__(self, table, expire_time=None):
-        """Args:
-        table: Redis Hash 的 key
-        expire_time: 过期时间（秒），None 表示不过期
+    def __init__(self, table: str, expire_time: int | None = None) -> None:
+        """使用 setting 中的 Redis 配置初始化。
+
+        Args:
+            table: Redis Hash 的 key。
+            expire_time: 过期时间（秒），None 表示不过期。作用于整个 Hash，
+                每次 set 都会刷新。
         """
         self._redisdb = RedisDB()
         self._table = table
         self._expire_time = expire_time
 
-    def get(self, url):
+    def get(self, url: str) -> str | None:
+        """获取去重键对应的缓存结果。
+
+        Args:
+            url: 去重键。
+
+        Returns:
+            缓存的文件存储位置，无缓存或缓存为空字符串时返回 None。
+        """
         result = self._redisdb.hget(self._table, url)
         if result is None:
             return None
@@ -68,31 +83,41 @@ class RedisFileDedup(FileDedup):
             result = result.decode()
         return result or None
 
-    def set(self, url, result_url):
+    def set(self, url: str, result_url: str) -> None:
+        """缓存去重键的处理结果，并刷新整个 Hash 的过期时间。
+
+        Args:
+            url: 去重键。
+            result_url: 文件最终存储位置。
+        """
         self._redisdb.hset(self._table, url, result_url)
         if self._expire_time:
             self._redisdb._redis.expire(self._table, self._expire_time)
 
 
 class MysqlFileDedup(FileDedup):
-    """基于 MySQL 表的文件去重
+    """基于 MySQL 表的文件去重。
 
     持久化可靠，适合长期缓存。
     首次使用时会自动建表。
     """
 
-    _table_ensured = set()
+    _table_ensured: ClassVar[MutableSet[str]] = set()
 
-    def __init__(self, table="file_dedup", mysqldb=None):
-        """Args:
-        table: MySQL 表名
-        mysqldb: MysqlDB 实例，默认使用全局配置
+    def __init__(
+        self, table: str = "file_dedup", mysqldb: MysqlDB | None = None
+    ) -> None:
+        """初始化并确保表存在。
+
+        Args:
+            table: MySQL 表名。
+            mysqldb: MysqlDB 实例，默认使用全局配置。
         """
         self._mysqldb = mysqldb or MysqlDB()
         self._table = table
         self._ensure_table()
 
-    def _ensure_table(self):
+    def _ensure_table(self) -> None:
         if self._table in self.__class__._table_ensured:
             return
         sql = (
@@ -111,16 +136,38 @@ class MysqlFileDedup(FileDedup):
         self.__class__._table_ensured.add(self._table)
 
     @staticmethod
-    def hash_url(url):
+    def hash_url(url: str) -> str:
+        """计算去重键的 MD5。
+
+        Args:
+            url: 去重键。
+
+        Returns:
+            32 位十六进制 MD5 字符串。
+        """
         return hashlib.md5(url.encode()).hexdigest()
 
-    def get(self, url):
+    def get(self, url: str) -> str | None:
+        """获取去重键对应的缓存结果。
+
+        Args:
+            url: 去重键。
+
+        Returns:
+            缓存的文件存储位置，无缓存返回 None。
+        """
         url_hash = self.hash_url(url)
         sql = f"SELECT result_url FROM `{self._table}` WHERE `url_hash` = %s LIMIT 1"
         result = self._mysqldb.find(sql, limit=1, params=(url_hash,))
         return result[0] if result else None
 
-    def set(self, url, result_url):
+    def set(self, url: str, result_url: str) -> None:
+        """写入或更新去重键的处理结果。
+
+        Args:
+            url: 去重键。
+            result_url: 文件最终存储位置。
+        """
         url_hash = self.hash_url(url)
         sql = (
             f"INSERT INTO `{self._table}` (`url`, `url_hash`, `result_url`) "

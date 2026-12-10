@@ -1,7 +1,6 @@
-"""Created on 2018-12-13 21:08
----------
-@summary:
----------
+"""去重模块，提供统一的 Dedup 入口。
+
+Created on 2018-12-13 21:08
 @author: Boris
 @email: boris_liu@foxmail.com
 """
@@ -9,7 +8,7 @@
 from __future__ import annotations
 
 import copy
-from typing import Any, Callable
+from typing import Any, Callable, cast
 
 from feapder.utils.tools import get_md5
 
@@ -19,26 +18,45 @@ from .litefilter import LiteFilter
 
 
 class Dedup:
+    """去重过滤器，集成 BloomFilter、MemoryFilter、ExpireFilter、LiteFilter。
+
+    Examples:
+        >>> dedup = Dedup(Dedup.LiteFilter)
+        >>> dedup.add(["a", "b", "a"])
+        [1, 1, 0]
+        >>> dedup.get("a")
+        1
+    """
+
     BloomFilter = 1
     MemoryFilter = 2
     ExpireFilter = 3
     LiteFilter = 4
 
-    def __init__(self, filter_type: int = BloomFilter, to_md5: bool = True, **kwargs):
-        """去重过滤器 集成BloomFilter、MemoryFilter、ExpireFilter、MemoryLiteFilter
+    def __init__(
+        self, filter_type: int = BloomFilter, to_md5: bool = True, **kwargs: Any
+    ) -> None:
+        """按类型创建去重过滤器。
+
         Args:
-            filter_type: 过滤器类型 BloomFilter
-            name: 过滤器名称 该名称会默认以dedup作为前缀 dedup:expire_set:[name]/dedup:bloomfilter:[name]。 默认ExpireFilter name=过期时间; BloomFilter name=dedup:bloomfilter:bloomfilter
-            absolute_name: 过滤器绝对名称 不会加dedup前缀，当此值不为空时name参数无效
-            expire_time: ExpireFilter的过期时间 单位为秒，其他两种过滤器不用指定
-            error_rate: BloomFilter/MemoryFilter的误判率 默认为0.00001
-            to_md5: 去重前是否将数据转为MD5，默认是
-            redis_url: redis://[[username]:[password]]@localhost:6379/0
-                       BloomFilter 与 ExpireFilter 使用
-                       默认会读取setting中的redis配置，若无setting，则需要专递redis_url
-            initial_capacity: 单个布隆过滤器去重容量 默认100000000，当布隆过滤器容量满时会扩展下一个布隆过滤器
-            error_rate：布隆过滤器的误判率 默认0.00001
-            **kwargs:
+            filter_type: 过滤器类型，Dedup.BloomFilter、Dedup.MemoryFilter、
+                Dedup.ExpireFilter 或 Dedup.LiteFilter。
+            to_md5: 去重前是否将数据转为 MD5。
+            **kwargs: 过滤器参数：
+
+                - name: 过滤器名称，会以 dedup 作为前缀，即
+                  dedup:expire_set:[name] / dedup:bloomfilter:[name]。
+                  ExpireFilter 默认为过期时间，BloomFilter 默认为 bloomfilter。
+                - absolute_name: 过滤器绝对名称，不加 dedup 前缀，不为空时 name 无效。
+                - expire_time: ExpireFilter 的过期时间，单位秒，ExpireFilter 必填。
+                - error_rate: BloomFilter / MemoryFilter 的误判率，默认 0.00001。
+                - initial_capacity: 单个布隆过滤器的容量，默认 100000000，
+                  容量满时会扩展下一个布隆过滤器。
+                - redis_url: redis://[[username]:[password]]@localhost:6379/0，
+                  BloomFilter 与 ExpireFilter 使用，默认读取 setting 中的 Redis 配置。
+
+        Raises:
+            ValueError: ExpireFilter 未传 expire_time，或 filter_type 不支持。
         """
         if filter_type == Dedup.ExpireFilter:
             try:
@@ -91,10 +109,14 @@ class Dedup:
 
         self._to_md5 = to_md5
 
-    def __repr__(self):
+    def __repr__(self) -> str:
+        """返回底层过滤器的描述。"""
         return str(self.dedup)
 
-    def _deal_datas(self, datas):
+    def _deal_datas(
+        self,
+        datas: Any,  # noqa: ANN401 to_md5 为 True 时可为任意值，否则原样透传给过滤器
+    ) -> Any:  # noqa: ANN401 to_md5 为 False 时返回 datas 的深拷贝，类型同 datas
         if self._to_md5:
             if isinstance(datas, list):
                 keys = [get_md5(data) for data in datas]
@@ -105,19 +127,36 @@ class Dedup:
 
         return keys
 
-    def add(self, datas: list[Any] | Any, skip_check: bool = False) -> list[Any] | Any:
-        """添加数据
-        @param datas: list / 单个值
-        @param skip_check: 是否直接添加，不检查是否存在 适用于bloomfilter，加快add速度
-        @return: list / 单个值 (如果数据已存在 返回 0 否则返回 1, 可以理解为是否添加成功)
+    def add(
+        self,
+        datas: list[Any] | Any,  # noqa: ANN401 to_md5 为 True 时可为任意值
+        skip_check: bool = False,
+    ) -> list[int] | int:
+        """添加数据。
+
+        Args:
+            datas: 单个值或列表。
+            skip_check: 是否直接添加，不检查是否存在。适用于 BloomFilter，
+                可加快添加速度。
+
+        Returns:
+            与 datas 形式一致的单个值或列表，数据已存在返回 0，否则返回 1，
+            可理解为是否添加成功。
         """
         keys = self._deal_datas(datas)
         return self.dedup.add(keys, skip_check)
 
-    def get(self, datas: list[Any] | Any) -> list[Any] | Any:
-        """检查数据是否存在
-        @param datas: list / 单个值
-        @return: list / 单个值 （存在返回1 不存在返回0)
+    def get(
+        self,
+        datas: list[Any] | Any,  # noqa: ANN401 to_md5 为 True 时可为任意值
+    ) -> list[int] | int:
+        """检查数据是否存在。
+
+        Args:
+            datas: 单个值或列表。
+
+        Returns:
+            与 datas 形式一致的单个值或列表，数据已存在返回 1，否则返回 0。
         """
         keys = self._deal_datas(datas)
         return self.dedup.get(keys)
@@ -126,17 +165,25 @@ class Dedup:
         self,
         datas: list[Any],
         *,
-        datas_fingerprints: list | None = None,
+        datas_fingerprints: list[Any] | None = None,
         callback: Callable[[Any], None] | None = None,
     ) -> tuple[list[Any], list[Any]] | list[Any]:
-        """过滤掉已存在的数据
-        *** 直接修改原来的数据 使用完此方法后 datas, datas_fingerprints 里面的值为去重后的数据
-        @param datas_fingerprints: 数据的唯一指纹 列表
-        @param datas: 数据 列表
-        @param callback: 数据已存在时的回调 callback(data)
-        @return: None
+        """过滤掉已存在的数据，只检查不添加。
+
+        直接修改传入的列表，调用后 datas、datas_fingerprints 中为去重后的数据。
+
+        Args:
+            datas: 数据列表。
+            datas_fingerprints: 与 datas 一一对应的唯一指纹列表，
+                非空时用指纹判断是否存在，否则直接用 datas 判断。
+            callback: 数据已存在时的回调，参数为该条数据。
+
+        Returns:
+            datas_fingerprints 非空时返回 (datas, datas_fingerprints)，否则返回 datas，
+            均为传入的原列表对象。
         """
-        is_exists = self.get(datas_fingerprints or datas)
+        # 传入列表时 get 必定返回列表
+        is_exists = cast(list[int], self.get(datas_fingerprints or datas))
 
         dedup_datas = []
 
