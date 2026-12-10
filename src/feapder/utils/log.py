@@ -19,14 +19,16 @@ import feapder.setting as setting
 
 class InterceptHandler(logging.Handler):
     def emit(self, record):
-        # Retrieve context where the logging call occurred, this happens to be in the 6th frame upward
+        # Retrieve context where the logging call occurred, this happens to be in the
+        # 6th frame upward
         logger_opt = loguru.logger.opt(depth=6, exception=record.exc_info)
         logger_opt.log(record.levelname, record.getMessage())
 
 
 # 重写 RotatingFileHandler 自定义log的文件名
 # 原来 xxx.log xxx.log.1 xxx.log.2 xxx.log.3 文件由近及远
-# 现在 xxx.log xxx1.log xxx2.log  如果backup_count 是2位数时  则 01  02  03 三位数 001 002 .. 文件由近及远
+# 现在 xxx.log xxx1.log xxx2.log 文件由近及远，
+# backup_count 是 2 位数时编号为 01 02 03，3 位数时为 001 002 ...
 class RotatingFileHandler(BaseRotatingHandler):
     def __init__(
         self, filename, mode="a", max_bytes=0, backup_count=0, encoding=None, delay=0

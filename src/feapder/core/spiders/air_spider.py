@@ -57,9 +57,9 @@ class AirSpider(BaseParser, TailThread):
             self._request_buffer.put_request(request, ignore_max_size=False)
 
     def all_thread_is_done(self):
-        for _i in range(
-            3
-        ):  # 降低偶然性, 因为各个环节不是并发的，很有可能当时状态为假，但检测下一条时该状态为真。一次检测很有可能遇到这种偶然性
+        # 降低偶然性, 因为各个环节不是并发的，很有可能当时状态为假，
+        # 但检测下一条时该状态为真。一次检测很有可能遇到这种偶然性
+        for _i in range(3):
             # 检测 parser_control 状态
             for parser_control in self._parser_controls:
                 if not parser_control.is_not_task():
@@ -115,7 +115,8 @@ class AirSpider(BaseParser, TailThread):
                         self._item_buffer.stop()
 
                         # 关闭webdirver
-                        Request.render_downloader and Request.render_downloader.close_all()
+                        if Request.render_downloader:
+                            Request.render_downloader.close_all()
 
                         if self._stop_spider:
                             log.info("爬虫被终止")

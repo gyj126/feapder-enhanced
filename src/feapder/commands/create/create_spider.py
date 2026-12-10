@@ -58,7 +58,8 @@ class CreateSpider:
             template_path = "file_spider_template.tmpl"
         else:
             raise ValueError(
-                "spider type error, only support AirSpider、Spider、TaskSpider、BatchSpider、FileSpider"
+                "spider type error, only support AirSpider、Spider、TaskSpider、"
+                "BatchSpider、FileSpider"
             )
 
         template_path = os.path.abspath(

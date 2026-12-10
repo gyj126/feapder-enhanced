@@ -108,7 +108,8 @@ class GuestUserPool(UserPoolInterface):
                 user_str = None
                 if user_id:
                     user_str = self._redisdb.hget(self._tab_user_pool, user_id)
-                    # 如果没取到user，可能是其他爬虫将此用户删除了，需要重刷新本地缓存的用户id
+                    # 如果没取到user，可能是其他爬虫将此用户删除了，
+                    # 需要重刷新本地缓存的用户id
                     if not user_str:
                         self._load_users_id()
                         continue

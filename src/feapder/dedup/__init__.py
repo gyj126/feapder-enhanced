@@ -85,7 +85,8 @@ class Dedup:
                 )
             else:
                 raise ValueError(
-                    "filter_type 类型错误，仅支持 Dedup.BloomFilter、Dedup.MemoryFilter、Dedup.ExpireFilter"
+                    "filter_type 类型错误，仅支持 Dedup.BloomFilter、"
+                    "Dedup.MemoryFilter、Dedup.ExpireFilter"
                 )
 
         self._to_md5 = to_md5

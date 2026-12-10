@@ -232,7 +232,9 @@ class Scheduler(TailThread):
                             self._item_buffer.put_item(result)
                     else:
                         raise TypeError(
-                            f"start_requests yield result type error, expect Request、Item、callback func, bug get type: {type(result)}"
+                            "start_requests yield result type error, expect "
+                            "Request、Item、callback func, bug get type: "
+                            f"{type(result)}"
                         )
 
                 self._request_buffer.flush()
@@ -296,7 +298,8 @@ class Scheduler(TailThread):
                 self.__add_task()
 
     def all_thread_is_done(self):
-        # 降低偶然性, 因为各个环节不是并发的，很有可能当时状态为假，但检测下一条时该状态为真。一次检测很有可能遇到这种偶然性
+        # 降低偶然性, 因为各个环节不是并发的，很有可能当时状态为假，
+        # 但检测下一条时该状态为真。一次检测很有可能遇到这种偶然性
         for _i in range(3):
             # 检测 collector 状态
             if (
@@ -342,7 +345,10 @@ class Scheduler(TailThread):
         failed_count = self._redisdb.zget_count(self._tab_failed_requests)
         if failed_count > setting.WARNING_FAILED_COUNT:
             # 发送报警
-            msg = f"《{self._spider_name}》爬虫当前失败请求数：{failed_count}, 请检查爬虫是否正常"
+            msg = (
+                f"《{self._spider_name}》爬虫当前失败请求数：{failed_count}, "
+                "请检查爬虫是否正常"
+            )
             log.error(msg)
             self.send_msg(
                 msg,
@@ -363,7 +369,8 @@ class Scheduler(TailThread):
                 # 发送报警
                 msg = (
                     f"《{self._spider_name}》爬虫当前请求成功数{success_task_count}, "
-                    f"失败数{failed_task_count}, 成功率 {task_success_rate:.2f}, 请检查爬虫是否正常"
+                    f"失败数{failed_task_count}, 成功率 {task_success_rate:.2f}, "
+                    "请检查爬虫是否正常"
                 )
                 log.error(msg)
                 self.send_msg(
@@ -406,7 +413,10 @@ class Scheduler(TailThread):
             failed_times > setting.EXPORT_DATA_MAX_FAILED_TIMES
             and failed_times > self._last_export_failed_times
         ):
-            msg = f"《{self._spider_name}》爬虫导出数据失败，失败次数：{failed_times}， 请检查爬虫是否正常"
+            msg = (
+                f"《{self._spider_name}》爬虫导出数据失败，失败次数：{failed_times}， "
+                "请检查爬虫是否正常"
+            )
             log.error(msg)
             self.send_msg(
                 msg,
@@ -498,7 +508,11 @@ class Scheduler(TailThread):
 
             spand_time = tools.get_current_timestamp() - begin_timestamp
 
-            msg = f"《{self._spider_name}》爬虫{'被终止' if self._stop_spider else '结束'}，采集耗时 {tools.format_seconds(spand_time)}"
+            status = "被终止" if self._stop_spider else "结束"
+            msg = (
+                f"《{self._spider_name}》爬虫{status}，"
+                f"采集耗时 {tools.format_seconds(spand_time)}"
+            )
             log.info(msg)
 
             self.send_msg(msg, level="info")
@@ -530,7 +544,10 @@ class Scheduler(TailThread):
 
             if time_interval < self._batch_interval * 86400:
                 log.info(
-                    "上次运行结束时间为 %s 与当前时间间隔 为 %s, 小于规定的抓取时间间隔 %s。爬虫不执行，退出～",
+                    (
+                        "上次运行结束时间为 %s 与当前时间间隔 为 %s, "
+                        "小于规定的抓取时间间隔 %s。爬虫不执行，退出～"
+                    ),
                     tools.timestamp_to_date(last_spider_end_time),
                     tools.format_seconds(time_interval),
                     tools.format_seconds(self._batch_interval * 86400),

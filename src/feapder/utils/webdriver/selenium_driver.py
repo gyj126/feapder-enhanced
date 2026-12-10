@@ -45,7 +45,8 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
 
         if self._xhr_url_regexes and self._driver_type != SeleniumDriver.CHROME:
             raise Exception(
-                "xhr_url_regexes only support by chrome now! eg: driver_type=SeleniumDriver.CHROME"
+                "xhr_url_regexes only support by chrome now! eg: "
+                "driver_type=SeleniumDriver.CHROME"
             )
 
         if self._driver_type == SeleniumDriver.CHROME:
@@ -62,10 +63,12 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
 
         else:
             raise TypeError(
-                f"dirver_type must be one of CHROME or PHANTOMJS or FIREFOX, but received {type(self._driver_type)}"
+                "dirver_type must be one of CHROME or PHANTOMJS or FIREFOX, but "
+                f"received {type(self._driver_type)}"
             )
 
-        # driver.get(url)一直不返回，但也不报错的问题，这时程序会卡住，设置超时选项能解决这个问题。
+        # driver.get(url)一直不返回，但也不报错的问题，这时程序会卡住，
+        # 设置超时选项能解决这个问题。
         self.driver.set_page_load_timeout(self._timeout)
         # 设置10秒脚本超时时间
         self.driver.set_script_timeout(self._timeout)

@@ -72,7 +72,9 @@ class MongoDB:
         db_type = url_parsed.scheme.strip()
         if db_type != "mongodb":
             raise Exception(
-                f"url error, expect mongodb://[username:password@]host1[:port1][,host2[:port2],...[,hostN[:portN]]][/[database][?options]], but get {url}"
+                "url error, expect mongodb://[username:password@]host1[:port1][,"
+                "host2[:port2],...[,hostN[:portN]]][/[database][?options]], but "
+                f"get {url}"
             )
 
         return cls(url=url, **kwargs)

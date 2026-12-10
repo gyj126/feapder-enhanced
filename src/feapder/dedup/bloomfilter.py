@@ -246,7 +246,8 @@ class ScalableBloomFilter(BaseFilter):
 
                     self._check_capacity_time = time.time()
             else:
-                # 全局锁 同一时间只有一个进程在真正的创建新的filter，等这个进程创建完，其他进程只是把刚创建的filter append进来
+                # 全局锁 同一时间只有一个进程在真正的创建新的filter，等这个进程创建完，
+                # 其他进程只是把刚创建的filter append进来
                 key = (
                     f"ScalableBloomFilter:{self.name}"
                     if self.name
@@ -303,7 +304,8 @@ class ScalableBloomFilter(BaseFilter):
         if not_exist_keys:
             current_filter.add(not_exist_keys)
 
-        # 比较key是否已存在, 内部重复的key 若不存在啊则只留其一算为不存在，其他看作已存在
+        # 比较key是否已存在, 内部重复的key 若不存在啊则只留其一算为不存在，
+        # 其他看作已存在
         for i, key in enumerate(keys):
             for j, not_exist_key in enumerate(not_exist_keys):
                 if key == not_exist_key:
@@ -344,7 +346,8 @@ class ScalableBloomFilter(BaseFilter):
             if not not_exist_keys:
                 break
 
-        # 比较key是否已存在, 内部重复的key 若不存在啊则只留其一算为不存在，其他看作已存在
+        # 比较key是否已存在, 内部重复的key 若不存在啊则只留其一算为不存在，
+        # 其他看作已存在
         for i, key in enumerate(keys):
             for j, not_exist_key in enumerate(not_exist_keys):
                 if key == not_exist_key:

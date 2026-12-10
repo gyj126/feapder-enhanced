@@ -141,7 +141,8 @@ class GoldUserPool(UserPoolInterface):
                 # 取到用户
                 user = GoldUser(**eval(user_str))
 
-                # 独占式使用，若为其他爬虫，检查等待使用时间是否超过独占时间，若超过则可以使用
+                # 独占式使用，若为其他爬虫，检查等待使用时间是否超过独占时间，
+                # 若超过则可以使用
                 if (
                     user.get_used_for_spider_name()
                     and user.get_used_for_spider_name() != used_for_spider_name
@@ -226,7 +227,10 @@ class GoldUserPool(UserPoolInterface):
                                 # 预检查
                                 if not user.is_time_to_login():
                                     log.info(
-                                        "账号%s与上次登录时间间隔过短，暂不登录: 将在%s登录使用",
+                                        (
+                                            "账号%s与上次登录时间间隔过短，暂不登录: "
+                                            "将在%s登录使用"
+                                        ),
                                         user.username,
                                         user.next_login_time(),
                                     )

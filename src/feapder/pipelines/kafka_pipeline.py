@@ -83,7 +83,10 @@ class KafkaPipeline(BasePipeline):
             else:
                 success_count = max(datas_size - failed_count, 0)
                 log.error(
-                    "导出 %s 条数据到 Kafka topic: %s, 成功 %s 条, 失败 %s 条(回调失败 %s 条, flush后剩余 %s 条未投递)",
+                    (
+                        "导出 %s 条数据到 Kafka topic: %s, 成功 %s 条, 失败 %s "
+                        "条(回调失败 %s 条, flush后剩余 %s 条未投递)"
+                    ),
                     datas_size,
                     table,
                     success_count,

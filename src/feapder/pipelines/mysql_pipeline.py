@@ -62,7 +62,8 @@ class MysqlPipeline(BasePipeline):
         sql, datas = tools.make_batch_sql(
             table, items, update_columns=update_keys or list(items[0].keys())
         )
-        # ON DUPLICATE KEY UPDATE 的影响行数：新增计 1、更新计 2、未变化计 0，无法换算成条数
+        # ON DUPLICATE KEY UPDATE 的影响行数：新增计 1、更新计 2、未变化计 0，
+        # 无法换算成条数
         affected = self.to_db.add_batch(sql, datas)
         if affected is not None:
             msg = (

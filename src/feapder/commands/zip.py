@@ -48,7 +48,9 @@ def zip(
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="压缩文件夹, 默认排除以下文件夹及文件 .git,__pycache__,.idea,venv,.DS_Store",
+        description=(
+            "压缩文件夹, 默认排除以下文件夹及文件 .git,__pycache__,.idea,venv,.DS_Store"
+        ),
         usage="feapder zip dir_path [zip_name]",
     )
     parser.add_argument("dir_path", type=str, help="文件夹路径")

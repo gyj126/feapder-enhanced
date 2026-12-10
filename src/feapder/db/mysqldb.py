@@ -118,7 +118,8 @@ class MysqlDB:
         db_type = url_parsed.scheme.strip()
         if db_type != "mysql":
             raise Exception(
-                f"url error, expect mysql://username:ip:port/db?charset=utf8mb4, but get {url}"
+                "url error, expect mysql://username:ip:port/db?charset=utf8mb4, "
+                f"but get {url}"
             )
 
         connect_params = {

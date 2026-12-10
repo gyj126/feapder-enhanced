@@ -28,7 +28,11 @@ class CreateItem:
 
     def select_columns(self, table_name):
         # sql = 'SHOW COLUMNS FROM ' + table_name
-        sql = f"SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA, COLUMN_KEY, COLUMN_COMMENT FROM INFORMATION_SCHEMA.Columns WHERE table_name = '{table_name}' and table_schema = '{setting.MYSQL_DB}'"
+        sql = (
+            "SELECT COLUMN_NAME, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT, EXTRA, "
+            "COLUMN_KEY, COLUMN_COMMENT FROM INFORMATION_SCHEMA.Columns WHERE "
+            f"table_name = '{table_name}' and table_schema = '{setting.MYSQL_DB}'"
+        )
         return self._db.find(sql)
 
     def select_tables_name(self, tables_name):
@@ -38,7 +42,10 @@ class CreateItem:
         ---------
         @result:
         """
-        sql = f"select table_name from information_schema.tables where table_name like '{tables_name}' and table_schema = '{setting.MYSQL_DB}'"
+        sql = (
+            "select table_name from information_schema.tables where table_name like "
+            f"'{tables_name}' and table_schema = '{setting.MYSQL_DB}'"
+        )
         return self._db.find(sql)
 
     def convert_table_name_to_hump(self, table_name):

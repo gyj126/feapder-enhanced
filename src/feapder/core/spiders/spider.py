@@ -22,9 +22,9 @@ from feapder.utils.log import log
 CONSOLE_PIPELINE_PATH = "feapder.pipelines.console_pipeline.ConsolePipeline"
 
 
-class Spider(
-    BaseParser, Scheduler
-):  # threading 中有name函数， 必须先继承BaseParser 否则其内部的name会被Schedule的基类threading.Thread的name覆盖
+# threading 中有 name 函数，必须先继承 BaseParser，
+# 否则其内部的 name 会被 Scheduler 的基类 threading.Thread 的 name 覆盖
+class Spider(BaseParser, Scheduler):
     """@summary: 为了简化搭建爬虫
     ---------
     """
@@ -146,7 +146,8 @@ class Spider(
                         self._item_buffer.put_item(request)
                 else:
                     raise TypeError(
-                        f"start_requests yield result type error, expect Request、Item、callback func, bug get type: {type(request)}"
+                        "start_requests yield result type error, expect Request、"
+                        f"Item、callback func, bug get type: {type(request)}"
                     )
 
             self._request_buffer.flush()

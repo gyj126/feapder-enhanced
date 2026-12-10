@@ -237,7 +237,8 @@ class TaskSpider(TaskParser, Scheduler):
             tasks = self.get_task_from_redis()
         else:
             raise Exception(
-                f"task_table_type expect mysql or redis，bug got {self._task_table_type}"
+                "task_table_type expect mysql or redis，bug got "
+                f"{self._task_table_type}"
             )
 
         return tasks
@@ -299,7 +300,9 @@ class TaskSpider(TaskParser, Scheduler):
 
                             else:
                                 raise TypeError(
-                                    f"start_requests yield result type error, expect Request、Item、callback func, bug get type: {type(requests)}"
+                                    "start_requests yield result type error, "
+                                    "expect Request、Item、callback func, bug get "
+                                    f"type: {type(requests)}"
                                 )
 
                         break
@@ -364,7 +367,11 @@ class TaskSpider(TaskParser, Scheduler):
         # TODO 分批取数据 每批最大取 1000000个，防止内存占用过大
         # 查询任务
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
-        sql = f"select {task_keys} from {self._task_table} where {self._task_state} = 0{self._task_condition_prefix_and}{self._task_order_by} limit {self._task_limit}"
+        sql = (
+            f"select {task_keys} from {self._task_table} where {self._task_state} = "
+            f"0{self._task_condition_prefix_and}{self._task_order_by} limit "
+            f"{self._task_limit}"
+        )
         tasks = self._mysqldb.find(sql)
 
         if tasks:
@@ -373,7 +380,10 @@ class TaskSpider(TaskParser, Scheduler):
                 task_ids = str(
                     tuple([task[0] for task in tasks[i : i + 10000]])
                 ).replace(",)", ")")
-                sql = f"update {self._task_table} set {self._task_state} = 2 where id in {task_ids}"
+                sql = (
+                    f"update {self._task_table} set {self._task_state} = 2 where id in "
+                    f"{task_ids}"
+                )
                 self._mysqldb.update(sql)
 
         return tasks
@@ -386,11 +396,18 @@ class TaskSpider(TaskParser, Scheduler):
         """
         # 查询任务
         task_keys = ", ".join([f"`{key}`" for key in self._task_keys])
-        sql = f"select {task_keys} from {self._task_table} where {self._task_state} = 2{self._task_condition_prefix_and}{self._task_order_by} limit {self._task_limit}"
+        sql = (
+            f"select {task_keys} from {self._task_table} where {self._task_state} = "
+            f"2{self._task_condition_prefix_and}{self._task_order_by} limit "
+            f"{self._task_limit}"
+        )
         return self._mysqldb.find(sql)
 
     def get_lose_task_count(self):
-        sql = f"select count(1) from {self._task_table} where {self._task_state} = 2{self._task_condition_prefix_and}"
+        sql = (
+            f"select count(1) from {self._task_table} where {self._task_state} = "
+            f"2{self._task_condition_prefix_and}"
+        )
         return self._mysqldb.find(sql)[0][0]
 
     def reset_lose_task_from_mysql(self):
@@ -399,7 +416,10 @@ class TaskSpider(TaskParser, Scheduler):
         ---------
         @result:
         """
-        sql = f"update {self._task_table} set {self._task_state} = 0 where {self._task_state} = 2{self._task_condition_prefix_and}"
+        sql = (
+            f"update {self._task_table} set {self._task_state} = 0 where "
+            f"{self._task_state} = 2{self._task_condition_prefix_and}"
+        )
         return self._mysqldb.update(sql)
 
     def related_spider_is_done(self):
@@ -412,7 +432,10 @@ class TaskSpider(TaskParser, Scheduler):
                 return False
 
         if self._related_batch_record:
-            sql = f"select is_done from {self._related_batch_record} order by id desc limit 1"
+            sql = (
+                f"select is_done from {self._related_batch_record} order by id desc "
+                "limit 1"
+            )
             is_done = self._mysqldb.find(sql)
             is_done = is_done[0][0] if is_done else None
 
@@ -436,13 +459,17 @@ class TaskSpider(TaskParser, Scheduler):
         """
         is_done = False
         if self._task_table_type == "mysql":
-            sql = f"select 1 from {self._task_table} where ({self._task_state} = 0 or {self._task_state}=2){self._task_condition_prefix_and} limit 1"
+            sql = (
+                f"select 1 from {self._task_table} where ({self._task_state} = 0 or "
+                f"{self._task_state}=2){self._task_condition_prefix_and} limit 1"
+            )
             count = self._mysqldb.find(sql)  # [(1,)]  / []
         elif self._task_table_type == "redis":
             count = self._redisdb.zget_count(self._task_table)
         else:
             raise Exception(
-                f"task_table_type expect mysql or redis，bug got {self._task_table_type}"
+                "task_table_type expect mysql or redis，bug got "
+                f"{self._task_table_type}"
             )
 
         if not count:
@@ -468,14 +495,14 @@ class TaskSpider(TaskParser, Scheduler):
 
             while True:
                 try:
-                    if (
-                        self._stop_spider
-                        or (
-                            self.all_thread_is_done()
-                            and self.task_is_done()
-                            and self.related_spider_is_done()
-                        )
-                    ):  # redis全部的任务已经做完 并且mysql中的任务已经做完（检查各个线程all_thread_is_done，防止任务没做完，就更新任务状态，导致程序结束的情况）
+                    if self._stop_spider or (
+                        self.all_thread_is_done()
+                        and self.task_is_done()
+                        and self.related_spider_is_done()
+                    ):
+                        # redis全部的任务已经做完 并且mysql中的任务已经做完
+                        # （检查各个线程all_thread_is_done，
+                        # 防止任务没做完，就更新任务状态，导致程序结束的情况）
                         if not self._is_notify_end:
                             self.spider_end()
                             self._is_notify_end = True
