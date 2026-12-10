@@ -5,7 +5,3 @@ python-version = "3.9"
 
 [src]
 include = ["src/feapder"]
-
-# 以下为存量代码的诊断豁免基线：只允许删除，不允许新增。
-# 文件清理达标后删掉对应的 overrides 条目，新文件必须零诊断。
-
