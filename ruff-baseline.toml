@@ -2,7 +2,3 @@
 # 只允许删除条目，不允许新增：文件清理达标后删掉对应条目。
 
 [lint.per-file-ignores]
-"src/feapder/core/parser_control.py" = ["C901"]
-"src/feapder/core/spiders/batch_spider.py" = ["C901"]
-"src/feapder/core/spiders/file_spider.py" = ["C901"]
-"src/feapder/core/spiders/task_spider.py" = ["C901"]

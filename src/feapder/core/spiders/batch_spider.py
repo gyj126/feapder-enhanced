@@ -12,7 +12,7 @@ import os
 import time
 import warnings
 from collections.abc import Iterable
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
@@ -20,7 +20,7 @@ from feapder.core.base_parser import BatchParser
 from feapder.core.scheduler import Scheduler
 from feapder.db.mysqldb import MysqlDB
 from feapder.db.redisdb import RedisDB
-from feapder.network.item import Item, UpdateItem
+from feapder.network.item import UpdateItem
 from feapder.network.request import Request
 from feapder.utils.log import log
 from feapder.utils.perfect_dict import PerfectDict
@@ -39,6 +39,16 @@ if TYPE_CHECKING:
 
 
 CONSOLE_PIPELINE_PATH = "feapder.pipelines.console_pipeline.ConsolePipeline"
+
+
+class _BatchProgress(NamedTuple):
+    """批次进度，用于在检查批次的各步骤间传递。"""
+
+    batch_date: str
+    total_count: int
+    done_count: int
+    last_batch_date: datetime.datetime
+    elapsed: datetime.timedelta
 
 
 class BatchSpider(BatchParser, Scheduler):
@@ -235,84 +245,83 @@ class BatchSpider(BatchParser, Scheduler):
                     self.update_task_done_count()
 
                 if self.check_batch(is_first_check):  # 该批次已经做完
-                    if self._keep_alive:
-                        is_first_check = True
-                        log.info("爬虫所有任务已做完，不自动结束，等待新任务...")
-                        time.sleep(self._check_task_interval)
-                        continue
-                    break
+                    if not self._keep_alive:
+                        break
+                    is_first_check = True
+                    log.info("爬虫所有任务已做完，不自动结束，等待新任务...")
+                    time.sleep(self._check_task_interval)
+                    continue
 
                 is_first_check = False
-
-                # 检查redis中是否有任务 任务小于_min_task_count 则从mysql中取
-                tab_requests = setting.TAB_REQUESTS.format(redis_key=self._redis_key)
-                todo_task_count = self._redisdb.zget_count(tab_requests)
-
-                tasks = []
-                if todo_task_count < self._min_task_count:  # 从mysql中取任务
-                    log.info(
-                        "redis 中剩余任务%s 数量过小 从mysql中取任务追加",
-                        todo_task_count,
-                    )
-                    tasks = self.get_todo_task_from_mysql()
-                    # 状态为0的任务已经做完，需要检查状态为2的任务是否丢失
-                    if not tasks:
-                        # redis 中无待做任务，此时mysql中状态为2的任务为丢失任务，
-                        # 需重新做
-                        if todo_task_count == 0:
-                            lose_task_count = self.get_lose_task_count()
-
-                            if not lose_task_count:
-                                time.sleep(self._check_task_interval)
-                                continue
-
-                            # 丢失任务太多，直接重置，
-                            # 否则每次等redis任务消耗完再取下一批丢失任务，速度过慢
-                            if lose_task_count > self._task_limit * 5:
-                                log.info(
-                                    "正在重置丢失任务为待做 共 %s 条", lose_task_count
-                                )
-                                # 重置正在做的任务为待做
-                                if self.reset_lose_task_from_mysql():
-                                    log.info("重置丢失任务成功")
-                                else:
-                                    log.info("重置丢失任务失败")
-
-                                continue
-
-                            # 丢失任务少，直接取
-                            log.info(
-                                "正在取丢失任务 共 %s 条, 取 %s 条",
-                                lose_task_count,
-                                min(self._task_limit, lose_task_count),
-                            )
-                            tasks = self.get_doing_task_from_mysql()
-
-                    else:
-                        log.info("mysql 中取到待做任务 %s 条", len(tasks))
-
-                else:
-                    log.info(
-                        "redis 中尚有%s条积压任务，暂时不派发新任务", todo_task_count
-                    )
-
-                if not tasks:
-                    if todo_task_count >= self._min_task_count:
-                        # log.info('任务正在进行 redis中剩余任务 %s' % todo_task_count)
-                        pass
-                    else:
-                        log.info(
-                            "mysql 中无待做任务 redis中剩余任务 %s", todo_task_count
-                        )
-                else:
-                    # make start requests
-                    self.distribute_task(tasks)
-                    log.info("添加任务到redis成功")
+                if self._replenish_tasks():
+                    continue
 
             except Exception as e:
                 log.exception(e)
 
             time.sleep(self._check_task_interval)
+
+    def _replenish_tasks(self) -> bool:
+        """当 redis 中任务少于 min_task_count 时从 mysql 补充任务。
+
+        Returns:
+            是否跳过本轮的检查间隔，立即开始下一轮检查。
+        """
+        tab_requests = setting.TAB_REQUESTS.format(redis_key=self._redis_key)
+        todo_task_count = self._redisdb.zget_count(tab_requests)
+        if todo_task_count >= self._min_task_count:
+            log.info("redis 中尚有%s条积压任务，暂时不派发新任务", todo_task_count)
+            return False
+
+        tasks = self._fetch_tasks_from_mysql(todo_task_count)
+        if tasks is None:
+            return True
+        if tasks:
+            self.distribute_task(tasks)
+            log.info("添加任务到redis成功")
+        else:
+            log.info("mysql 中无待做任务 redis中剩余任务 %s", todo_task_count)
+        return False
+
+    def _fetch_tasks_from_mysql(self, todo_task_count: int) -> list[Any] | None:
+        """从 mysql 取待做任务，没有待做任务且 redis 已空时处理丢失的任务。
+
+        Args:
+            todo_task_count: redis 中剩余的任务数。
+
+        Returns:
+            取到的任务，可能为空列表；返回 None 表示本轮不再派发，应立即开始下一轮
+            检查（没有丢失任务时已等待过一个检查间隔，重置丢失任务后不等待）。
+        """
+        log.info("redis 中剩余任务%s 数量过小 从mysql中取任务追加", todo_task_count)
+        tasks = self.get_todo_task_from_mysql()
+        if tasks:
+            log.info("mysql 中取到待做任务 %s 条", len(tasks))
+            return tasks
+        # 状态为0的任务已经做完；redis 中也无待做任务时，状态为2的任务为丢失任务
+        if todo_task_count != 0:
+            return tasks
+
+        lose_task_count = self.get_lose_task_count()
+        if not lose_task_count:
+            time.sleep(self._check_task_interval)
+            return None
+
+        # 丢失任务太多，直接重置，否则每次等redis任务消耗完再取下一批丢失任务，速度过慢
+        if lose_task_count > self._task_limit * 5:
+            log.info("正在重置丢失任务为待做 共 %s 条", lose_task_count)
+            if self.reset_lose_task_from_mysql():
+                log.info("重置丢失任务成功")
+            else:
+                log.info("重置丢失任务失败")
+            return None
+
+        log.info(
+            "正在取丢失任务 共 %s 条, 取 %s 条",
+            lose_task_count,
+            min(self._task_limit, lose_task_count),
+        )
+        return self.get_doing_task_from_mysql()
 
     def create_batch_record_table(self) -> None:
         """创建批次记录表，已存在时不做处理。"""
@@ -349,56 +358,13 @@ class BatchSpider(BatchParser, Scheduler):
         """
         if self._is_more_parsers:  # 为多模版类爬虫，需要下发指定的parser
             for task in tasks:
-                for parser in self._parsers:  # 寻找task对应的parser
-                    if parser.name in task:
-                        task = PerfectDict(
-                            _dict=dict(zip(self._task_keys, task)), _values=list(task)
-                        )
-                        requests = parser.start_requests(task)
-                        if requests and not isinstance(requests, Iterable):
-                            raise Exception(
-                                f"{parser.name}.start_requests返回值必须可迭代"
-                            )
-
-                        result_type = 1
-                        for request in requests or []:
-                            if isinstance(request, Request):
-                                request.parser_name = request.parser_name or parser.name
-                                self._request_buffer.put_request(request)
-                                result_type = 1
-
-                            elif isinstance(request, Item):
-                                self._item_buffer.put_item(request)
-                                result_type = 2
-
-                                if (
-                                    self._item_buffer.get_items_count()
-                                    >= setting.ITEM_MAX_CACHED_COUNT
-                                ):
-                                    self._item_buffer.flush()
-
-                            elif callable(
-                                request
-                            ):  # callbale的request可能是更新数据库操作的函数
-                                if result_type == 1:
-                                    self._request_buffer.put_request(request)
-                                else:
-                                    self._item_buffer.put_item(request)
-
-                                    if (
-                                        self._item_buffer.get_items_count()
-                                        >= setting.ITEM_MAX_CACHED_COUNT
-                                    ):
-                                        self._item_buffer.flush()
-
-                            else:
-                                raise TypeError(
-                                    "start_requests yield result type error, "
-                                    "expect Request、Item、callback func, bug get "
-                                    f"type: {type(requests)}"
-                                )
-
-                        break
+                parser = next((p for p in self._parsers if p.name in task), None)
+                if parser is None:
+                    continue
+                task_dict = PerfectDict(
+                    _dict=dict(zip(self._task_keys, task)), _values=list(task)
+                )
+                self._put_start_requests(parser, task_dict, strict=True)
 
         else:  # task没对应的parser 则将task下发到所有的parser
             for task in tasks:
@@ -406,40 +372,7 @@ class BatchSpider(BatchParser, Scheduler):
                     task = PerfectDict(
                         _dict=dict(zip(self._task_keys, task)), _values=list(task)
                     )
-                    requests = parser.start_requests(task)
-                    if requests and not isinstance(requests, Iterable):
-                        raise Exception(f"{parser.name}.start_requests返回值必须可迭代")
-
-                    result_type = 1
-                    for request in requests or []:
-                        if isinstance(request, Request):
-                            request.parser_name = request.parser_name or parser.name
-                            self._request_buffer.put_request(request)
-                            result_type = 1
-
-                        elif isinstance(request, Item):
-                            self._item_buffer.put_item(request)
-                            result_type = 2
-
-                            if (
-                                self._item_buffer.get_items_count()
-                                >= setting.ITEM_MAX_CACHED_COUNT
-                            ):
-                                self._item_buffer.flush()
-
-                        elif callable(
-                            request
-                        ):  # callbale的request可能是更新数据库操作的函数
-                            if result_type == 1:
-                                self._request_buffer.put_request(request)
-                            else:
-                                self._item_buffer.put_item(request)
-
-                                if (
-                                    self._item_buffer.get_items_count()
-                                    >= setting.ITEM_MAX_CACHED_COUNT
-                                ):
-                                    self._item_buffer.flush()
+                    self._put_start_requests(parser, task, strict=False)
 
         self._request_buffer.flush()
         self._item_buffer.flush()
@@ -652,237 +585,198 @@ class BatchSpider(BatchParser, Scheduler):
             sql
         )  # (('批次时间', 总量, 完成量, 批次是否完成),)
 
-        if batch_info:
-            batch_date, total_count, done_count, is_done = batch_info[0]
-
-            now_date = datetime.datetime.now()
-            last_batch_date = datetime.datetime.strptime(batch_date, self._date_format)
-            time_difference = now_date - last_batch_date
-
-            if total_count == done_count and time_difference < datetime.timedelta(
-                days=self._batch_interval
-            ):  # 若在本批次内，再次检查任务表是否有新增任务
-                # # 改成查询任务表 看是否真的没任务了，因为batch_record表里边的数量可能
-                # 没来得及更新
-                task_count = self.__get_task_state_count()
-
-                total_count = task_count.get("total_count")
-                done_count = task_count.get("done_count")
-
-            if total_count == done_count:
-                if not is_done:
-                    # 检查相关联的爬虫是否完成
-                    related_spider_is_done = self.related_spider_is_done()
-                    if related_spider_is_done is False:
-                        related = (
-                            self._related_batch_record or self._related_task_tables
-                        )
-                        msg = (
-                            f"《{self._batch_name}》本批次未完成, 正在等待依赖爬虫 "
-                            f"{related} 结束. 批次时间 {batch_date} 批次进度 "
-                            f"{done_count}/{total_count}"
-                        )
-                        log.info(msg)
-                        # 检查是否超时 超时发出报警
-                        if time_difference >= datetime.timedelta(
-                            days=self._batch_interval
-                        ):  # 已经超时
-                            self.send_msg(
-                                msg,
-                                level="warning",
-                                message_prefix=(
-                                    f"《{self._batch_name}》本批次未完成, "
-                                    f"正在等待依赖爬虫 {related} 结束"
-                                ),
-                            )
-                            self._batch_timeout = True
-
-                        return False
-
-                    self.update_is_done()
-
-                msg = (
-                    f"《{self._batch_name}》本批次完成 批次时间 {batch_date} 共处理 "
-                    f"{done_count} 条任务"
-                )
-                log.info(msg)
-                if not is_first_check:
-                    if (
-                        self._batch_timeout
-                    ):  # 之前报警过已超时，现在已完成，以同级别发出恢复消息
-                        self._batch_timeout = False
-                        self.send_msg(msg, level="warning")
-                    else:
-                        self.send_msg(msg, level="info")
-
-                # 判断下一批次是否到
-                if time_difference >= datetime.timedelta(days=self._batch_interval):
-                    if not is_first_check and not self._auto_start_next_batch:
-                        return True  # 下一批次不开始。因为设置了不自动开始下一批次
-
-                    msg = f"《{self._batch_name}》下一批次开始"
-                    log.info(msg)
-                    self.send_msg(msg, level="info")
-
-                    # 初始化任务表状态
-                    # 更新失败返回False 其他返回True/None
-                    if not tools.is_false_like(self.init_task()):
-                        # 初始化属性
-                        self.init_batch_property()
-
-                        # 有可能插入不成功，但是任务表已经重置了，
-                        # 不过由于当前时间为下一批次的时间，
-                        # 检查批次是否结束时不会检查任务表，所以下次执行时仍然会重置
-                        is_success = self.record_batch()
-                        if is_success:
-                            # 看是否有等待任务的worker，若有则需要等会再下发任务，
-                            # 防止work批次时间没来得及更新
-                            if self.have_alive_spider():
-                                log.info(
-                                    "插入新批次记录成功，"
-                                    "检测到有爬虫进程在等待任务，"
-                                    "本批任务1分钟后开始下发, "
-                                    "防止爬虫端缓存的批次时间没来得及更新"
-                                )
-                                tools.delay_time(60)
-                            else:
-                                log.info("插入新批次记录成功")
-
-                            return False  # 下一批次开始
-
-                        # 下一批次不开始。先不派发任务，因为批次表新批次插入失败了，
-                        # 需要插入成功后再派发任务
-                        return True
-
-                else:
-                    log.info("《%s》下次批次时间未到", self._batch_name)
-                    if not is_first_check:
-                        self.send_msg(
-                            f"《{self._batch_name}》下次批次时间未到", level="info"
-                        )
-                    return True
-
-            else:
-                if time_difference >= datetime.timedelta(
-                    days=self._batch_interval
-                ):  # 已经超时
-                    time_out = time_difference - datetime.timedelta(
-                        days=self._batch_interval
-                    )
-                    time_out_pretty = tools.format_seconds(time_out.total_seconds())
-
-                    msg = (
-                        f"《{self._batch_name}》本批次已超时{time_out_pretty} 批次时间 "
-                        f"{batch_date}, 批次进度 {done_count}/{total_count}"
-                    )
-                    if self._batch_interval >= 1:
-                        msg += f", 期望时间{self._batch_interval}天"
-                    else:
-                        msg += f", 期望时间{self._batch_interval * 24}小时"
-
-                    result = self.get_deal_speed(
-                        total_count=total_count,
-                        done_count=done_count,
-                        last_batch_date=last_batch_date,
-                    )
-                    if result:
-                        (
-                            deal_speed,
-                            need_time,
-                            overflow_time,
-                            calculate_speed_time,
-                        ) = result
-                        msg += (
-                            f", 任务处理速度于{calculate_speed_time}统计, 约 "
-                            f"{deal_speed}条/小时, 预计还需 "
-                            f"{tools.format_seconds(need_time)}"
-                        )
-
-                        if overflow_time > 0:
-                            msg += (
-                                ", 该批次预计总超时 "
-                                f"{tools.format_seconds(overflow_time)}, 请及时处理"
-                            )
-
-                    log.info(msg)
-                    self.send_msg(
-                        msg,
-                        level="warning",
-                        message_prefix=f"《{self._batch_name}》批次超时",
-                    )
-                    self._batch_timeout = True
-
-                else:  # 未超时
-                    remaining_time = (
-                        datetime.timedelta(days=self._batch_interval) - time_difference
-                    )
-                    remaining_time_pretty = tools.format_seconds(
-                        remaining_time.total_seconds()
-                    )
-
-                    if self._batch_interval >= 1:
-                        msg = (
-                            f"《{self._batch_name}》本批次正在进行, 批次时间 "
-                            f"{batch_date}, 批次进度 {done_count}/{total_count}, "
-                            f"期望时间{self._batch_interval}天, "
-                            f"剩余{remaining_time_pretty}"
-                        )
-                    else:
-                        msg = (
-                            f"《{self._batch_name}》本批次正在进行, 批次时间 "
-                            f"{batch_date}, 批次进度 {done_count}/{total_count}, "
-                            f"期望时间{self._batch_interval * 24}小时, "
-                            f"剩余{remaining_time_pretty}"
-                        )
-
-                    result = self.get_deal_speed(
-                        total_count=total_count,
-                        done_count=done_count,
-                        last_batch_date=last_batch_date,
-                    )
-                    if result:
-                        (
-                            deal_speed,
-                            need_time,
-                            overflow_time,
-                            calculate_speed_time,
-                        ) = result
-                        msg += (
-                            f", 任务处理速度于{calculate_speed_time}统计, 约 "
-                            f"{deal_speed}条/小时, 预计还需 "
-                            f"{tools.format_seconds(need_time)}"
-                        )
-
-                        if overflow_time > 0:
-                            msg += (
-                                ", 该批次可能会超时 "
-                                f"{tools.format_seconds(overflow_time)}, 请及时处理"
-                            )
-                            # 发送警报
-                            self.send_msg(
-                                msg,
-                                level="info",
-                                message_prefix=f"《{self._batch_name}》批次可能超时",
-                            )
-                            self._batch_timeout = True
-
-                        elif overflow_time < 0:
-                            msg += (
-                                ", 该批次预计提前 "
-                                f"{tools.format_seconds(-overflow_time)} 完成"
-                            )
-
-                    log.info(msg)
-
-        else:
+        if not batch_info:
             # 插入batch_date
             self.record_batch()
-
             # 初始化任务表状态 可能有产生任务的代码
             self.init_task()
-
             return False
-        return None
+
+        batch_date, total_count, done_count, is_done = batch_info[0]
+        last_batch_date = datetime.datetime.strptime(batch_date, self._date_format)
+        elapsed = datetime.datetime.now() - last_batch_date
+        if total_count == done_count and elapsed < self._batch_timedelta:
+            # 若在本批次内，再次检查任务表是否有新增任务：batch_record 表里的数量
+            # 可能没来得及更新
+            task_count = self.__get_task_state_count()
+            total_count = task_count.get("total_count")
+            done_count = task_count.get("done_count")
+
+        progress = _BatchProgress(
+            batch_date, total_count, done_count, last_batch_date, elapsed
+        )
+        if total_count != done_count:
+            self._report_batch_progress(progress)
+            return None
+        return self._finish_batch(
+            progress, is_done=is_done, is_first_check=is_first_check
+        )
+
+    @property
+    def _batch_timedelta(self) -> datetime.timedelta:
+        """批次间隔。"""
+        return datetime.timedelta(days=self._batch_interval)
+
+    def _finish_batch(
+        self, progress: _BatchProgress, *, is_done: int, is_first_check: bool
+    ) -> bool | None:
+        """处理任务已全部完成的批次，返回值含义同 check_batch。"""
+        if not is_done:
+            if self.related_spider_is_done() is False:
+                self._wait_related_spider(progress)
+                return False
+            self.update_is_done()
+
+        msg = (
+            f"《{self._batch_name}》本批次完成 批次时间 {progress.batch_date} 共处理 "
+            f"{progress.done_count} 条任务"
+        )
+        log.info(msg)
+        if not is_first_check:
+            # 之前报警过已超时，现在已完成，以同级别发出恢复消息
+            if self._batch_timeout:
+                self._batch_timeout = False
+                self.send_msg(msg, level="warning")
+            else:
+                self.send_msg(msg, level="info")
+
+        if progress.elapsed < self._batch_timedelta:
+            log.info("《%s》下次批次时间未到", self._batch_name)
+            if not is_first_check:
+                self.send_msg(f"《{self._batch_name}》下次批次时间未到", level="info")
+            return True
+
+        return self._start_next_batch(is_first_check=is_first_check)
+
+    def _wait_related_spider(self, progress: _BatchProgress) -> None:
+        """记录正在等待依赖爬虫，批次已超时则告警。"""
+        related = self._related_batch_record or self._related_task_tables
+        msg = (
+            f"《{self._batch_name}》本批次未完成, 正在等待依赖爬虫 "
+            f"{related} 结束. 批次时间 {progress.batch_date} 批次进度 "
+            f"{progress.done_count}/{progress.total_count}"
+        )
+        log.info(msg)
+        if progress.elapsed >= self._batch_timedelta:
+            self.send_msg(
+                msg,
+                level="warning",
+                message_prefix=(
+                    f"《{self._batch_name}》本批次未完成, "
+                    f"正在等待依赖爬虫 {related} 结束"
+                ),
+            )
+            self._batch_timeout = True
+
+    def _start_next_batch(self, *, is_first_check: bool) -> bool | None:
+        """到达下一批次时间时重置任务表并插入新批次记录，返回值含义同 check_batch。"""
+        if not is_first_check and not self._auto_start_next_batch:
+            return True  # 下一批次不开始。因为设置了不自动开始下一批次
+
+        msg = f"《{self._batch_name}》下一批次开始"
+        log.info(msg)
+        self.send_msg(msg, level="info")
+
+        # 初始化任务表状态，更新失败返回False 其他返回True/None
+        if tools.is_false_like(self.init_task()):
+            return None
+
+        self.init_batch_property()
+        # 有可能插入不成功，但是任务表已经重置了，不过由于当前时间为下一批次的时间，
+        # 检查批次是否结束时不会检查任务表，所以下次执行时仍然会重置
+        if not self.record_batch():
+            # 先不派发任务，因为批次表新批次插入失败了，需要插入成功后再派发任务
+            return True
+
+        # 看是否有等待任务的worker，若有则需要等会再下发任务，
+        # 防止work批次时间没来得及更新
+        if self.have_alive_spider():
+            log.info(
+                "插入新批次记录成功，"
+                "检测到有爬虫进程在等待任务，"
+                "本批任务1分钟后开始下发, "
+                "防止爬虫端缓存的批次时间没来得及更新"
+            )
+            tools.delay_time(60)
+        else:
+            log.info("插入新批次记录成功")
+        return False
+
+    def _report_batch_progress(self, progress: _BatchProgress) -> None:
+        """批次未完成时记录进度，超时或预计超时则告警。"""
+        expected = (
+            f"{self._batch_interval}天"
+            if self._batch_interval >= 1
+            else f"{self._batch_interval * 24}小时"
+        )
+        speed = self._deal_speed_summary(progress)
+
+        if progress.elapsed >= self._batch_timedelta:
+            time_out = progress.elapsed - self._batch_timedelta
+            msg = (
+                f"《{self._batch_name}》本批次已超时"
+                f"{tools.format_seconds(time_out.total_seconds())} 批次时间 "
+                f"{progress.batch_date}, 批次进度 "
+                f"{progress.done_count}/{progress.total_count}, 期望时间{expected}"
+            )
+            if speed:
+                speed_text, overflow_time = speed
+                msg += speed_text
+                if overflow_time > 0:
+                    msg += (
+                        ", 该批次预计总超时 "
+                        f"{tools.format_seconds(overflow_time)}, 请及时处理"
+                    )
+            log.info(msg)
+            self.send_msg(
+                msg, level="warning", message_prefix=f"《{self._batch_name}》批次超时"
+            )
+            self._batch_timeout = True
+            return
+
+        remaining_time = self._batch_timedelta - progress.elapsed
+        msg = (
+            f"《{self._batch_name}》本批次正在进行, 批次时间 "
+            f"{progress.batch_date}, 批次进度 "
+            f"{progress.done_count}/{progress.total_count}, "
+            f"期望时间{expected}, "
+            f"剩余{tools.format_seconds(remaining_time.total_seconds())}"
+        )
+        if speed:
+            speed_text, overflow_time = speed
+            msg += speed_text
+            if overflow_time > 0:
+                msg += (
+                    ", 该批次可能会超时 "
+                    f"{tools.format_seconds(overflow_time)}, 请及时处理"
+                )
+                self.send_msg(
+                    msg,
+                    level="info",
+                    message_prefix=f"《{self._batch_name}》批次可能超时",
+                )
+                self._batch_timeout = True
+            elif overflow_time < 0:
+                msg += f", 该批次预计提前 {tools.format_seconds(-overflow_time)} 完成"
+        log.info(msg)
+
+    def _deal_speed_summary(self, progress: _BatchProgress) -> tuple[str, float] | None:
+        """返回处理速度描述与溢出时间（秒），无法统计速度时返回 None。"""
+        result = self.get_deal_speed(
+            total_count=progress.total_count,
+            done_count=progress.done_count,
+            last_batch_date=progress.last_batch_date,
+        )
+        if not result:
+            return None
+
+        deal_speed, need_time, overflow_time, calculate_speed_time = result
+        text = (
+            f", 任务处理速度于{calculate_speed_time}统计, 约 "
+            f"{deal_speed}条/小时, 预计还需 "
+            f"{tools.format_seconds(need_time)}"
+        )
+        return text, overflow_time
 
     def related_spider_is_done(self) -> bool:
         """检查相关联的爬虫是否跑完。

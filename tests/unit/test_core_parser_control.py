@@ -362,6 +362,63 @@ class TestSpiderDealRequest:
 
         fake_time.sleep.assert_called_once_with(1)
 
+    def test_fixed_sleep_time(self, fake_download, monkeypatch):
+        monkeypatch.setattr(setting, "SPIDER_SLEEP_TIME", 2)
+        fake_time = Mock()
+        monkeypatch.setattr(parser_control_module, "time", fake_time)
+        control = make_control(Parser())
+
+        control.deal_request(wrap(Request("https://example.com", parser_name="Parser")))
+
+        fake_time.sleep.assert_called_once_with(2)
+
+    def test_success_saves_response_cache(self, fake_download, monkeypatch):
+        monkeypatch.setattr(setting, "RESPONSE_CACHED_ENABLE", True)
+        monkeypatch.setattr(setting, "RESPONSE_CACHED_EXPIRE_TIME", 60)
+        save_cached = Mock()
+        monkeypatch.setattr(Request, "save_cached", save_cached)
+        control = make_control(Parser())
+
+        control.deal_request(wrap(Request("https://example.com", parser_name="Parser")))
+
+        save_cached.assert_called_once()
+        assert save_cached.call_args.kwargs["expire_time"] == 60
+
+    def test_rendered_response_puts_browser_back(self, monkeypatch):
+        browser = object()
+
+        def get_response(self, save_cached=False):
+            response = Response.from_text("<html>ok</html>", url=self.url)
+            response.browser = browser
+            return response
+
+        monkeypatch.setattr(Request, "get_response", get_response)
+        downloader = Mock()
+        monkeypatch.setattr(Request, "render_downloader", downloader)
+        control = make_control(Parser())
+
+        control.deal_request(wrap(Request("https://example.com", parser_name="Parser")))
+
+        downloader.put_back.assert_called_once_with(browser)
+
+    def test_item_before_exception_still_deletes_request_after_item(
+        self, fake_download
+    ):
+        item = Item(title="t")
+
+        def handler(request, response):
+            yield item
+            raise ValueError("boom")
+
+        control = make_control(Parser(handler))
+        request_dict = wrap(Request("https://example.com", parser_name="Parser"))
+
+        control.deal_request(request_dict)
+
+        assert control._item_buffer.items == [item, request_dict["request_redis"]]
+        assert control._request_buffer.del_requests == []
+        assert len(control._request_buffer.requests) == 1
+
 
 def test_add_parser_adapts_legacy_two_argument_hooks(fake_download):
     received = []

@@ -19,7 +19,7 @@ from feapder.core.base_parser import TaskParser
 from feapder.core.scheduler import Scheduler
 from feapder.db.mysqldb import MysqlDB
 from feapder.db.redisdb import RedisDB
-from feapder.network.item import Item, UpdateItem
+from feapder.network.item import UpdateItem
 from feapder.network.request import Request
 from feapder.utils.log import log
 from feapder.utils.perfect_dict import PerfectDict
@@ -199,44 +199,45 @@ class TaskSpider(TaskParser, Scheduler):
                 # 检查redis中是否有任务 任务小于_min_task_count 则从mysql中取
                 tab_requests = setting.TAB_REQUESTS.format(redis_key=self._redis_key)
                 todo_task_count = self._redisdb.zget_count(tab_requests)
-
-                tasks = []
-                if todo_task_count < self._min_task_count:
-                    tasks = self.get_task(todo_task_count)
-                    if not tasks and not todo_task_count:
-                        if self._keep_alive:
-                            log.info("任务均已做完，爬虫常驻, 等待新任务")
-                            time.sleep(self._check_task_interval)
-                            continue
-                        if self.have_alive_spider():
-                            log.info("任务均已做完，但还有爬虫在运行，等待爬虫结束")
-                            time.sleep(self._check_task_interval)
-                            continue
-                        if not self.related_spider_is_done():
-                            continue
-                        log.info("任务均已做完，爬虫结束")
-                        break
-
-                else:
+                if todo_task_count >= self._min_task_count:
                     log.info(
                         "redis 中尚有%s条积压任务，暂时不派发新任务", todo_task_count
                     )
-
-                if not tasks:
-                    if todo_task_count >= self._min_task_count:
-                        # log.info('任务正在进行 redis中剩余任务 %s' % todo_task_count)
-                        pass
+                else:
+                    tasks = self.get_task(todo_task_count)
+                    if not tasks and not todo_task_count:
+                        if self._all_tasks_done():
+                            break
+                        continue
+                    if tasks:
+                        self.distribute_task(tasks)
+                        log.info("添加任务到redis成功 共%s条", len(tasks))
                     else:
                         log.info("无待做种子 redis中剩余任务 %s", todo_task_count)
-                else:
-                    # make start requests
-                    self.distribute_task(tasks)
-                    log.info("添加任务到redis成功 共%s条", len(tasks))
 
             except Exception as e:
                 log.exception(e)
 
             time.sleep(self._check_task_interval)
+
+    def _all_tasks_done(self) -> bool:
+        """任务均已做完时判断爬虫能否结束，需要继续等待时按检查间隔等待。
+
+        Returns:
+            爬虫可以结束时为 True；常驻、还有爬虫存活或相关联的爬虫未结束时为 False。
+        """
+        if self._keep_alive:
+            log.info("任务均已做完，爬虫常驻, 等待新任务")
+            time.sleep(self._check_task_interval)
+            return False
+        if self.have_alive_spider():
+            log.info("任务均已做完，但还有爬虫在运行，等待爬虫结束")
+            time.sleep(self._check_task_interval)
+            return False
+        if not self.related_spider_is_done():
+            return False
+        log.info("任务均已做完，爬虫结束")
+        return True
 
     def get_task(self, todo_task_count: int) -> list[tuple] | list[dict]:
         """从种子表获取任务。
@@ -289,107 +290,27 @@ class TaskSpider(TaskParser, Scheduler):
         """
         if self._is_more_parsers:  # 为多模版类爬虫，需要下发指定的parser
             for task in tasks:
-                for parser in self._parsers:  # 寻找task对应的parser
-                    if parser.name in task:
-                        if isinstance(task, dict):
-                            task = PerfectDict(_dict=task)
-                        else:
-                            task = PerfectDict(
-                                _dict=dict(zip(self._task_keys, task)),
-                                _values=list(task),
-                            )
-                        requests = parser.start_requests(task)
-                        if requests and not isinstance(requests, Iterable):
-                            raise Exception(
-                                f"{parser.name}.start_requests返回值必须可迭代"
-                            )
-
-                        result_type = 1
-                        for request in requests or []:
-                            if isinstance(request, Request):
-                                request.parser_name = request.parser_name or parser.name
-                                self._request_buffer.put_request(request)
-                                result_type = 1
-
-                            elif isinstance(request, Item):
-                                self._item_buffer.put_item(request)
-                                result_type = 2
-
-                                if (
-                                    self._item_buffer.get_items_count()
-                                    >= setting.ITEM_MAX_CACHED_COUNT
-                                ):
-                                    self._item_buffer.flush()
-
-                            elif callable(
-                                request
-                            ):  # callbale的request可能是更新数据库操作的函数
-                                if result_type == 1:
-                                    self._request_buffer.put_request(request)
-                                else:
-                                    self._item_buffer.put_item(request)
-
-                                    if (
-                                        self._item_buffer.get_items_count()
-                                        >= setting.ITEM_MAX_CACHED_COUNT
-                                    ):
-                                        self._item_buffer.flush()
-
-                            else:
-                                raise TypeError(
-                                    "start_requests yield result type error, "
-                                    "expect Request、Item、callback func, bug get "
-                                    f"type: {type(requests)}"
-                                )
-
-                        break
+                parser = next((p for p in self._parsers if p.name in task), None)
+                if parser is None:
+                    continue
+                self._put_start_requests(
+                    parser, self._to_perfect_dict(task), strict=True
+                )
 
         else:  # task没对应的parser 则将task下发到所有的parser
             for task in tasks:
                 for parser in self._parsers:
-                    if isinstance(task, dict):
-                        task = PerfectDict(_dict=task)
-                    else:
-                        task = PerfectDict(
-                            _dict=dict(zip(self._task_keys, task)), _values=list(task)
-                        )
-                    requests = parser.start_requests(task)
-                    if requests and not isinstance(requests, Iterable):
-                        raise Exception(f"{parser.name}.start_requests返回值必须可迭代")
-
-                    result_type = 1
-                    for request in requests or []:
-                        if isinstance(request, Request):
-                            request.parser_name = request.parser_name or parser.name
-                            self._request_buffer.put_request(request)
-                            result_type = 1
-
-                        elif isinstance(request, Item):
-                            self._item_buffer.put_item(request)
-                            result_type = 2
-
-                            if (
-                                self._item_buffer.get_items_count()
-                                >= setting.ITEM_MAX_CACHED_COUNT
-                            ):
-                                self._item_buffer.flush()
-
-                        elif callable(
-                            request
-                        ):  # callbale的request可能是更新数据库操作的函数
-                            if result_type == 1:
-                                self._request_buffer.put_request(request)
-                            else:
-                                self._item_buffer.put_item(request)
-
-                                if (
-                                    self._item_buffer.get_items_count()
-                                    >= setting.ITEM_MAX_CACHED_COUNT
-                                ):
-                                    self._item_buffer.flush()
+                    task = self._to_perfect_dict(task)
+                    self._put_start_requests(parser, task, strict=False)
 
         self._request_buffer.flush()
         self._item_buffer.flush()
+
+    def _to_perfect_dict(self, task: tuple | dict) -> PerfectDict:
+        """把任务包装为 PerfectDict，mysql 任务行按 task_keys 映射字段名。"""
+        if isinstance(task, dict):
+            return PerfectDict(_dict=task)
+        return PerfectDict(_dict=dict(zip(self._task_keys, task)), _values=list(task))
 
     def get_task_from_redis(self) -> list[dict]:
         """从 redis 种子表中弹出任务。

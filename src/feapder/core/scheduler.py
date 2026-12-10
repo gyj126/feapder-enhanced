@@ -16,7 +16,7 @@ import feapder.setting as setting
 import feapder.utils.tools as tools
 from feapder.buffer.item_buffer import ItemBuffer
 from feapder.buffer.request_buffer import RequestBuffer
-from feapder.core.base_parser import BaseParser
+from feapder.core.base_parser import BaseParser, TaskParser
 from feapder.core.collector import Collector
 from feapder.core.handle_failed_items import HandleFailedItems
 from feapder.core.handle_failed_requests import HandleFailedRequests
@@ -26,6 +26,7 @@ from feapder.network.item import Item
 from feapder.network.request import Request
 from feapder.utils import metrics
 from feapder.utils.log import log
+from feapder.utils.perfect_dict import PerfectDict
 from feapder.utils.redis_lock import RedisLock
 from feapder.utils.tail_thread import TailThread
 
@@ -261,6 +262,54 @@ class Scheduler(TailThread):
 
                 self._request_buffer.flush()
                 self._item_buffer.flush()
+
+    def _put_start_requests(
+        self, parser: TaskParser, task: PerfectDict, *, strict: bool
+    ) -> None:
+        """调用 parser.start_requests(task)，把产出的请求和数据写入缓冲。
+
+        回调函数跟随上一个结果：上一个是 item 时进入 item 缓冲，否则进入 request
+        缓冲。item 缓冲达到 ITEM_MAX_CACHED_COUNT 时立即入库。
+
+        Args:
+            parser: 处理该任务的 parser。
+            task: 传给 start_requests 的任务。
+            strict: 产出不支持的类型时是否抛出 TypeError，为 False 时忽略。
+
+        Raises:
+            Exception: start_requests 的返回值不可迭代。
+            TypeError: strict 为 True 且产出了不支持的类型。
+        """
+        requests = parser.start_requests(task)
+        if requests and not isinstance(requests, Iterable):
+            raise Exception(f"{parser.name}.start_requests返回值必须可迭代")
+
+        last_is_item = False
+        for request in requests or []:
+            if isinstance(request, Request):
+                request.parser_name = request.parser_name or parser.name
+                self._request_buffer.put_request(request)
+                last_is_item = False
+            elif isinstance(request, Item):
+                last_is_item = True
+                self._put_item_and_flush(request)
+            elif callable(request):  # callbale的request可能是更新数据库操作的函数
+                if last_is_item:
+                    self._put_item_and_flush(request)
+                else:
+                    self._request_buffer.put_request(request)
+            elif strict:
+                raise TypeError(
+                    "start_requests yield result type error, "
+                    "expect Request、Item、callback func, bug get "
+                    f"type: {type(requests)}"
+                )
+
+    def _put_item_and_flush(self, item: Item | Callable[[], object]) -> None:
+        """写入 item 缓冲，缓存数量达到上限时立即入库。"""
+        self._item_buffer.put_item(item)
+        if self._item_buffer.get_items_count() >= setting.ITEM_MAX_CACHED_COUNT:
+            self._item_buffer.flush()
 
     def _start(self) -> None:
         self.spider_begin()
