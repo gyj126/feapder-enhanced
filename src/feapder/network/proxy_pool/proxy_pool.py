@@ -1,12 +1,14 @@
-"""Created on 2022/10/19 10:40 AM
----------
-@summary:
----------
+"""通过 API 提取代理的内存代理池。
+
+Created on 2022/10/19 10:40 AM
 @author: Boris
 @email: boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 from queue import Queue
+from typing import Any
 
 import requests
 
@@ -16,19 +18,42 @@ from feapder.utils import metrics, tools
 
 
 class ProxyPool(BaseProxyPool):
-    """通过API提取代理，存储在内存中，无代理时会自动提取
-    API返回的代理以 \r\n 分隔
+    r"""通过API提取代理，存储在内存中，无代理时会自动提取。
+
+    API返回的代理以 \r\n 分隔。
     """
 
-    def __init__(self, proxy_api=None, **kwargs):
-        self.proxy_api = proxy_api or setting.PROXY_EXTRACT_API
-        self.proxy_queue = Queue()
+    def __init__(self, proxy_api: str | None = None, **kwargs: Any) -> None:
+        """初始化代理池。
 
-    def format_proxy(self, proxy):
+        Args:
+            proxy_api: 代理提取地址，为空时使用配置 ``PROXY_EXTRACT_API``。
+            **kwargs: 未使用，兼容其他代理池的参数。
+        """
+        self.proxy_api = proxy_api or setting.PROXY_EXTRACT_API
+        self.proxy_queue: Queue[str] = Queue()
+
+    def format_proxy(self, proxy: str) -> dict[str, str]:
+        """把 ``ip:port`` 格式的代理转为 requests 使用的代理字典。
+
+        Args:
+            proxy: 代理，格式为 ``ip:port``。
+
+        Returns:
+            代理字典，格式如 ``{"http": "http://ip:port", "https": "http://ip:port"}``。
+        """
         return {"http": "http://" + proxy, "https": "http://" + proxy}
 
     @tools.retry(3, interval=5)
-    def pull_proxies(self):
+    def pull_proxies(self) -> list[str]:
+        r"""从代理 API 提取一批代理，失败时重试 3 次。
+
+        Returns:
+            ``ip:port`` 格式的代理列表，按 ``\r\n`` 分隔得到。
+
+        Raises:
+            Exception: API 返回为空或返回了 JSON（通常是错误信息）。
+        """
         resp = requests.get(self.proxy_api)
         proxies = resp.text.strip()
         resp.close()
@@ -37,7 +62,15 @@ class ProxyPool(BaseProxyPool):
         # 使用 /r/n 分隔
         return proxies.split("\r\n")
 
-    def get_proxy(self):
+    def get_proxy(self) -> dict[str, str]:
+        """轮流获取代理，代理池为空时先从 API 提取。
+
+        Returns:
+            代理字典，格式如 ``{"http": "http://ip:port", "https": "http://ip:port"}``。
+
+        Raises:
+            Exception: 获取代理失败，同时会发送告警消息。
+        """
         try:
             if self.proxy_queue.empty():
                 proxies = self.pull_proxies()
@@ -55,10 +88,11 @@ class ProxyPool(BaseProxyPool):
             tools.send_msg("获取代理失败", level="warning")
             raise Exception("获取代理失败", e)
 
-    def del_proxy(self, proxy):
-        """@summary: 删除代理
-        ---------
-        @param proxy: ip:port
+    def del_proxy(self, proxy: str) -> None:
+        """删除代理。
+
+        Args:
+            proxy: 代理，格式为 ``ip:port``。
         """
         if proxy in self.proxy_queue.queue:
             self.proxy_queue.queue.remove(proxy)

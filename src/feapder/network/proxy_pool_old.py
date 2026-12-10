@@ -1,4 +1,6 @@
-"""代理池"""
+"""旧版代理池，保留以兼容老代码。"""
+
+from __future__ import annotations
 
 import datetime
 import json
@@ -6,6 +8,7 @@ import os
 import random
 import socket
 import time
+from typing import TYPE_CHECKING, Any, cast
 from urllib import parse
 
 import redis
@@ -15,28 +18,58 @@ from feapder import setting
 from feapder.utils import tools
 from feapder.utils.log import log
 
+if TYPE_CHECKING:
+    import logging
+
+    from feapder.utils.log import Log
+
 # 建立本地缓存代理文件夹
 proxy_path = os.path.join(os.path.dirname(__file__), "proxy_file")
 if not os.path.exists(proxy_path):
     os.makedirs(proxy_path, exist_ok=True)
 
 
-def get_proxies_by_host(host, port):
+def get_proxies_by_host(host: str, port: int | str) -> dict[str, str]:
+    """根据主机和端口生成代理字典。
+
+    Args:
+        host: 代理主机。
+        port: 代理端口。
+
+    Returns:
+        代理字典，格式如 ``{"http": "http://host:port", "https": "http://host:port"}``。
+    """
     proxy_id = f"{host}:{port}"
     return get_proxies_by_id(proxy_id)
 
 
-def get_proxies_by_id(proxy_id):
+def get_proxies_by_id(proxy_id: str) -> dict[str, str]:
+    """根据代理 id 生成代理字典。
+
+    Args:
+        proxy_id: 代理 id，格式为 ``host:port`` 或 ``user:password@host:port``。
+
+    Returns:
+        代理字典，格式如 ``{"http": "http://proxy_id", "https": "http://proxy_id"}``。
+    """
     return {
         "http": f"http://{proxy_id}",
         "https": f"http://{proxy_id}",
     }
 
 
-def get_proxy_from_url(**kwargs):
-    """获取指定url的代理
-    :param kwargs:
-    :return:
+def get_proxy_from_url(**kwargs: Any) -> list[dict[str, str]]:
+    """获取指定url的代理。
+
+    Args:
+        **kwargs: 必须包含 ``proxy_source_url``（字符串或列表，支持 http 和 redis
+            地址），其余参数透传给具体的获取函数。
+
+    Returns:
+        打乱顺序后的代理字典列表。
+
+    Raises:
+        ValueError: 未指定 ``proxy_source_url``。
     """
     proxy_source_url = kwargs.get("proxy_source_url", [])
     if not isinstance(proxy_source_url, list):
@@ -60,11 +93,18 @@ def get_proxy_from_url(**kwargs):
     return proxies_list
 
 
-def get_proxy_from_http(proxy_source_url, **kwargs):
-    """从指定 http 地址获取代理
-    :param proxy_source_url:
-    :param kwargs:
-    :return:
+def get_proxy_from_http(proxy_source_url: str, **kwargs: Any) -> list[dict[str, str]]:
+    """从指定 http 地址获取代理。
+
+    结果会缓存到本地文件，缓存未过期时直接读取文件。
+
+    Args:
+        proxy_source_url: 代理文件地址。
+        **kwargs: 支持 ``local_proxy_file_cache_timeout``，本地缓存超时时间，单位秒，
+            默认 60，为 0 时强制更新。
+
+    Returns:
+        代理字典列表。
     """
     filename = tools.get_md5(proxy_source_url) + ".txt"
     abs_filename = os.path.join(proxy_path, filename)
@@ -86,15 +126,21 @@ def get_proxy_from_http(proxy_source_url, **kwargs):
     return get_proxy_from_file(filename)
 
 
-def get_proxy_from_file(filename, **kwargs):
-    """从指定本地文件获取代理
-        文件格式
+def get_proxy_from_file(filename: str, **kwargs: Any) -> list[dict[str, str]]:
+    """从指定本地文件获取代理。
+
+    文件格式::
+
         ip:port:https
         ip:port:http
         ip:port
-    :param filename:
-    :param kwargs:
-    :return:
+
+    Args:
+        filename: 代理缓存目录下的文件名。
+        **kwargs: 未使用。
+
+    Returns:
+        代理字典列表。
     """
     proxies_list = []
     with open(os.path.join(proxy_path, filename)) as f:
@@ -130,14 +176,21 @@ def get_proxy_from_file(filename, **kwargs):
     return proxies_list
 
 
-def get_proxy_from_redis(proxy_source_url, **kwargs):
-    """从指定 redis 地址获取代理
-    @param proxy_source_url: redis://:passwd@host:ip/db
-        redis 存储结构 zset
-        ip:port ts
-    @param kwargs:
-        {"redis_proxies_key": "xxx"}
-    @return: [{'http':'http://xxx.xxx.xxx:xxx', 'https':'http://xxx.xxx.xxx.xxx:xxx'}]
+def get_proxy_from_redis(proxy_source_url: str, **kwargs: Any) -> list[dict[str, str]]:
+    """从指定 redis 地址获取代理。
+
+    redis 存储结构为 zset，成员为 ``ip:port``，分值为时间戳。
+
+    Args:
+        proxy_source_url: redis 地址，如 ``redis://:passwd@host:ip/db``。
+        **kwargs: 必须包含 ``redis_proxies_key``，即存储代理的 zset 键名。
+
+    Returns:
+        代理字典列表，如
+        ``[{'http':'http://xxx.xxx.xxx:xxx', 'https':'http://xxx.xxx.xxx.xxx:xxx'}]``。
+
+    Raises:
+        AssertionError: 未指定 ``redis_proxies_key``。
     """
     redis_conn = redis.Redis.from_url(proxy_source_url)
     key = kwargs.get("redis_proxies_key")
@@ -151,22 +204,29 @@ def get_proxy_from_redis(proxy_source_url, **kwargs):
 
 
 def check_proxy(
-    ip="",
-    port="",
-    proxies=None,
-    type=0,
-    timeout=5,
-    logger=None,
-    show_error_log=True,
-    **kwargs,
-):
-    """代理有效性检查
-    :param ip:
-    :param port:
-    :param type: 0:socket  1:requests
-    :param timeout:
-    :param logger:
-    :return:
+    ip: str = "",
+    port: int | str = "",
+    proxies: dict[str, str] | None = None,
+    type: int = 0,
+    timeout: float = 5,
+    logger: Log | logging.Logger | None = None,
+    show_error_log: bool = True,
+    **kwargs: Any,
+) -> int:
+    """代理有效性检查。
+
+    Args:
+        ip: 代理 ip。
+        port: 代理端口。
+        proxies: 代理字典，按 requests 方式检测且为空时由 ip 和 port 生成。
+        type: 检测方式，0 为 socket 连接（需同时提供 ip 和 port），1 为 requests 请求。
+        timeout: 超时时间，单位秒。
+        logger: 日志处理器，默认 ``log``。
+        show_error_log: 检测失败时是否输出日志。
+        **kwargs: 未使用。
+
+    Returns:
+        1 表示有效，0 表示无效。
     """
     if not logger:
         logger = log
@@ -210,22 +270,24 @@ class ProxyItem:
 
     def __init__(
         self,
-        proxies=None,
-        valid_timeout=20,
-        check_interval=180,
-        max_proxy_use_num=10000,
-        delay=30,
-        use_interval=None,
-        **kwargs,
-    ):
-        """:param proxies:
-        :param valid_timeout:  代理检测超时时间 默认-1    20181008  默认不再监测有效性
-        :param check_interval:
-        :param max_proxy_use_num:
-        :param delay:
-        :param use_interval: 使用间隔 单位秒 默认不限制
-        :param logger: 日志处理器 默认 log.get_logger()
-        :param kwargs:
+        proxies: dict[str, str] | None = None,
+        valid_timeout: float = 20,
+        check_interval: float = 180,
+        max_proxy_use_num: int = 10000,
+        delay: float = 30,
+        use_interval: float | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """初始化代理对象。
+
+        Args:
+            proxies: 代理字典，如 ``{"http": ..., "https": ...}``。
+            valid_timeout: 代理检测超时时间，单位秒，小于等于 0 时不检测有效性。
+            check_interval: 检测间隔，单位秒。
+            max_proxy_use_num: 最大被使用次数，小于等于 0 时不限制。
+            delay: 被标记为延迟使用后的延迟时间，单位秒。
+            use_interval: 使用间隔，单位秒，默认不限制。
+            **kwargs: 未使用，兼容代理池透传的参数。
         """
         # {"http": ..., "https": ...}
         self.proxies = proxies
@@ -263,21 +325,32 @@ class ProxyItem:
         # 日志处理器
         self.logger = log
 
-    def get_proxies(self):
+    def get_proxies(self) -> dict[str, str] | None:
+        """获取代理字典并累加使用次数。
+
+        Returns:
+            代理字典。
+        """
         self.use_num += 1
         return self.proxies
 
-    def is_delay(self):
+    def is_delay(self) -> bool:
+        """是否被标记为延迟使用。
+
+        Returns:
+            被标记为延迟使用时为 True。
+        """
         return self.flag == 1
 
-    def is_valid(self, force=0, type=0):
-        """检测代理是否有效
-            1 有效
-            2 延时使用
-            0 无效 直接在代理池删除
-        :param force:
-        :param type:
-        :return:
+    def is_valid(self, force: int = 0, type: int = 0) -> int:
+        """检测代理是否有效。
+
+        Args:
+            force: 是否忽略检测间隔强制检测。
+            type: 检测方式，见 ``check_proxy``。
+
+        Returns:
+            1 有效，2 延时使用，0 无效（直接在代理池删除）。
         """
         if self.use_num > self.max_proxy_use_num > 0:
             self.logger.debug("代理达到最大使用次数: %s %s", self.use_num, self.proxies)
@@ -308,10 +381,17 @@ class ProxyItem:
         return ok
 
     @classmethod
-    def parse_proxies(self, proxies):
-        """分解代理组成部分
-        :param proxies:
-        :return:
+    def parse_proxies(
+        self, proxies: dict[str, str] | str | bytes | None
+    ) -> dict[str, str | list[str]]:
+        """分解代理组成部分。
+
+        Args:
+            proxies: 代理字典或其 JSON 字符串。
+
+        Returns:
+            包含 protocol、ip、port、user、password、ip_port 的字典，
+            代理为空时返回空字典。
         """
         if not proxies:
             return {}
@@ -320,7 +400,7 @@ class ProxyItem:
         protocol = list(proxies.keys())
         if not protocol:
             return {}
-        _url = proxies.get(protocol[0])
+        _url = cast(str, proxies.get(protocol[0]))
         if not _url.startswith("http"):
             _url = "http://" + _url
         _url_parse = parse.urlparse(_url)
@@ -344,26 +424,49 @@ class ProxyItem:
 
 
 class ProxyPoolBase:
-    def __init__(self, *args, **kwargs):
-        pass
+    """旧版代理池基类。"""
 
-    def get(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """初始化代理池，基类不做处理。
+
+        Args:
+            *args: 未使用。
+            **kwargs: 未使用。
+        """
+
+    def get(self, *args: Any, **kwargs: Any) -> dict[str, str] | None:
+        """获取代理。
+
+        Args:
+            *args: 由子类定义。
+            **kwargs: 由子类定义。
+
+        Returns:
+            代理字典。
+
+        Raises:
+            NotImplementedError: 子类未实现。
+        """
         raise NotImplementedError
 
 
 class ProxyPool(ProxyPoolBase):
     """代理池"""
 
-    def __init__(self, **kwargs):
-        """:param size: 代理池大小  -1 为不限制
-        :param proxy_source_url: 代理文件地址 支持列表
-        :param proxy_instance:  提供代理的实例
-        :param reset_interval:  代理池重置间隔 最小间隔
-        :param reset_interval_max:  代理池重置间隔 最大间隔 默认2分钟
-        :param check_valid: 是否在获取代理时进行检测有效性
-        :param local_proxy_file_cache_timeout: 本地缓存的代理文件超时时间
-        :param logger: 日志处理器 默认 log.get_logger()
-        :param kwargs: 其他的参数
+    def __init__(self, **kwargs: Any) -> None:
+        """初始化代理池。
+
+        Args:
+            **kwargs: 代理池参数，同时透传给 ``ProxyItem`` 和 ``get_proxy_from_url``：
+
+                - size: 代理池大小，-1 为不限制。
+                - proxy_source_url: 代理文件地址，支持列表，默认 ``PROXY_EXTRACT_API``。
+                - proxy_instance: 提供代理的实例。
+                - reset_interval: 代理池重置间隔，最小间隔。
+                - reset_interval_max: 代理池重置间隔，最大间隔，默认 180 秒。
+                - check_valid: 是否在获取代理时进行检测有效性。
+                - local_proxy_file_cache_timeout: 本地缓存的代理文件超时时间。
+                - logger: 日志处理器，默认 ``log``。
         """
         kwargs.setdefault("size", -1)
         kwargs.setdefault("proxy_source_url", setting.PROXY_EXTRACT_API)
@@ -421,7 +524,8 @@ class ProxyPool(ProxyPoolBase):
         # 警告
         self.warn_flag = False
 
-    def warn(self):
+    def warn(self) -> None:
+        """首次调用时设置告警标记。"""
         if not self.warn_flag:
             for url in self.proxy_source_url:
                 if "zhima" in url:
@@ -430,16 +534,12 @@ class ProxyPool(ProxyPoolBase):
         return
 
     @property
-    def queue_size(self):
-        """当前代理池中代理数量
-        :return:
-        """
+    def queue_size(self) -> int:
+        """当前代理池中代理数量。"""
         return self.proxy_queue.qsize() if self.proxy_queue is not None else 0
 
-    def clear(self):
-        """清空自己
-        :return:
-        """
+    def clear(self) -> None:
+        """清空代理池，并清理过期的失效代理和检测时间记录。"""
         self.proxy_queue = None
         # {代理ip: ProxyItem, ...}
         self.proxy_dict = {}
@@ -455,10 +555,14 @@ class ProxyPool(ProxyPoolBase):
         }
         return
 
-    def get(self, retry: int = 0) -> dict:
-        """从代理池中获取代理
-        :param retry:
-        :return:
+    def get(self, retry: int = 0) -> dict[str, str] | None:
+        """从代理池中获取代理。
+
+        Args:
+            retry: 已重试次数，内部递归使用。
+
+        Returns:
+            代理字典，重试 3 次仍无可用代理时返回 None。
         """
         retry += 1
         if retry > 3:
@@ -516,9 +620,11 @@ class ProxyPool(ProxyPoolBase):
 
     get_proxy = get
 
-    def get_random_proxy(self) -> ProxyItem:
-        """随机获取代理
-        :return:
+    def get_random_proxy(self) -> ProxyItem | None:
+        """随机获取代理。
+
+        Returns:
+            代理对象，代理池为空时返回 None。
         """
         if self.proxy_queue is not None:
             if random.random() < 0.5:
@@ -539,10 +645,16 @@ class ProxyPool(ProxyPoolBase):
                 pass
         return None
 
-    def append_proxies(self, proxies_list: list) -> int:
-        """添加代理到代理池
-        :param proxies_list:
-        :return:
+    def append_proxies(
+        self, proxies_list: list[dict[str, str]] | dict[str, str]
+    ) -> int:
+        """添加代理到代理池。
+
+        Args:
+            proxies_list: 代理字典或其列表，已存在或已失效的代理会被跳过。
+
+        Returns:
+            实际添加的代理数量。
         """
         count = 0
         if not isinstance(proxies_list, list):
@@ -564,17 +676,19 @@ class ProxyPool(ProxyPoolBase):
                     count += 1
         return count
 
-    def put_proxy_item(self, proxy_item: ProxyItem):
-        """添加 ProxyItem 到代理池
-        :param proxy_item:
-        :return:
+    def put_proxy_item(self, proxy_item: ProxyItem) -> None:
+        """添加 ProxyItem 到代理池。
+
+        Args:
+            proxy_item: 代理对象。
         """
         return self.proxy_queue.put_nowait(proxy_item)
 
-    def reset_proxy_pool(self, force: bool = False):
-        """重置代理池
-        :param force: 是否强制重置代理池
-        :return:
+    def reset_proxy_pool(self, force: bool = False) -> None:
+        """重置代理池。
+
+        Args:
+            force: 是否强制重置代理池。
         """
         if not self.reset_lock:
             # 必须用时调用 否则 可能存在 gevent patch前 threading就已经被导入
@@ -626,14 +740,22 @@ class ProxyPool(ProxyPoolBase):
                     )
         return
 
-    def tag_proxy(self, proxies_list: list, flag: int, *, delay=30) -> bool:
-        """对代理进行标记
-        :param proxies_list:
-        :param flag:
-                    -1  废弃
-                    1 延迟使用
-        :param delay: 延迟时间
-        :return:
+    def tag_proxy(
+        self,
+        proxies_list: list[dict[str, str]] | dict[str, str],
+        flag: int,
+        *,
+        delay: float = 30,
+    ) -> bool:
+        """对代理进行标记。
+
+        Args:
+            proxies_list: 代理字典或其列表。
+            flag: 标记，-1 废弃，1 延迟使用，0 正常。
+            delay: 延迟时间，单位秒。
+
+        Returns:
+            标记无效或代理为空时返回 False，否则返回 True。
         """
         if int(flag) not in ProxyItem.proxy_tag_list or not proxies_list:
             return False
@@ -651,11 +773,17 @@ class ProxyPool(ProxyPoolBase):
 
         return True
 
-    def get_proxy_item(self, proxy_id="", proxies=None):
-        """获取代理对象
-        :param proxy_id:
-        :param proxies:
-        :return:
+    def get_proxy_item(
+        self, proxy_id: str = "", proxies: dict[str, str] | None = None
+    ) -> ProxyItem | None:
+        """获取代理对象。
+
+        Args:
+            proxy_id: 代理 id，优先使用。
+            proxies: 代理字典。
+
+        Returns:
+            代理对象，不存在时返回 None。
         """
         if proxy_id:
             return self.proxy_dict.get(proxy_id)
@@ -664,11 +792,18 @@ class ProxyPool(ProxyPoolBase):
             return self.proxy_dict.get(proxy_id)
         return None
 
-    def copy(self):
+    def copy(self) -> ProxyPool:
+        """用相同参数创建一个新的代理池。
+
+        Returns:
+            新的代理池。
+        """
         return ProxyPool(**self.kwargs)
 
-    def all(self) -> list:
-        """获取当前代理池中的全部代理
-        :return:
+    def all(self) -> list[dict[str, str]]:
+        """获取当前代理池中的全部代理。
+
+        Returns:
+            代理字典列表，每次调用都会重新从代理源获取。
         """
         return get_proxy_from_url(**self.kwargs)

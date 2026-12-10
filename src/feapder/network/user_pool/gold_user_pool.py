@@ -1,7 +1,6 @@
-"""Created on 2018/12/27 11:32 AM
----------
-@summary: 账号昂贵、限制查询次数及使用时间的用户UserPool
----------
+"""账号昂贵、限制查询次数及使用时间的用户池。
+
+Created on 2018/12/27 11:32 AM
 @author: Boris
 @email:  boris_liu@foxmail.com
 """
@@ -24,6 +23,8 @@ from feapder.utils.tools import send_msg
 
 @unique
 class GoldUserStatus(Enum):
+    """用户状态，用于打点统计。"""
+
     # 使用状态
     USED = "used"
     SUCCESS = "success"
@@ -40,14 +41,20 @@ class GoldUserPool(UserPoolInterface):
 
     def __init__(
         self,
-        redis_key,
+        redis_key: str,
         *,
         users: list[GoldUser],
-        keep_alive=False,
-    ):
-        """@param redis_key: user存放在redis中的key前缀
-        @param users: 账号信息
-        @param keep_alive: 是否保持常驻，以便user不足时立即补充
+        keep_alive: bool = False,
+    ) -> None:
+        """初始化用户池，并与 redis 中缓存的用户信息双向同步。
+
+        Args:
+            redis_key: user 存放在 redis 中的 key 前缀。
+            users: 账号信息。
+            keep_alive: 是否保持常驻，以便 user 不足时立即补充。
+
+        Raises:
+            ValueError: users 为空。
         """
         self._tab_user_pool = setting.TAB_USER_POOL.format(
             redis_key=redis_key, user_type="gold"
@@ -57,7 +64,7 @@ class GoldUserPool(UserPoolInterface):
         self._keep_alive = keep_alive
 
         self._redisdb = RedisDB()
-        self._users_id = []
+        self._users_id: list[str] = []
 
         if not users:
             raise ValueError("not users")
@@ -70,10 +77,10 @@ class GoldUserPool(UserPoolInterface):
         self.__sync_users_base_info()
         self.__sycn_users_info()
 
-    def __init_metrics(self):
+    def __init_metrics(self) -> None:
         metrics.init(**setting.METRICS_OTHER_ARGS)
 
-    def __sync_users_base_info(self):
+    def __sync_users_base_info(self) -> None:
         # 本地同步基本信息到redis, 注 只能在初始化函数内同步
         for user in self.users:
             cache_user = self.get_user_by_id(user.user_id)
@@ -83,19 +90,19 @@ class GoldUserPool(UserPoolInterface):
                         setattr(cache_user, key, value)
                 cache_user.sycn_to_redis()
 
-    def __sycn_users_info(self):
+    def __sycn_users_info(self) -> None:
         # redis同步登录信息到本地
         for index, user in enumerate(self.users):
             cache_user = self.get_user_by_id(user.user_id)
             if cache_user:
                 self.users[index] = cache_user
 
-    def _load_users_id(self):
+    def _load_users_id(self) -> None:
         self._users_id = self._redisdb.hkeys(self._tab_user_pool)
         if self._users_id:
             random.shuffle(self._users_id)
 
-    def _get_user_id(self):
+    def _get_user_id(self) -> str | None:
         if not self._users_id:
             self._load_users_id()
 
@@ -104,10 +111,28 @@ class GoldUserPool(UserPoolInterface):
         return None
 
     def login(self, user: GoldUser) -> GoldUser:
-        """登录 生产cookie"""
+        """登录，生产 cookie，需由子类实现。
+
+        Args:
+            user: 待登录的用户。
+
+        Returns:
+            登录后的用户，登录成功时需设置 cookies。
+
+        Raises:
+            NotImplementedError: 子类未实现。
+        """
         raise NotImplementedError
 
     def get_user_by_id(self, user_id: str) -> GoldUser | None:
+        """从 redis 读取指定用户。
+
+        Args:
+            user_id: 用户 id。
+
+        Returns:
+            用户；redis 中不存在时返回 None。
+        """
         user_str = self._redisdb.hget(self._tab_user_pool, user_id)
         if user_str:
             return GoldUser(**eval(user_str))
@@ -115,16 +140,22 @@ class GoldUserPool(UserPoolInterface):
 
     def get_user(
         self,
-        block=True,
-        username=None,
-        used_for_spider_name=None,
-        not_limit_use_interval=False,
+        block: bool = True,
+        username: str | None = None,
+        used_for_spider_name: str | None = None,
+        not_limit_use_interval: bool = False,
     ) -> GoldUser | None:
-        """@params username: 获取指定的用户
-        @params used_for_spider_name: 独享式使用，独享爬虫的名字。其他爬虫不可抢占
-        @params block: 无用户时是否等待
-        @params not_limit_frequence: 不限制使用频率
-        @return: GoldUser
+        """获取可用的用户，用户未登录时会先登录。
+
+        Args:
+            block: 无用户时是否等待。
+            username: 获取指定的用户。
+            used_for_spider_name: 独享式使用，独享爬虫的名字，其他爬虫在独占时长内
+                不可抢占。
+            not_limit_use_interval: 不限制使用频率。
+
+        Returns:
+            用户；不等待且用户不在工作时间时返回 None。
         """
         while True:
             try:
@@ -184,29 +215,60 @@ class GoldUserPool(UserPoolInterface):
                 log.exception(e)
                 time.sleep(1)
 
-    def del_user(self, user_id: str):
+    def del_user(self, user_id: str) -> None:
+        """清除用户的 cookie，使其下次使用前重新登录。
+
+        Args:
+            user_id: 用户 id。
+        """
         user = self.get_user_by_id(user_id)
         if user:
             user.set_cookies(None)
             self.record_user_status(user.user_id, GoldUserStatus.OVERDUE)
 
-    def add_user(self, user: GoldUser):
+    def add_user(self, user: GoldUser) -> None:
+        """把用户写入 redis。
+
+        Args:
+            user: 用户。
+        """
         user.sycn_to_redis()
 
-    def delay_use(self, user_id: str, delay_seconds: int):
+    def delay_use(self, user_id: str, delay_seconds: int) -> None:
+        """延时使用用户，用于等待解封。
+
+        Args:
+            user_id: 用户 id。
+            delay_seconds: 距上次使用多少秒后才可再次使用。
+        """
         user = self.get_user_by_id(user_id)
         if user:
             user.set_delay_use(delay_seconds)
 
         self.record_user_status(user_id, GoldUserStatus.SLEEP)
 
-    def record_success_user(self, user_id: str):
+    def record_success_user(self, user_id: str) -> None:
+        """记录用户使用成功。
+
+        Args:
+            user_id: 用户 id。
+        """
         self.record_user_status(user_id, GoldUserStatus.SUCCESS)
 
-    def record_exception_user(self, user_id: str):
+    def record_exception_user(self, user_id: str) -> None:
+        """记录用户使用异常。
+
+        Args:
+            user_id: 用户 id。
+        """
         self.record_user_status(user_id, GoldUserStatus.EXCEPTION)
 
-    def run(self, username=None):
+    def run(self, username: str | None = None) -> None:
+        """登录未登录的用户，keep_alive 时常驻循环。
+
+        Args:
+            username: 只登录指定的用户，默认登录全部用户。
+        """
         while True:
             try:
                 with RedisLock(
@@ -282,5 +344,11 @@ class GoldUserPool(UserPoolInterface):
                 log.exception(e)
                 time.sleep(1)
 
-    def record_user_status(self, user_id: str, status: GoldUserStatus):
+    def record_user_status(self, user_id: str, status: GoldUserStatus) -> None:
+        """按状态为用户打点计数。
+
+        Args:
+            user_id: 用户 id。
+            status: 用户状态。
+        """
         metrics.emit_counter(user_id, 1, classify=f"users_{status.value}")

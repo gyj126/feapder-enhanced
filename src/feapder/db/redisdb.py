@@ -21,6 +21,9 @@ from feapder.utils.log import log
 if TYPE_CHECKING:
     from redis.typing import EncodableT, ZScoreBoundT
 
+    # Encoder 额外支持把 list、dict、tuple 转成字符串存储
+    RedisValue = EncodableT | list | dict | tuple
+
 
 class Encoder(_Encoder):
     """redis 编码器，额外支持把 list、dict、tuple 转成字符串存储。"""
@@ -817,7 +820,7 @@ class RedisDB:
         """
         return self._redis.lrange(table, start, end)
 
-    def hset(self, table: str, key: EncodableT, value: EncodableT) -> int:
+    def hset(self, table: str, key: EncodableT, value: RedisValue) -> int:
         """设置哈希表中字段的值。
 
         如果 table 不存在，一个新的哈希表被创建并进行 HSET 操作。
@@ -831,7 +834,7 @@ class RedisDB:
         Returns:
             1 表示新插入；0 表示覆盖。
         """
-        return self._redis.hset(table, key, value)
+        return self._redis.hset(table, key, value)  # ty: ignore[no-matching-overload]  Encoder 支持 list、dict、tuple
 
     def hset_batch(
         self,
@@ -1052,7 +1055,7 @@ class RedisDB:
         return self._redis.bitcount(table)
 
     def strset(
-        self, table: str, value: EncodableT, **kwargs: Any
+        self, table: str, value: RedisValue, **kwargs: Any
     ) -> bool | str | bytes | None:
         """设置字符串键的值。
 
@@ -1070,7 +1073,7 @@ class RedisDB:
             设置成功返回 True；因 nx、xx 条件未设置时返回 None；传入 get=True 时
             返回旧值。
         """
-        return self._redis.set(table, value, **kwargs)
+        return self._redis.set(table, value, **kwargs)  # ty: ignore[no-matching-overload]  Encoder 支持 list、dict、tuple
 
     def str_incrby(self, table: str, value: int) -> int:
         """增减字符串键的整数值。
