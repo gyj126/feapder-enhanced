@@ -49,7 +49,7 @@ class AirSpider(BaseParser, TailThread):
         )
 
     def distribute_task(self):
-        for request in self.start_requests():
+        for request in self.start_requests() or ():
             if not isinstance(request, Request):
                 raise ValueError("仅支持 yield Request")
 
