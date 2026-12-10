@@ -6,8 +6,6 @@
 @email:  mkdir700@gmail.com
 """
 
-from typing import Dict, List, Tuple
-
 from feapder.db.mongodb import MongoDB
 from feapder.pipelines import BasePipeline
 from feapder.utils.log import log
@@ -24,7 +22,7 @@ class MongoPipeline(BasePipeline):
 
         return self._to_db
 
-    def save_items(self, table, items: List[Dict]) -> bool:
+    def save_items(self, table, items: list[dict]) -> bool:
         """保存数据
         Args:
             table: 表名
@@ -49,7 +47,7 @@ class MongoPipeline(BasePipeline):
             log.exception(e)
             return False
 
-    def update_items(self, table, items: List[Dict], update_keys=Tuple) -> bool:
+    def update_items(self, table, items: list[dict], update_keys=tuple) -> bool:
         """更新数据
         Args:
             table: 表名

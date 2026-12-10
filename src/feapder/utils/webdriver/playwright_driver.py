@@ -6,11 +6,12 @@
 @email: boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import json
 import os
 import re
 from collections import defaultdict
-from typing import List, Union
 
 try:
     from typing import Literal  # python >= 3.8
@@ -38,8 +39,8 @@ class PlaywrightDriver(WebDriver):
     def __init__(
         self,
         *,
-        page_on_event_callback: dict = None,
-        storage_state_path: str = None,
+        page_on_event_callback: dict | None = None,
+        storage_state_path: str | None = None,
         driver_type: Literal["chromium", "firefox", "webkit"] = "chromium",
         url_regexes: list = None,
         save_all: bool = False,
@@ -191,7 +192,7 @@ class PlaywrightDriver(WebDriver):
         return cookies_json
 
     @cookies.setter
-    def cookies(self, val: Union[dict, List[dict]]):
+    def cookies(self, val: dict | list[dict]):
         """设置cookie
         Args:
             val: List[{name: str, value: str, url: Union[str, NoneType], domain: Union[str, NoneType], path: Union[str, NoneType], expires: Union[float, NoneType], httpOnly: Union[bool, NoneType], secure: Union[bool, NoneType], sameSite: Union["Lax", "None", "Strict", NoneType]}]
@@ -241,7 +242,7 @@ class PlaywrightDriver(WebDriver):
                 return response_list[-1]
         return self._cache_data.get(url_regex)
 
-    def get_all_response(self, url_regex) -> List[InterceptResponse]:
+    def get_all_response(self, url_regex) -> list[InterceptResponse]:
         """获取所有匹配的响应, 仅在save_all=True时有效
         Args:
             url_regex:

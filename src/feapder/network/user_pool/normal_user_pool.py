@@ -6,10 +6,11 @@
 @email:  boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import os
 import random
 from collections.abc import Iterable
-from typing import Optional
 
 import feapder.utils.tools as tools
 from feapder import setting
@@ -121,7 +122,7 @@ class NormalUserPool(UserPoolInterface):
         sql = f"update {self._table_userbase} set {self._login_state_key} = 1 where id = {user.user_id}"
         self._mysqldb.update(sql)
 
-    def get_user(self, block=True) -> Optional[NormalUser]:
+    def get_user(self, block=True) -> NormalUser | None:
         while True:
             try:
                 user_id = self._get_user_id()

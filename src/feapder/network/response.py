@@ -6,6 +6,8 @@
 @email:  boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import datetime
 import os
 import re
@@ -64,8 +66,8 @@ class Response(res):
         cls,
         text: str,
         url: str = "",
-        cookies: dict = None,
-        headers: dict = None,
+        cookies: dict | None = None,
+        headers: dict | None = None,
         encoding="utf-8",
     ):
         response_dict = {

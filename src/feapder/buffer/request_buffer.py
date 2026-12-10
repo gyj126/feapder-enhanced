@@ -6,6 +6,8 @@
 @email: boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import collections
 import threading
 
@@ -22,7 +24,7 @@ MAX_URL_COUNT = 1000  # 缓存中最大request数
 class AirSpiderRequestBuffer:
     dedup = None
 
-    def __init__(self, db=None, dedup_name: str = None):
+    def __init__(self, db=None, dedup_name: str | None = None):
         self._db = db or MemoryDB()
 
         if not self.__class__.dedup and setting.REQUEST_FILTER_ENABLE:

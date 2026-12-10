@@ -6,6 +6,8 @@
 @email: boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import queue
 import threading
 
@@ -51,7 +53,7 @@ class WebDriverPool:
     def is_full(self):
         return self.driver_count >= self.pool_size
 
-    def create_driver(self, user_agent: str = None, proxy: str = None):
+    def create_driver(self, user_agent: str | None = None, proxy: str | None = None):
         kwargs = self.kwargs.copy()
         if user_agent:
             kwargs["user_agent"] = user_agent
@@ -59,7 +61,7 @@ class WebDriverPool:
             kwargs["proxy"] = proxy
         return self.driver_cls(**kwargs)
 
-    def get(self, user_agent: str = None, proxy: str = None):
+    def get(self, user_agent: str | None = None, proxy: str | None = None):
         """获取webdriver
         当webdriver为新实例时会使用 user_agen, proxy, cookie参数来创建
         Args:

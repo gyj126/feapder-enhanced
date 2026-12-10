@@ -7,14 +7,13 @@
 """
 
 import abc
-from typing import Dict, List, Tuple
 
 
 class BasePipeline(metaclass=abc.ABCMeta):
     """pipeline 是单线程的，批量保存数据的操作，不建议在这里写网络请求代码，如下载图片等"""
 
     @abc.abstractmethod
-    def save_items(self, table, items: List[Dict]) -> bool:
+    def save_items(self, table, items: list[dict]) -> bool:
         """保存数据
         Args:
             table: 表名
@@ -26,7 +25,7 @@ class BasePipeline(metaclass=abc.ABCMeta):
         """
         return True
 
-    def update_items(self, table, items: List[Dict], update_keys=Tuple) -> bool:
+    def update_items(self, table, items: list[dict], update_keys=tuple) -> bool:
         """更新数据, 与UpdateItem配合使用，若爬虫中没使用UpdateItem，则可不实现此接口
         Args:
             table: 表名

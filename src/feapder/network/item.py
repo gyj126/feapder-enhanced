@@ -7,7 +7,6 @@
 """
 
 import re
-from typing import List
 
 import feapder.utils.tools as tools
 
@@ -25,8 +24,8 @@ class ItemMetaclass(type):
 
 
 class Item(metaclass=ItemMetaclass):
-    __unique_key__: List = []
-    __pipelines__: List = None
+    __unique_key__: list = []
+    __pipelines__: list = None
 
     def __init__(self, **kwargs):
         self.__dict__ = kwargs

@@ -6,11 +6,12 @@
 @email: boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import inspect
 import json
 import logging
 import os
-from typing import List, Optional, Union
 
 from selenium import webdriver
 from selenium.webdriver.remote.webdriver import WebDriver as RemoteWebDriver
@@ -33,7 +34,7 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
 
     __DRIVER_ATTRS__ = {"keep_alive"}
 
-    def __init__(self, xhr_url_regexes: list = None, **kwargs):
+    def __init__(self, xhr_url_regexes: list | None = None, **kwargs):
         """Args:
         xhr_url_regexes: 拦截xhr接口，支持正则，数组类型
         **kwargs:
@@ -397,7 +398,7 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
         return cookies_json
 
     @cookies.setter
-    def cookies(self, val: Union[dict, List[dict]]):
+    def cookies(self, val: dict | list[dict]):
         """设置cookie
         Args:
             val: {"key":"value", "key2":"value2"}
@@ -425,7 +426,7 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
     def user_agent(self):
         return self.driver.execute_script("return navigator.userAgent;")
 
-    def xhr_response(self, xhr_url_regex) -> Optional[InterceptResponse]:
+    def xhr_response(self, xhr_url_regex) -> InterceptResponse | None:
         data = self.driver.execute_script(
             f'return window.__ajaxData["{xhr_url_regex}"];'
         )
@@ -436,13 +437,13 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
         response = InterceptResponse(request, **data["response"])
         return response
 
-    def xhr_data(self, xhr_url_regex) -> Union[str, dict, None]:
+    def xhr_data(self, xhr_url_regex) -> str | dict | None:
         response = self.xhr_response(xhr_url_regex)
         if not response:
             return None
         return response.content
 
-    def xhr_text(self, xhr_url_regex) -> Optional[str]:
+    def xhr_text(self, xhr_url_regex) -> str | None:
         response = self.xhr_response(xhr_url_regex)
         if not response:
             return None
@@ -450,7 +451,7 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
             return json.dumps(response.content, ensure_ascii=False)
         return response.content
 
-    def xhr_json(self, xhr_url_regex) -> Optional[dict]:
+    def xhr_json(self, xhr_url_regex) -> dict | None:
         text = self.xhr_text(xhr_url_regex)
         return json.loads(text)
 

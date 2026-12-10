@@ -6,15 +6,14 @@
 @email: boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import abc
-from typing import List, Union
 
 
 class BaseFilter:
     @abc.abstractmethod
-    def add(
-        self, keys: Union[List[str], str], *args, **kwargs
-    ) -> Union[List[bool], bool]:
+    def add(self, keys: list[str] | str, *args, **kwargs) -> list[bool] | bool:
         """Args:
             keys: list / 单个值
             *args:
@@ -25,7 +24,7 @@ class BaseFilter:
         """
 
     @abc.abstractmethod
-    def get(self, keys: Union[List[str], str]) -> Union[List[bool], bool]:
+    def get(self, keys: list[str] | str) -> list[bool] | bool:
         """检查数据是否存在
         Args:
             keys: list / 单个值

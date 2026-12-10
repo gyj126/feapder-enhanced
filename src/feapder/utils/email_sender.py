@@ -6,6 +6,8 @@
 @email: boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import os
 import smtplib
 from email.header import Header
@@ -46,7 +48,7 @@ class EmailSender:
         title: str,
         content: str,
         content_type: str = "plain",
-        filepath: str = None,
+        filepath: str | None = None,
     ):
         """Args:
             receivers:

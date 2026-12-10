@@ -6,6 +6,8 @@
 @email: boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import argparse
 import os
 import re
@@ -19,7 +21,12 @@ def is_ignore_file(ignore_files: list, filename):
     return False
 
 
-def zip(dir_path, zip_name, ignore_dirs: list = None, ignore_files: list = None):
+def zip(
+    dir_path,
+    zip_name,
+    ignore_dirs: list | None = None,
+    ignore_files: list = None,
+):
     print(f"正在压缩 {dir_path} >> {zip_name}")
     ignore_files.append(os.path.basename(zip_name))
     with zipfile.ZipFile(zip_name, "w") as file:

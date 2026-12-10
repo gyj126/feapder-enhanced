@@ -6,6 +6,8 @@
 @email: boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 
 def ensure_value(value):
     if isinstance(value, (list, tuple)):
@@ -58,7 +60,9 @@ class PerfectDict(dict):
     {'d': 1}
     """
 
-    def __init__(self, _dict: dict = None, _values: list = None, **kwargs):
+    def __init__(
+        self, _dict: dict | None = None, _values: list | None = None, **kwargs
+    ):
         self.__dict__ = _dict or kwargs or {}
         self.__dict__.pop("__values__", None)
         super().__init__(self.__dict__, **kwargs)

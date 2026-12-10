@@ -6,8 +6,9 @@
 @email:  mkdir700@gmail.com
 """
 
+from __future__ import annotations
+
 import re
-from typing import Dict, List, Optional
 from urllib import parse
 
 import pymongo
@@ -91,8 +92,8 @@ class MongoDB:
         return self.db.get_collection(coll_name, **kwargs)
 
     def find(
-        self, coll_name: str, condition: Optional[Dict] = None, limit: int = 0, **kwargs
-    ) -> List[Dict]:
+        self, coll_name: str, condition: dict | None = None, limit: int = 0, **kwargs
+    ) -> list[dict]:
         """@summary:
         无数据： 返回[]
         有数据： [{'_id': 'xx', ...}, ...]
@@ -131,7 +132,7 @@ class MongoDB:
     def add(
         self,
         coll_name,
-        data: Dict,
+        data: dict,
         replace=False,
         update_columns=(),
         update_columns_value=(),
@@ -192,11 +193,11 @@ class MongoDB:
     def add_batch(
         self,
         coll_name: str,
-        datas: List[Dict],
+        datas: list[dict],
         replace=False,
         update_columns=(),
         update_columns_value=(),
-        condition_fields: dict = None,
+        condition_fields: dict | None = None,
     ):
         """批量添加数据
         Args:
@@ -273,7 +274,7 @@ class MongoDB:
 
         return add_count
 
-    def count(self, coll_name, condition: Optional[Dict], limit=0, **kwargs):
+    def count(self, coll_name, condition: dict | None, limit=0, **kwargs):
         """计数
         @param coll_name: 集合名
         @param condition: 查询条件
@@ -297,7 +298,7 @@ class MongoDB:
         result = self.run_command(command)
         return result["n"]
 
-    def update(self, coll_name, data: Dict, condition: Dict, upsert: bool = False):
+    def update(self, coll_name, data: dict, condition: dict, upsert: bool = False):
         """更新
         Args:
             coll_name: 集合名
@@ -323,7 +324,7 @@ class MongoDB:
         else:
             return True
 
-    def update_many(self, coll_name, data: Dict, condition: Dict, upsert: bool = False):
+    def update_many(self, coll_name, data: dict, condition: dict, upsert: bool = False):
         """批量更新
         Args:
             coll_name: 集合名
@@ -352,7 +353,7 @@ class MongoDB:
     def update_batch(
         self,
         coll_name: str,
-        update_data_list: List[Dict],
+        update_data_list: list[dict],
         condition_field: str,
         upsert: bool = False,
     ):
@@ -385,7 +386,7 @@ class MongoDB:
             log.error("Bulk write error: %s", e.details)
             return 0
 
-    def delete(self, coll_name, condition: Dict) -> bool:
+    def delete(self, coll_name, condition: dict) -> bool:
         """删除
         Args:
             coll_name: 集合名
@@ -409,7 +410,7 @@ class MongoDB:
         else:
             return True
 
-    def run_command(self, command: Dict):
+    def run_command(self, command: dict):
         """运行指令
         参考文档 https://www.geek-book.com/src/docs/mongodb/mongodb/docs.mongodb.com/manual/reference/command/index.html
         @param command:

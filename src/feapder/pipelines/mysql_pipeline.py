@@ -6,8 +6,6 @@
 @email:  boris_liu@foxmail.com
 """
 
-from typing import Dict, List, Tuple
-
 import feapder.utils.tools as tools
 from feapder.db.mysqldb import MysqlDB
 from feapder.pipelines import BasePipeline
@@ -25,7 +23,7 @@ class MysqlPipeline(BasePipeline):
 
         return self._to_db
 
-    def save_items(self, table, items: List[Dict]) -> bool:
+    def save_items(self, table, items: list[dict]) -> bool:
         """保存数据
         Args:
             table: 表名
@@ -50,7 +48,7 @@ class MysqlPipeline(BasePipeline):
 
         return add_count != None
 
-    def update_items(self, table, items: List[Dict], update_keys=Tuple) -> bool:
+    def update_items(self, table, items: list[dict], update_keys=tuple) -> bool:
         """更新数据
         Args:
             table: 表名
