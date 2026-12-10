@@ -31,4 +31,7 @@ def test_cookiesjar2str_keeps_cookie_without_value():
     jar.set_cookie(make_cookie("session", "abc"))
     jar.set_cookie(make_cookie("flag", None))
 
-    assert tools.cookiesjar2str(jar) == "session=abc; flag; "
+    # cookie jar 的遍历顺序随 Python 版本不同
+    parts = tools.cookiesjar2str(jar).split("; ")
+    assert parts[-1] == ""
+    assert sorted(parts[:-1]) == ["flag", "session=abc"]
