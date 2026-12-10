@@ -19,3 +19,5 @@ media/
 push.sh
 assets/
 .venv/
+.coverage
+.coverage.*

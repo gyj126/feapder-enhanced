@@ -9,7 +9,10 @@ from feapder.pipelines.kafka_pipeline import KafkaPipeline
 
 
 class FakeProducer:
-    """记录 produce 的消息；failed_topics 中的消息在回调里报错，remain 为 flush 后未投递数"""
+    """记录 produce 的消息。
+
+    failed_keys 中的消息在回调里报错，remain 为 flush 后未投递数。
+    """
 
     def __init__(self, failed_keys=(), remain=0):
         self.messages = []

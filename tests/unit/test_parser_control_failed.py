@@ -123,7 +123,9 @@ class TestSpiderValidateFalse:
         response.close.assert_called_once_with()
 
     def test_item_and_callback_are_dispatched(self):
-        callback = lambda: None
+        def callback():
+            return None
+
         parser = FailingParser([Item(value=1), callback])
         control = spider_control(parser)
         request, _ = build_request("https://example.com/b", parser)
@@ -176,7 +178,9 @@ class TestAirSpiderValidateFalse:
         response.close.assert_called_once_with()
 
     def test_item_and_callback_are_dispatched(self):
-        callback = lambda: None
+        def callback():
+            return None
+
         parser = FailingParser([Item(value=2), callback])
         control = air_spider_control(parser)
         request, _ = build_request("https://example.com/f", parser)

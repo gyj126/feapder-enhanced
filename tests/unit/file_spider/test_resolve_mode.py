@@ -297,10 +297,8 @@ class TestDedupGuard:
             API_URL, data={"file_id": "f1"}, callback=spider.parse_api, file_id="f1"
         )
 
-        with pytest.raises(ValueError) as ctx:
+        with pytest.raises(ValueError, match="接口模式槽位未提供去重键"):
             spider._dispatch_one_task(DummyParser([request]), task)
-
-        assert "接口模式槽位未提供去重键" in str(ctx.value)
 
     def test_dedup_key_hook_satisfies_guard(self):
         class HookSpider(ResolveSpider):
@@ -407,10 +405,8 @@ class TestOnSlotResponse:
         request = slot_request(self.spider, self.task)
         self.spider.parse_api = lambda req, resp: iter([])
 
-        with pytest.raises(Exception) as ctx:
+        with pytest.raises(Exception, match="恰好1个 download_request"):
             self.drive(request)
-
-        assert "恰好1个 download_request" in str(ctx.value)
 
     def test_two_download_requests_raise(self):
         request = slot_request(self.spider, self.task)
@@ -421,10 +417,8 @@ class TestOnSlotResponse:
             ]
         )
 
-        with pytest.raises(Exception) as ctx:
+        with pytest.raises(Exception, match="恰好1个 download_request"):
             self.drive(request)
-
-        assert "恰好1个 download_request" in str(ctx.value)
 
     def test_plain_request_in_callback_raises(self):
         request = slot_request(self.spider, self.task)
@@ -508,10 +502,8 @@ class TestOnSlotResponse:
             ]
         )
 
-        with pytest.raises(ValueError) as ctx:
+        with pytest.raises(ValueError, match="不可再传 dedup_key"):
             self.drive(request)
-
-        assert "不可再传 dedup_key" in str(ctx.value)
 
 
 class TestRetryFallsBackToApi:
@@ -538,10 +530,8 @@ class TestRetryFallsBackToApi:
             ]
         )
 
-        with pytest.raises(Exception) as ctx:
+        with pytest.raises(Exception, match="直链已过期"):
             list(self.spider._on_slot_response(request, DummyResponse()))
-
-        assert "直链已过期" in str(ctx.value)
 
     def test_process_file_exception_propagates(self):
         request = slot_request(self.spider, self.task)
@@ -561,10 +551,9 @@ class TestRetryFallsBackToApi:
             ]
         )
 
-        with pytest.raises(Exception) as ctx:
+        with pytest.raises(Exception, match="写盘失败"):
             list(self.spider._on_slot_response(request, DummyResponse()))
 
-        assert "写盘失败" in str(ctx.value)
         # 即使 process_file 抛异常，响应仍被关闭
         assert download_response.closed
 
@@ -617,10 +606,9 @@ class TestDownloadResponseRelease:
         self.yield_download(download_response)
         request = slot_request(self.spider, self.task)
 
-        with pytest.raises(Exception) as ctx:
+        with pytest.raises(Exception, match="HTTP 502"):
             list(self.spider._on_slot_response(request, DummyResponse()))
 
-        assert "HTTP 502" in str(ctx.value)
         assert download_response.closed
 
     def test_browser_returned_after_download(self):
@@ -649,7 +637,7 @@ class TestDownloadResponseRelease:
         with_downloader = Request.render_downloader
         Request.render_downloader = downloader
         try:
-            with pytest.raises(Exception):
+            with pytest.raises(Exception, match="HTTP 502"):
                 list(self.spider._on_slot_response(request, DummyResponse()))
         finally:
             Request.render_downloader = with_downloader
@@ -666,12 +654,11 @@ class TestDownloadResponseRelease:
         with_downloader = Request.render_downloader
         Request.render_downloader = downloader
         try:
-            with pytest.raises(Exception) as ctx:
+            with pytest.raises(Exception, match="HTTP 502"):
                 list(self.spider._on_slot_response(request, DummyResponse()))
         finally:
             Request.render_downloader = with_downloader
 
-        assert "HTTP 502" in str(ctx.value)
         assert download_response.closed
 
     def test_close_failure_does_not_mask_validate_error(self):
@@ -681,10 +668,9 @@ class TestDownloadResponseRelease:
         self.yield_download(download_response)
         request = slot_request(self.spider, self.task)
 
-        with pytest.raises(Exception) as ctx:
+        with pytest.raises(Exception, match="HTTP 502"):
             list(self.spider._on_slot_response(request, DummyResponse()))
 
-        assert "HTTP 502" in str(ctx.value)
         assert download_response.closed
 
 
@@ -781,10 +767,8 @@ class TestFileChunks:
         spider = build_spider()
         response = DummyResponse(chunks=(b"", b""))
 
-        with pytest.raises(Exception) as ctx:
+        with pytest.raises(Exception, match="文件内容为空"):
             list(spider.file_chunks(response))
-
-        assert "文件内容为空" in str(ctx.value)
 
     def test_default_process_file_streams_to_disk(self):
         import os

@@ -1,5 +1,8 @@
+from __future__ import annotations
+
 import datetime
 import threading
+from typing import ClassVar
 from unittest.mock import Mock
 
 import pytest
@@ -33,7 +36,7 @@ class FakeBucketsApi:
 
 
 class FakeInfluxDBClient:
-    existing_buckets = set()
+    existing_buckets: ClassVar[set[str]] = set()
 
     def __init__(self, *args, **kwargs):
         self._write_api = FakeWriteApi()
@@ -68,13 +71,13 @@ def clients(monkeypatch):
 
 
 def init(**kwargs):
-    params = dict(
-        influxdb_url="http://localhost:8086",
-        influxdb_token="token",
-        influxdb_org="org",
-        influxdb_bucket="crawler",
-        influxdb_measurement="crawler",
-    )
+    params = {
+        "influxdb_url": "http://localhost:8086",
+        "influxdb_token": "token",
+        "influxdb_org": "org",
+        "influxdb_bucket": "crawler",
+        "influxdb_measurement": "crawler",
+    }
     params.update(kwargs)
     metrics.init(**params)
 
@@ -89,7 +92,7 @@ def test_init_skipped_without_token(clients, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "existing, retention, created",
+    ("existing", "retention", "created"),
     [
         ({"crawler"}, "180d", []),
         (set(), "0", [("crawler", None)]),
@@ -141,7 +144,8 @@ def test_emit_flush_writes_tagged_point(clients):
         "document",
         "download_total",
     )
-    assert tags["hostname"] and tags["pid"]
+    assert tags["hostname"]
+    assert tags["pid"]
 
 
 def test_explicit_process_tags_are_not_overridden():
@@ -158,7 +162,7 @@ def test_explicit_process_tags_are_not_overridden():
 
 
 @pytest.mark.parametrize(
-    "duration, seconds",
+    ("duration", "seconds"),
     [("0", 0), ("", 0), ("30m", 1800), ("24h", 86400), ("2w", 1209600)],
 )
 def test_duration_to_seconds(duration, seconds):
@@ -166,7 +170,7 @@ def test_duration_to_seconds(duration, seconds):
 
 
 def test_duration_to_seconds_rejects_unknown_unit():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="invalid retention duration"):
         metrics._duration_to_seconds("10y")
 
 
@@ -221,5 +225,5 @@ def test_status_reporter_emits_heartbeat_and_memory(monkeypatch):
 
 
 def test_status_reporter_rejects_non_positive_interval():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="interval must be greater than 0"):
         metrics.SpiderStatusReporter(interval=0)

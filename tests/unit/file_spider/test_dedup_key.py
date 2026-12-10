@@ -193,7 +193,7 @@ class TestResolveDedupKey:
 
         spider = EmptySpider.__new__(EmptySpider)
         req = make_request("https://example.com/a.jpg")
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="dedup_key钩子未返回有效去重键"):
             spider._resolve_dedup_key(req)
 
     def test_cached_dedup_key_not_recomputed(self):
@@ -302,7 +302,5 @@ class TestFileSpiderValidate:
         response = Response.from_text("", url=request.url)
         response.status_code = 500
 
-        with pytest.raises(Exception) as ctx:
+        with pytest.raises(Exception, match="文件下载HTTP 500"):
             spider.validate(request, response)
-
-        assert "文件下载HTTP 500" in str(ctx.value)
