@@ -268,46 +268,38 @@ class MongoDB:
         except BulkWriteError as e:
             write_errors = e.details.get("writeErrors")
             for error in write_errors:
-                if error.get("code") == 11000:
-                    # 数据重复
-                    # 获取重复的数据
-                    data = error.get("op")
+                if error.get("code") != 11000:
+                    continue
 
-                    def get_condition() -> dict[str, Any]:
-                        # 获取更新条件
-                        if condition_fields:
-                            condition = {
-                                condition_field: data[condition_field]
-                                for condition_field in condition_fields
-                            }
-                        else:
-                            # 根据重复的值获取更新条件
-                            condition = self.__get_update_condition(
-                                coll_name, data, error.get("errmsg")
-                            )
+                # 数据重复，不计入添加行数
+                add_count -= 1
+                if not (update_columns or replace):
+                    continue
 
-                        return condition
+                data = error.get("op")
+                if condition_fields:
+                    condition = {
+                        condition_field: data[condition_field]
+                        for condition_field in condition_fields
+                    }
+                else:
+                    # 根据重复的值获取更新条件
+                    condition = self.__get_update_condition(
+                        coll_name, data, error.get("errmsg")
+                    )
 
-                    if update_columns:
-                        # 更新指定的列
-                        if update_columns_value:
-                            # 使用指定的值更新
-                            doc = dict(zip(update_columns, update_columns_value))
-                        else:
-                            # 使用数据本身的值更新
-                            doc = {key: data.get(key) for key in update_columns}
+                if not update_columns:
+                    # 覆盖更新
+                    collection.replace_one(condition, data)
+                    continue
 
-                        collection.update_one(get_condition(), {"$set": doc})
-                        add_count -= 1
-
-                    elif replace:
-                        # 覆盖更新
-                        collection.replace_one(get_condition(), data)
-                        add_count -= 1
-
-                    else:
-                        # log.error(error)
-                        add_count -= 1
+                if update_columns_value:
+                    # 使用指定的值更新
+                    doc = dict(zip(update_columns, update_columns_value))
+                else:
+                    # 使用数据本身的值更新
+                    doc = {key: data.get(key) for key in update_columns}
+                collection.update_one(condition, {"$set": doc})
 
         return add_count
 

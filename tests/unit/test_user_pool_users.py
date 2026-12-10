@@ -79,16 +79,23 @@ def test_guest_user_round_trip_via_to_dict() -> None:
     assert GuestUser(**user.to_dict()).to_dict() == user.to_dict()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=TypeError,
-    reason="from_dict 缺少 @classmethod，无法通过类调用",
-)
 def test_guest_user_from_dict_builds_instance() -> None:
     user = GuestUser.from_dict({"user_agent": "ua", "user_id": "u1"})
 
     assert isinstance(user, GuestUser)
     assert user.user_id == "u1"
+
+
+def test_from_dict_builds_subclass_instance_without_touching_caller() -> None:
+    original = make_gold_user()
+
+    restored = GoldUser.from_dict(original.to_dict())
+    rebuilt = original.from_dict({**original.to_dict(), "user_id": "bob"})
+
+    assert type(restored) is GoldUser
+    assert restored.to_dict() == original.to_dict()
+    assert rebuilt.user_id == "bob"
+    assert original.user_id == "alice"
 
 
 @pytest.mark.parametrize(

@@ -7,11 +7,14 @@ import json
 import random
 import time
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from feapder.db.redisdb import RedisDB
 from feapder.utils.log import log
 from feapder.utils.tools import get_md5, timestamp_to_date
+
+if TYPE_CHECKING:
+    from typing_extensions import Self
 
 
 class GuestUser:
@@ -61,16 +64,17 @@ class GuestUser:
                 data[key] = value
         return data
 
-    def from_dict(cls, data: dict[str, Any]) -> None:
-        """用 data 重新初始化当前实例。
-
-        虽然首个参数名为 cls，但该方法未声明为 classmethod，只能通过实例调用，
-        且不返回新实例。
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Self:
+        """用 data 构造新的用户实例。
 
         Args:
             data: 构造参数字典，通常来自 ``to_dict``。
+
+        Returns:
+            调用类的新实例。
         """
-        return cls.__init__(**data)
+        return cls(**data)
 
 
 class NormalUser(GuestUser):

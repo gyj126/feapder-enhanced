@@ -338,7 +338,7 @@ def get_html_by_requests(
     headers: Mapping[str, str] | None = None,
     code: str = "utf-8",
     data: Mapping[str, Any] | str | bytes | None = None,
-    proxies: dict[str, str] = {},
+    proxies: dict[str, str] | None = None,
     with_response: bool = False,
 ) -> str | tuple[str, requests.Response | None]:
     """请求网页并返回源码，有 data 时发 POST，否则发 GET。
@@ -384,7 +384,7 @@ def get_json_by_requests(
     params: Mapping[str, Any] | None = None,
     headers: Mapping[str, str] | None = None,
     data: Mapping[str, Any] | str | bytes | None = None,
-    proxies: dict[str, str] = {},
+    proxies: dict[str, str] | None = None,
     with_response: bool = False,
     cookies: dict[str, str] | RequestsCookieJar | None = None,
 ) -> Any:  # noqa: ANN401 返回任意 JSON，with_response 时为元组
@@ -1394,6 +1394,24 @@ def is_have_english(content: str) -> bool:
     return (english_words and True) or False
 
 
+def is_false_like(value: object) -> bool:
+    """判断值是否与 False 相等。
+
+    框架用 False 表示否定的返回值或参数（如 validate 返回 False 丢弃请求、
+    download_midware=False 不使用中间件），沿用上游 ``value == False`` 的语义：
+    False、0、0.0、numpy.bool_(False) 等与 False 相等的值算，None、空字符串、
+    空容器等其他假值不算。
+
+    Args:
+        value: 待判断的值。
+
+    Returns:
+        是否与 False 相等。
+    """
+    # False 与 0 相等，比较 0 与比较 False 结果一致
+    return bool(value == 0)
+
+
 def get_chinese_word(content: str) -> list[str]:
     """提取文本中连续的中文片段。
 
@@ -1864,7 +1882,7 @@ def get_file_list(path: str, ignore: Container[str] = []) -> list[str]:
 
     # 递归遍历文件
     def get_file_list_(
-        path: str, file_type: str, ignore: Container[str], all_file: list[str] = []
+        path: str, file_type: str, ignore: Container[str], all_file: list[str]
     ) -> list[str]:
         file_list = os.listdir(path)
 
@@ -1881,7 +1899,9 @@ def get_file_list(path: str, ignore: Container[str] = []) -> list[str]:
 
         return all_file
 
-    return get_file_list_(path, file_type, ignore) if os.path.isdir(path) else [path]
+    if not os.path.isdir(path):
+        return [path]
+    return get_file_list_(path, file_type, ignore, [])
 
 
 def rename_file(old_name: str, new_name: str) -> None:

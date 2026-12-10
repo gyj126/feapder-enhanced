@@ -141,13 +141,8 @@ def restore_debug_spider():
 def test_debug_spider_runs_single_request(
     pipeline, redis_db, monkeypatch, restore_debug_spider
 ):
-    for key in DebugSpider.__debug_custom_setting__:
+    for key in [*DebugSpider.__debug_custom_setting__, "ITEM_PIPELINES"]:
         monkeypatch.setattr(setting, key, getattr(setting, key, None), raising=False)
-    monkeypatch.setattr(
-        DebugSpider,
-        "__debug_custom_setting__",
-        dict(DebugSpider.__debug_custom_setting__),
-    )
 
     with pytest.warns(Warning, match="debug模式"):
         spider = DemoSpider.to_DebugSpider(

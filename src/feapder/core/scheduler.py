@@ -10,7 +10,7 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable, Iterable
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
@@ -38,7 +38,8 @@ HEARTBEAT_TIME_KEY = "heartbeat_time"
 class Scheduler(TailThread):
     """分布式爬虫调度器，负责启动各线程、下发任务并监控爬虫状态。"""
 
-    __custom_setting__ = {}
+    # 子类覆盖以定制配置，启动时写入全局 setting
+    __custom_setting__: ClassVar[dict[str, Any]] = {}
 
     def __init__(
         self,
@@ -77,7 +78,7 @@ class Scheduler(TailThread):
         """
         super().__init__()
 
-        for key, value in self.__class__.__custom_setting__.items():
+        for key, value in self._custom_setting().items():
             if key == "AUTO_STOP_WHEN_SPIDER_DONE":  # 兼容老版本的配置
                 setting.KEEP_ALIVE = not value
             else:
@@ -447,6 +448,14 @@ class Scheduler(TailThread):
             )
             self._last_export_failed_times = failed_times
 
+    def _custom_setting(self) -> dict[str, Any]:
+        """返回启动时写入全局 setting 的自定义配置。
+
+        调试爬虫覆盖此方法叠加调试配置，返回新字典而不修改共享的类属性，
+        避免调试配置泄漏给之后创建的爬虫。
+        """
+        return self.__custom_setting__
+
     def delete_tables(
         self, delete_keys: Literal[True] | str | list[str] | tuple[str, ...]
     ) -> None:
@@ -456,7 +465,8 @@ class Scheduler(TailThread):
             delete_keys: True 表示删除该爬虫的全部 key；也可传一个或多个
                 key 的匹配模式，不以 redis_key 开头时自动加上前缀。
         """
-        if delete_keys == True:
+        # 配置中写成 1 的与 True 等价
+        if delete_keys is True or delete_keys == 1:
             delete_keys = [self._redis_key + "*"]
         elif not isinstance(delete_keys, (list, tuple)):
             delete_keys = [delete_keys]

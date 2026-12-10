@@ -382,7 +382,7 @@ class ProxyItem:
 
     @classmethod
     def parse_proxies(
-        self, proxies: dict[str, str] | str | bytes | None
+        cls, proxies: dict[str, str] | str | bytes | None
     ) -> dict[str, str | list[str]]:
         """分解代理组成部分。
 

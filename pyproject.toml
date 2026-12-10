@@ -127,6 +127,9 @@ max-complexity = 10
 "src/feapder/network/user_agent.py" = ["E501"]
 # 动态数据容器，值的类型由用户数据决定
 "src/feapder/utils/perfect_dict.py" = ["ANN401"]
+# 环境变量 batch_date 是批次爬虫与用户代码、子进程之间的约定，不能改名
+"src/feapder/core/base_parser.py" = ["SIM112"]
+"src/feapder/core/spiders/batch_spider.py" = ["SIM112"]
 
 [tool.coverage.run]
 source = ["feapder"]

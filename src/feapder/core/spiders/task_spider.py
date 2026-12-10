@@ -11,7 +11,7 @@ import os
 import time
 import warnings
 from collections.abc import Iterable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
@@ -599,7 +599,7 @@ class TaskSpider(TaskParser, Scheduler):
 class DebugTaskSpider(TaskSpider):
     """Debug 任务爬虫，默认不更新任务状态且数据不入库，仅用于调试。"""
 
-    __debug_custom_setting__ = {
+    __debug_custom_setting__: ClassVar[dict[str, Any]] = {
         "COLLECTOR_TASK_COUNT": 1,
         # SPIDER
         "SPIDER_THREAD_COUNT": 1,
@@ -643,25 +643,30 @@ class DebugTaskSpider(TaskSpider):
             "您正处于debug模式下，该模式下不会更新任务状态及数据入库，仅用于调试。"
             "正式发布前请更改为正常模式",
             category=Warning,
+            stacklevel=2,
         )
 
         if not task and not task_id:
             raise Exception("task_id 与 task 不能同时为空")
 
         kwargs["redis_key"] = kwargs["redis_key"] + "_debug"
-        if not save_to_db:
-            self.__class__.__debug_custom_setting__["ITEM_PIPELINES"] = [
-                CONSOLE_PIPELINE_PATH
-            ]
-        self.__class__.__custom_setting__.update(
-            self.__class__.__debug_custom_setting__
-        )
+        self._save_to_db = save_to_db
 
         super().__init__(*args, **kwargs)
 
         self._task_id = task_id
         self._task = task
         self._update_task = update_task
+
+    def _custom_setting(self) -> dict[str, Any]:
+        """在爬虫自身的自定义配置上叠加调试配置，不入库时改用控制台 pipeline。"""
+        custom_setting = {
+            **super()._custom_setting(),
+            **self.__debug_custom_setting__,
+        }
+        if not self._save_to_db:
+            custom_setting["ITEM_PIPELINES"] = [CONSOLE_PIPELINE_PATH]
+        return custom_setting
 
     def start_monitor_task(self) -> None:
         """派发指定的单个任务。

@@ -12,7 +12,7 @@ import random
 import threading
 import time
 from collections.abc import Callable, Iterable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
@@ -69,7 +69,7 @@ def fetch(request: Request, parser: BaseParser) -> tuple[Request | None, Respons
                 else tools.get_method(parser, request.download_midware)
             )
             request_temp = download_midware(request)
-    elif request.download_midware != False:
+    elif not tools.is_false_like(request.download_midware):
         request_temp = parser.download_midware(request)
 
     if request_temp:
@@ -137,7 +137,8 @@ class ParserControl(threading.Thread):
     # 多个 parser 线程并发累加，+= 非原子操作
     _task_count_lock = threading.Lock()
 
-    _hook_parsers = set()
+    # 同一 parser 会注册到多个 ParserControl 线程，跨实例共享以保证旧版回调只适配一次
+    _hook_parsers: ClassVar[set[BaseParser]] = set()
 
     def __init__(
         self,
@@ -243,7 +244,7 @@ class ParserControl(threading.Thread):
                         request_temp, response = fetch(request, parser)
                         used_download_midware_enable = request_temp is not None
 
-                        if response == None:
+                        if response is None:
                             raise Exception(
                                 "连接超时 url: %s" % (request.url or request_temp.url)
                             )
@@ -252,7 +253,9 @@ class ParserControl(threading.Thread):
                         self.record_response_metrics(response, parser.name)
 
                         # 校验
-                        if validate_response(request, parser, response) == False:
+                        if tools.is_false_like(
+                            validate_response(request, parser, response)
+                        ):
                             self.__class__.incr_task_status_count(failed=1)
                             e = self.abandon_invalid_request(request, response)
                             results = parser.failed_request(request, response, e) or [
@@ -775,7 +778,9 @@ class AirSpiderParserControl(ParserControl):
                         self.record_response_metrics(response, parser.name)
 
                         # 校验
-                        if validate_response(request, parser, response) == False:
+                        if tools.is_false_like(
+                            validate_response(request, parser, response)
+                        ):
                             self.__class__.incr_task_status_count(failed=1)
                             e = self.abandon_invalid_request(request, response)
                             results = parser.failed_request(request, response, e) or []

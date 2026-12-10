@@ -676,7 +676,7 @@ class RedisDB:
         Returns:
             两个范围都传入时返回区间内的数量，否则返回总数量。
         """
-        if priority_min != None and priority_max != None:
+        if priority_min is not None and priority_max is not None:
             return self._redis.zcount(table, priority_min, priority_max)
         return self._redis.zcard(table)
 
@@ -718,14 +718,14 @@ class RedisDB:
                 pipe.zscore(table, value)
             is_exists_temp = pipe.execute()
             for is_exist in is_exists_temp:
-                if is_exist != None:
+                if is_exist is not None:
                     is_exists.append(1)
                 else:
                     is_exists.append(0)
 
         else:
             is_exists = self._redis.zscore(table, values)
-            is_exists = 1 if is_exists != None else 0
+            is_exists = 1 if is_exists is not None else 0
 
         return is_exists
 

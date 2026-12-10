@@ -53,4 +53,8 @@ class BasePipeline(metaclass=abc.ABCMeta):
         return True
 
     def close(self) -> None:
-        """关闭，爬虫结束时调用。"""
+        """关闭，爬虫结束时调用。
+
+        可选钩子，默认不做任何处理；持有连接等资源的子类按需覆盖。
+        """
+        return

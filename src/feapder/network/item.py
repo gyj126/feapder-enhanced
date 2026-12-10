@@ -50,7 +50,7 @@ class Item(metaclass=ItemMetaclass):
     表名默认由类名去掉 ``Item`` 后缀并转为下划线形式得到。
     """
 
-    __unique_key__: list[str] | tuple[str, ...] | None = []
+    __unique_key__: list[str] | tuple[str, ...] | None = ()
     __pipelines__: list[BasePipeline] | tuple[BasePipeline, ...] | None = None
 
     def __init__(self, **kwargs: Any) -> None:
@@ -239,7 +239,7 @@ class Item(metaclass=ItemMetaclass):
 class UpdateItem(Item):
     """入库时按 ``update_key`` 更新已有数据的 Item。"""
 
-    __update_key__: list[str] | tuple[str, ...] | None = []
+    __update_key__: list[str] | tuple[str, ...] | None = ()
 
     def __init__(self, **kwargs: Any) -> None:
         """以关键字参数初始化字段。

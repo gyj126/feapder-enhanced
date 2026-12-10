@@ -25,6 +25,27 @@ def test_start_calls_flag_function_without_arguments():
     func.assert_called_once_with()
 
 
+@pytest.mark.parametrize(("raw", "expected"), [("1", 1), ("0", 0)])
+def test_start_passes_int_value_equal_to_bool(raw, expected):
+    func = Mock()
+    parser = ArgumentParser()
+    parser.add_argument("--number", type=int, function=func)
+
+    parser.start(["--number", raw])
+
+    func.assert_called_once_with(expected)
+
+
+def test_start_skips_store_false_flag_when_given():
+    func = Mock()
+    parser = ArgumentParser()
+    parser.add_argument("--no_flag", action="store_false", function=func)
+
+    parser.start(["--no_flag"])
+
+    func.assert_not_called()
+
+
 def test_start_skips_unset_arguments_and_arguments_without_function():
     func = Mock()
     parser = ArgumentParser()

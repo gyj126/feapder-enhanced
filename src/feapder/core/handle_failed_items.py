@@ -7,6 +7,8 @@ Created on 2022/11/18 11:33 AM
 
 from __future__ import annotations
 
+from functools import partial
+
 import feapder.setting as setting
 from feapder.buffer.item_buffer import ItemBuffer
 from feapder.db.redisdb import RedisDB
@@ -83,10 +85,9 @@ class HandleFailedItems:
                             total_count += 1
 
                     # 入库成功后删除
-                    def delete_item() -> None:
-                        self._redisdb.srem(self._table_failed_items, data_str)
-
-                    self._item_buffer.put_item(delete_item)
+                    self._item_buffer.put_item(
+                        partial(self._redisdb.srem, self._table_failed_items, data_str)
+                    )
                     self._item_buffer.flush()
 
             except Exception as e:

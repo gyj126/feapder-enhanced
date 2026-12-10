@@ -7,6 +7,8 @@ Created on 2020/4/22 12:05 AM
 
 from __future__ import annotations
 
+from typing import Any, ClassVar
+
 import feapder.setting as setting
 import feapder.utils.tools as tools
 from feapder.buffer.item_buffer import ItemBuffer
@@ -23,7 +25,8 @@ from feapder.utils.tail_thread import TailThread
 class AirSpider(BaseParser, TailThread):
     """基于内存队列的轻量爬虫，不支持分布式。"""
 
-    __custom_setting__ = {}
+    # 子类覆盖以定制配置，启动时写入全局 setting
+    __custom_setting__: ClassVar[dict[str, Any]] = {}
 
     def __init__(self, thread_count: int | None = None) -> None:
         """初始化爬虫。
