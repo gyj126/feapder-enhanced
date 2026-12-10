@@ -1,7 +1,10 @@
 """爬虫配置文件"""
 
+from __future__ import annotations
+
+import importlib
 import os
-import sys
+from types import ModuleType
 from typing import Any
 
 # redis 表名
@@ -301,16 +304,39 @@ METRICS_OTHER_ARGS: dict[str, Any] = {
 METRICS_RUNTIME_INTERVAL = int(os.getenv("METRICS_RUNTIME_INTERVAL", 10))
 
 ############# 导入用户自定义的setting #############
-try:
-    from setting import *
+
+
+def _load_user_setting() -> ModuleType | None:
+    """导入用户项目中的 setting 模块，不存在时返回 None。
+
+    只有找不到 setting 模块本身时才视为没有用户配置；用户配置中的语法错误、
+    缺失依赖等异常会直接抛出，避免配置未生效却不自知。
+    """
+    try:
+        return importlib.import_module("setting")
+    except ModuleNotFoundError as e:
+        if e.name != "setting":
+            raise
+        return None
+
+
+def _exported_names(module: ModuleType) -> list[str]:
+    """按 ``from module import *`` 的规则返回模块导出的名字。"""
+    names = getattr(module, "__all__", None)
+    if names is not None:
+        return list(names)
+    return [name for name in vars(module) if not name.startswith("_")]
+
+
+_user_setting = _load_user_setting()
+if _user_setting is not None:
+    _user_names = _exported_names(_user_setting)
+    globals().update({name: getattr(_user_setting, name) for name in _user_names})
 
     # 项目名优先级：用户显式配置 > 环境变量 > 用户 setting.py 所在目录名
-    if not PROJECT_NAME:
-        PROJECT_NAME = os.path.basename(
-            os.path.dirname(sys.modules["setting"].__file__)
-        )
+    if not PROJECT_NAME and _user_setting.__file__:
+        PROJECT_NAME = os.path.basename(os.path.dirname(_user_setting.__file__))
 
     # 兼容老版本的配置
-    KEEP_ALIVE = not AUTO_STOP_WHEN_SPIDER_DONE
-except:
-    pass
+    if "AUTO_STOP_WHEN_SPIDER_DONE" in _user_names:
+        KEEP_ALIVE = not globals()["AUTO_STOP_WHEN_SPIDER_DONE"]

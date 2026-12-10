@@ -191,8 +191,6 @@ abstract-class-instantiation = "ignore"
 [[overrides]]
 include = ["src/feapder/setting.py"]
 [overrides.rules]
-import-not-found = "ignore"
-no-matching-overload = "ignore"
 unresolved-reference = "ignore"
 
 [[overrides]]
