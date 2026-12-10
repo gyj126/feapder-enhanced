@@ -82,6 +82,7 @@ class Scheduler(TailThread):
                 或spider初始化时传参, 如 TestSpider(redis_key='test')
                 """
             )
+        redis_key = self._redis_key
 
         self._request_buffer = RequestBuffer(redis_key)
         self._item_buffer = ItemBuffer(redis_key, task_table)
