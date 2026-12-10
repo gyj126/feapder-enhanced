@@ -22,10 +22,10 @@ def zip(
     dir_path,
     zip_name,
     ignore_dirs: list | None = None,
-    ignore_files: list = None,
+    ignore_files: list | None = None,
 ):
     print(f"正在压缩 {dir_path} >> {zip_name}")
-    ignore_files.append(os.path.basename(zip_name))
+    ignore_files = [*(ignore_files or []), os.path.basename(zip_name)]
     with zipfile.ZipFile(zip_name, "w") as file:
         dir_name = os.path.basename(dir_path)
         parent_dir = os.path.dirname(dir_path)
