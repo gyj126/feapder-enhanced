@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 import warnings
 from collections.abc import Callable, Iterable, Iterator
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
@@ -238,7 +238,7 @@ class Spider(BaseParser, Scheduler):
 class DebugSpider(Spider):
     """调试爬虫，只抓取指定的单个请求，默认不入库。"""
 
-    __debug_custom_setting__ = {
+    __debug_custom_setting__: ClassVar[dict[str, Any]] = {
         "COLLECTOR_TASK_COUNT": 1,
         # SPIDER
         "SPIDER_THREAD_COUNT": 1,
@@ -279,24 +279,29 @@ class DebugSpider(Spider):
         warnings.warn(
             "您正处于debug模式下，该模式下不会更新任务状态及数据入库，仅用于调试。正式发布前请更改为正常模式",
             category=Warning,
+            stacklevel=2,
         )
 
         if not request and not request_dict:
             raise Exception("request 与 request_dict 不能同时为null")
 
         kwargs["redis_key"] = kwargs["redis_key"] + "_debug"
-        if not save_to_db:
-            self.__class__.__debug_custom_setting__["ITEM_PIPELINES"] = [
-                CONSOLE_PIPELINE_PATH
-            ]
-        self.__class__.__custom_setting__.update(
-            self.__class__.__debug_custom_setting__
-        )
+        self._save_to_db = save_to_db
 
         super().__init__(*args, **kwargs)
 
         # 前面已校验 request 与 request_dict 不会同时为空
         self._request = request or Request.from_dict(cast(dict, request_dict))
+
+    def _custom_setting(self) -> dict[str, Any]:
+        """在爬虫自身的自定义配置上叠加调试配置，不入库时改用控制台 pipeline。"""
+        custom_setting = {
+            **super()._custom_setting(),
+            **self.__debug_custom_setting__,
+        }
+        if not self._save_to_db:
+            custom_setting["ITEM_PIPELINES"] = [CONSOLE_PIPELINE_PATH]
+        return custom_setting
 
     def save_cached(self, request: Request, response: Response, table: str) -> None:
         """调试模式下不缓存响应。

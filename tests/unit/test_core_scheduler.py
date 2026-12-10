@@ -221,6 +221,7 @@ class TestCheckTaskStatus:
     ("delete_keys", "expected_patterns"),
     [
         (True, ["spider*"]),
+        (1, ["spider*"]),
         ("*z_requests", ["spider*z_requests"]),
         (["spider:a", ":b"], ["spider:a", "spider:b"]),
     ],

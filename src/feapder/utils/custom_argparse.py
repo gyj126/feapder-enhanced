@@ -49,7 +49,9 @@ class ArgumentParser(argparse.ArgumentParser):
     ) -> None:
         """解析命令行参数，并调用已设置参数绑定的处理函数。
 
-        值为 True 的开关参数调用无参函数；``nargs=1`` 的参数会解包成单个值。
+        值为 True 的开关参数调用无参函数；值为 None 或 False（未传参数或
+        store_false 开关被传入）时不调用；``nargs=1`` 的参数会解包成单个值。
+        0、1 等与布尔值相等的普通值按值传入。
 
         Args:
             args: 待解析的参数列表，默认为 ``sys.argv[1:]``。
@@ -58,13 +60,14 @@ class ArgumentParser(argparse.ArgumentParser):
         parsed = self.parse_args(args=args, namespace=namespace)
         for key, value in vars(parsed).items():
             function = self.functions[key]
-            if value not in (None, False) and callable(function):
-                if value != True:
-                    if isinstance(value, list) and len(value) == 1:
-                        value = value[0]
-                    function(value)
-                else:
-                    function()
+            if value is None or value is False or not callable(function):
+                continue
+            if value is True:
+                function()
+                continue
+            if isinstance(value, list) and len(value) == 1:
+                value = value[0]
+            function(value)
 
     def run(self, args: str, values: object = None) -> None:
         """按参数名直接调用绑定的处理函数。

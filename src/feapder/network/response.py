@@ -18,7 +18,7 @@ from urllib.parse import urljoin, urlparse, urlunparse
 
 from bs4 import BeautifulSoup, UnicodeDammit
 from requests.cookies import RequestsCookieJar
-from requests.models import Response as res
+from requests.models import Response as RequestsResponse
 from w3lib.encoding import html_body_declared_encoding, http_content_type_encoding
 
 from feapder import setting
@@ -47,10 +47,12 @@ SPECIAL_CHARACTER_PATTERNS = [
 ]
 
 
-class Response(res):
+class Response(RequestsResponse):
     """在 requests Response 的基础上增加选择器、编码识别与链接补全的响应对象。"""
 
-    def __init__(self, response: res, make_absolute_links: bool | None = None) -> None:
+    def __init__(
+        self, response: RequestsResponse, make_absolute_links: bool | None = None
+    ) -> None:
         """用 requests 的响应初始化。
 
         Args:
@@ -128,7 +130,7 @@ class Response(res):
         response_dict["connection"] = None
         response_dict["_content_consumed"] = True
 
-        response = res()
+        response = RequestsResponse()
         response.__dict__.update(response_dict)
         return cls(response)
 

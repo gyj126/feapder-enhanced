@@ -118,7 +118,7 @@ def test_class_level_unique_key_and_pipelines():
 
     assert item.unique_key == ("id",)
     assert item.pipelines == ("mysql",)
-    assert Item().unique_key == []
+    assert Item().unique_key == ()
     assert Item().pipelines is None
     assert SpiderDataItem().unique_key is None
 
@@ -167,7 +167,7 @@ def test_update_key_setter(keys, expected):
 
 def test_class_level_update_key():
     assert KeyedUpdateItem().update_key == ("title",)
-    assert UpdateItem().update_key == []
+    assert UpdateItem().update_key == ()
 
 
 def test_to_sql(monkeypatch):

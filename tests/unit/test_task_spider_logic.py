@@ -460,15 +460,6 @@ def test_run_keep_alive_notifies_end_once(monkeypatch):
 @pytest.fixture
 def debug_settings(monkeypatch):
     monkeypatch.setattr(Scheduler, "__custom_setting__", {})
-    monkeypatch.setattr(
-        DebugTaskSpider,
-        "__debug_custom_setting__",
-        {
-            key: value
-            for key, value in DebugTaskSpider.__debug_custom_setting__.items()
-            if key != "ITEM_PIPELINES"
-        },
-    )
     parent_init = Mock()
     monkeypatch.setattr(TaskSpider, "__init__", parent_init)
     return parent_init
@@ -496,8 +487,9 @@ def test_debug_spider_init(debug_settings, save_to_db, pipelines):
     assert spider._task_id == 1
     assert spider._task is None
     assert spider._update_task is False
-    assert Scheduler.__custom_setting__.get("ITEM_PIPELINES") == pipelines
-    assert Scheduler.__custom_setting__["SPIDER_THREAD_COUNT"] == 1
+    assert spider._custom_setting().get("ITEM_PIPELINES") == pipelines
+    assert spider._custom_setting()["SPIDER_THREAD_COUNT"] == 1
+    assert Scheduler.__custom_setting__ == {}
 
 
 @pytest.fixture

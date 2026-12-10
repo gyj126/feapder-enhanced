@@ -78,7 +78,6 @@ not-iterable = "ignore"
 include = ["src/feapder/core/spiders/spider.py"]
 [overrides.rules]
 incompatible-property-override = "ignore"
-invalid-assignment = "ignore"
 
 [[overrides]]
 include = ["src/feapder/core/spiders/task_spider.py"]

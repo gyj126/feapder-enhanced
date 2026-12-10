@@ -57,7 +57,7 @@ class MysqlPipeline(BasePipeline):
         else:
             log.debug("没有插入数据，可能全部重复")
 
-        return add_count != None
+        return add_count is not None
 
     def update_items(
         self,

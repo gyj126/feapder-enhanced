@@ -13,7 +13,18 @@ from terminal_layout import Fore
 from terminal_layout.extensions.choice import Choice, StringStyle
 
 import feapder.setting as setting
-from feapder.commands.create import *
+from feapder.commands.create import (
+    CreateCookies,
+    CreateInit,
+    CreateItem,
+    CreateJson,
+    CreateKafkaItem,
+    CreateParams,
+    CreateProject,
+    CreateSetting,
+    CreateSpider,
+    CreateTable,
+)
 
 
 def main() -> None:
