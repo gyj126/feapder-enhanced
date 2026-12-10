@@ -1,7 +1,6 @@
-"""Created on 2022/2/13 12:59 上午
----------
-@summary:
----------
+"""feapder zip 命令：压缩文件夹。
+
+Created on 2022/2/13 12:59 上午
 @author: Boris
 @email: boris_liu@foxmail.com
 """
@@ -14,16 +13,36 @@ import re
 import zipfile
 
 
-def is_ignore_file(ignore_files: list, filename):
+def is_ignore_file(ignore_files: list[str], filename: str) -> bool:
+    """判断文件名是否匹配任一忽略规则。
+
+    Args:
+        ignore_files: 忽略规则，元素为正则表达式。
+        filename: 文件名。
+
+    Returns:
+        匹配任一规则时为 True。
+    """
     return any(re.search(ignore_file, filename) for ignore_file in ignore_files)
 
 
 def zip(
-    dir_path,
-    zip_name,
-    ignore_dirs: list | None = None,
-    ignore_files: list | None = None,
-):
+    dir_path: str,
+    zip_name: str,
+    ignore_dirs: list[str] | None = None,
+    ignore_files: list[str] | None = None,
+) -> None:
+    """将文件夹压缩为 zip 文件，压缩包内保留文件夹名作为顶层目录。
+
+    会把工作目录切换到文件夹的父目录；压缩包自身总会被忽略，传入的 ignore_files
+    不会被修改。
+
+    Args:
+        dir_path: 待压缩的文件夹路径。
+        zip_name: 压缩包路径。
+        ignore_dirs: 忽略的文件夹名，按名称精确匹配。
+        ignore_files: 忽略的文件名规则，元素为正则表达式。
+    """
     print(f"正在压缩 {dir_path} >> {zip_name}")
     ignore_files = [*(ignore_files or []), os.path.basename(zip_name)]
     with zipfile.ZipFile(zip_name, "w") as file:
@@ -46,7 +65,12 @@ def zip(
     print(f"压缩成功 {dir_path} >> {zip_name}")
 
 
-def parse_args():
+def parse_args() -> argparse.Namespace:
+    """解析 feapder zip 的命令行参数。
+
+    Returns:
+        解析结果。
+    """
     parser = argparse.ArgumentParser(
         description=(
             "压缩文件夹, 默认排除以下文件夹及文件 .git,__pycache__,.idea,venv,.DS_Store"
@@ -64,7 +88,8 @@ def parse_args():
     return parser.parse_args()
 
 
-def main():
+def main() -> None:
+    """执行 feapder zip 命令，默认忽略常见的版本控制、缓存和虚拟环境目录。"""
     ignore_dirs = [".git", "__pycache__", ".idea", "venv", "env"]
     ignore_files = [".DS_Store"]
     args = parse_args()

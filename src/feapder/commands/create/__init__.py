@@ -1,3 +1,5 @@
+"""feapder create 子命令的各类生成器。"""
+
 __all__ = [
     "CreateCookies",
     "CreateInit",

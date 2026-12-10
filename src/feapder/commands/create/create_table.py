@@ -1,10 +1,11 @@
-"""Created on 2018-08-28 17:38:43
----------
-@summary: 根据json生成表
----------
+"""根据 json 生成 MySQL 表。
+
+Created on 2018-08-28 17:38:43
 @author: Boris
 @email:  boris_liu@foxmail.com
 """
+
+from __future__ import annotations
 
 import time
 
@@ -17,10 +18,21 @@ from feapder.utils.tools import key2underline
 
 
 class CreateTable:
-    def __init__(self):
+    """读取剪切板中的 json，交互式生成 MySQL 建表语句并执行。"""
+
+    def __init__(self) -> None:
+        """初始化生成器并按全局配置创建 MySQL 连接。"""
         self._db = MysqlDB()
 
-    def is_valid_date(self, date):
+    def is_valid_date(self, date: str) -> bool:
+        """判断字符串是否为 ``%Y-%m-%d`` 或 ``%Y-%m-%d %H:%M:%S`` 格式的日期。
+
+        Args:
+            date: 待判断的字符串。
+
+        Returns:
+            是合法日期时为 True。
+        """
         try:
             if ":" in date:
                 time.strptime(date, "%Y-%m-%d %H:%M:%S")
@@ -30,7 +42,15 @@ class CreateTable:
         except:
             return False
 
-    def get_key_type(self, value):
+    def get_key_type(self, value: object) -> str:
+        """根据 json 值推断 MySQL 字段类型。
+
+        Args:
+            value: json 中的值。
+
+        Returns:
+            MySQL 字段类型，如 ``int``、``varchar(255)``。
+        """
         if isinstance(value, int):
             key_type = "int"
         elif isinstance(value, float):
@@ -49,11 +69,11 @@ class CreateTable:
 
         return key_type
 
-    def get_data(self):
-        """@summary: 从控制台读取多行
-        ---------
-        ---------
-        @result:
+    def get_data(self) -> object:
+        """提示用户复制 json 后读取剪切板、回显并解析。
+
+        Returns:
+            解析后的 json 值。
         """
         input("请复制json格式数据, 复制后按任意键读取剪切板内容\n")
 
@@ -62,7 +82,18 @@ class CreateTable:
 
         return tools.get_json(text)
 
-    def create(self, table_name):
+    def create(self, table_name: str) -> None:
+        """生成并执行建表语句。
+
+        依次询问是否添加批次字段 batch_date、是否设置唯一索引。字段名转为下划线格式，
+        名为 id 的字段改名为 data_id，并自动添加自增主键 id 和采集时间 crawl_time。
+
+        Args:
+            table_name: 表名。
+
+        Raises:
+            Exception: 剪切板中的 json 不是对象。
+        """
         # 输入表字段
         data = self.get_data()
 
