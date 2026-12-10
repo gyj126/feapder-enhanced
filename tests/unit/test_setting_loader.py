@@ -123,3 +123,22 @@ def test_missing_dependency_in_user_setting_is_raised(tmp_path):
 
     assert result.returncode != 0
     assert "not_installed_module_xyz" in result.stderr
+
+
+def test_settings_module_env_selects_module(tmp_path):
+    package = tmp_path / "conf"
+    package.mkdir()
+    (package / "__init__.py").write_text("")
+    write_setting(package, 'REDIS_KEY = "prod"\n', name="prod.py")
+    write_setting(tmp_path, 'REDIS_KEY = "default"\n')
+
+    values = load(tmp_path, env={"FEAPDER_SETTINGS_MODULE": "conf.prod"})
+
+    assert values["REDIS_KEY"] == "prod"
+
+
+def test_missing_settings_module_from_env_is_raised(tmp_path):
+    result = run_probe(tmp_path, env={"FEAPDER_SETTINGS_MODULE": "conf.missing"})
+
+    assert result.returncode != 0
+    assert "conf" in result.stderr
