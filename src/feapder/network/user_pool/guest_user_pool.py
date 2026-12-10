@@ -77,6 +77,8 @@ class GuestUserPool(UserPoolInterface):
 
     def login(self) -> GuestUser | None:
         """默认使用webdirver去登录，生产cookie，可以重写"""
+        if not self._page_url:
+            raise ValueError("GuestUserPool 默认的 login 需要传入 page_url")
         with WebDriver(**self._kwargs) as driver:
             driver.get(self._page_url)
 

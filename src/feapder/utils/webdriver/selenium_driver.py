@@ -1,7 +1,6 @@
-"""Created on 2021/3/18 4:59 下午
----------
-@summary:
----------
+"""基于 Selenium 4 的浏览器驱动。
+
+Created on 2021/3/18 4:59 下午
 @author: Boris
 @email: boris_liu@foxmail.com
 """
@@ -12,6 +11,8 @@ import inspect
 import json
 import logging
 import os
+from types import TracebackType
+from typing import Any, ClassVar
 
 from selenium import webdriver
 from selenium.webdriver.remote.webdriver import WebDriver as RemoteWebDriver
@@ -20,24 +21,40 @@ from webdriver_manager.firefox import GeckoDriverManager
 
 from feapder.utils import tools
 from feapder.utils.log import OTHERS_LOG_LEVAL, log
-from feapder.utils.webdriver.webdirver import *
+from feapder.utils.webdriver.webdirver import (
+    InterceptRequest,
+    InterceptResponse,
+    WebDriver,
+)
 
 # 屏蔽webdriver_manager日志
 logging.getLogger("WDM").setLevel(OTHERS_LOG_LEVAL)
 
 
 class SeleniumDriver(WebDriver, RemoteWebDriver):
+    """基于 Selenium 4 的浏览器驱动，支持 chrome、edge 与 firefox。
+
+    未定义的属性会代理到底层的 selenium WebDriver。
+    """
+
     CHROME = "CHROME"
     EDGE = "EDGE"
     PHANTOMJS = "PHANTOMJS"
     FIREFOX = "FIREFOX"
 
-    __DRIVER_ATTRS__ = {"keep_alive"}
+    __DRIVER_ATTRS__: ClassVar[set[str]] = {"keep_alive"}
 
-    def __init__(self, xhr_url_regexes: list | None = None, **kwargs):
-        """Args:
-        xhr_url_regexes: 拦截xhr接口，支持正则，数组类型
-        **kwargs:
+    def __init__(self, xhr_url_regexes: list[str] | None = None, **kwargs: Any) -> None:
+        """初始化并启动浏览器。
+
+        Args:
+            xhr_url_regexes: 需要拦截的 xhr 接口地址正则，仅支持 chrome。
+            **kwargs: 透传给 WebDriver 的公共参数，以及 selenium 的
+                options、service、capabilities 等参数。
+
+        Raises:
+            Exception: 非 chrome 浏览器设置了 xhr_url_regexes。
+            TypeError: 不支持的 driver_type。
         """
         super().__init__(**kwargs)
         self._xhr_url_regexes = xhr_url_regexes
@@ -74,17 +91,25 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
         self.driver.set_script_timeout(self._timeout)
         self.url = None
 
-    def __enter__(self):
+    def __enter__(self) -> SeleniumDriver:
+        """返回自身。"""
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb):
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> bool:
+        """记录异常并关闭浏览器；返回 True，with 块中的异常不会向外抛出。"""
         if exc_val:
             log.error(exc_val)
 
         self.quit()
         return True
 
-    def filter_kwargs(self, kwargs: dict, driver_attrs: set):
+    def filter_kwargs(self, kwargs: dict, driver_attrs: set[str]) -> dict:
+        """只保留 driver_attrs 中列出的参数。"""
         if not kwargs:
             return {}
 
@@ -95,7 +120,8 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
 
         return data
 
-    def get_options(self, default_options, *option_keys):
+    def get_options(self, default_options: Any, *option_keys: str) -> Any:  # noqa: ANN401 各浏览器的 Options 类型不同
+        """返回用户通过 option_keys 之一传入的 options，否则返回默认值。"""
         for option_key in option_keys:
             options = self._kwargs.get(option_key)
             if options is not None:
@@ -103,10 +129,12 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
 
         return default_options
 
-    def get_driver_kwargs(self):
+    def get_driver_kwargs(self) -> dict:
+        """返回需要透传给 selenium WebDriver 构造函数的参数。"""
         return self.filter_kwargs(self._kwargs, self.__DRIVER_ATTRS__)
 
-    def apply_capabilities(self, options, *capability_keys):
+    def apply_capabilities(self, options: Any, *capability_keys: str) -> Any:  # noqa: ANN401 各浏览器的 Options 类型不同
+        """把用户传入的 capabilities 设置到 options 上，并返回 options。"""
         for capability_key in capability_keys:
             capabilities = self._kwargs.get(capability_key)
             if not capabilities:
@@ -117,7 +145,21 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
 
         return options
 
-    def build_service(self, service_cls, driver_manager_cls=None):
+    def build_service(
+        self, service_cls: type, driver_manager_cls: type | None = None
+    ) -> Any:  # noqa: ANN401 各浏览器的 Service 类型不同
+        """创建浏览器驱动服务。
+
+        优先使用用户传入的 service；其次用 executable_path，或在开启自动安装时
+        下载驱动；都没有时返回 None，由 selenium 自行查找驱动。
+
+        Args:
+            service_cls: selenium 的 Service 类。
+            driver_manager_cls: webdriver_manager 的驱动下载类。
+
+        Returns:
+            Service 实例，或 None。
+        """
         service = self._kwargs.get("service")
         if service is not None:
             return service
@@ -153,23 +195,37 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
 
         return None
 
-    def create_driver(self, driver_cls, options, service):
+    def create_driver(
+        self,
+        driver_cls: type[RemoteWebDriver],
+        options: Any,  # noqa: ANN401 各浏览器的 Options 类型不同
+        service: Any,  # noqa: ANN401 各浏览器的 Service 类型不同
+    ) -> RemoteWebDriver:
+        """创建 selenium WebDriver。"""
         kwargs = self.get_driver_kwargs()
         if service is not None:
             kwargs["service"] = service
 
         return driver_cls(options=options, **kwargs)
 
-    def get_proxy(self):
-        return self._proxy() if callable(self._proxy) else self._proxy
+    def get_proxy(self) -> str | None:
+        """返回代理地址，代理为函数时调用它获取。"""
+        if self._proxy is None or isinstance(self._proxy, str):
+            return self._proxy
+        return self._proxy()
 
-    def get_user_agent(self):
-        return self._user_agent() if callable(self._user_agent) else self._user_agent
+    def get_user_agent(self) -> str | None:
+        """返回 user_agent，user_agent 为函数时调用它获取。"""
+        if self._user_agent is None or isinstance(self._user_agent, str):
+            return self._user_agent
+        return self._user_agent()
 
-    def get_driver(self):
+    def get_driver(self) -> RemoteWebDriver:
+        """返回底层的 selenium WebDriver。"""
         return self.driver
 
-    def firefox_driver(self):
+    def firefox_driver(self) -> RemoteWebDriver:
+        """创建 Firefox 浏览器驱动。"""
         from selenium.webdriver.firefox.service import Service
 
         firefox_options = self.get_options(
@@ -224,7 +280,8 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
 
         return driver
 
-    def chrome_driver(self):
+    def chrome_driver(self) -> RemoteWebDriver:
+        """创建 Chrome 浏览器驱动。"""
         chrome_options = self.get_options(
             webdriver.ChromeOptions(), "options", "chrome_options"
         )
@@ -303,7 +360,8 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
 
         return driver
 
-    def edge_driver(self):
+    def edge_driver(self) -> RemoteWebDriver:
+        """创建 Edge 浏览器驱动。"""
         edge_options = self.get_options(
             webdriver.EdgeOptions(), "options", "edge_options"
         )
@@ -382,18 +440,21 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
 
         return driver
 
-    def phantomjs_driver(self):
+    def phantomjs_driver(self) -> RemoteWebDriver:
+        """Selenium 4 已不支持 PhantomJS，调用时抛出 NotImplementedError。"""
         raise NotImplementedError(
             "PhantomJS is not supported by Selenium 4. "
             "Please use CHROME, EDGE, or FIREFOX."
         )
 
     @property
-    def domain(self):
+    def domain(self) -> str:
+        """当前页面的域名。"""
         return tools.get_domain(self.url or self.driver.current_url)
 
     @property
-    def cookies(self):
+    def cookies(self) -> dict[str, str]:
+        """当前页面的 cookie，形如 ``{name: value}``。"""
         cookies_json = {}
         for cookie in self.driver.get_cookies():
             cookies_json[cookie["name"]] = cookie["value"]
@@ -401,14 +462,9 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
         return cookies_json
 
     @cookies.setter
-    def cookies(self, val: dict | list[dict]):
-        """设置cookie
-        Args:
-            val: {"key":"value", "key2":"value2"}
-
-        Returns:
-
-        """
+    def cookies(self, val: dict | list[dict]) -> None:
+        # val 为 {name: value}，或包含 name、value、domain、path、expires、
+        # secure 的 cookie 列表
         if isinstance(val, list):
             for cookie in val:
                 # "path", "domain", "secure", "expiry"
@@ -426,10 +482,12 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
                 self.driver.add_cookie({"name": key, "value": value})
 
     @property
-    def user_agent(self):
+    def user_agent(self) -> str:
+        """当前页面的 user_agent。"""
         return self.driver.execute_script("return navigator.userAgent;")
 
-    def xhr_response(self, xhr_url_regex) -> InterceptResponse | None:
+    def xhr_response(self, xhr_url_regex: str) -> InterceptResponse | None:
+        """返回拦截到的 xhr 响应，没有时返回 None。"""
         data = self.driver.execute_script(
             f'return window.__ajaxData["{xhr_url_regex}"];'
         )
@@ -439,13 +497,15 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
         request = InterceptRequest(**data["request"])
         return InterceptResponse(request, **data["response"])
 
-    def xhr_data(self, xhr_url_regex) -> str | dict | None:
+    def xhr_data(self, xhr_url_regex: str) -> str | dict | None:
+        """返回拦截到的 xhr 响应内容，没有时返回 None。"""
         response = self.xhr_response(xhr_url_regex)
         if not response:
             return None
         return response.content
 
-    def xhr_text(self, xhr_url_regex) -> str | None:
+    def xhr_text(self, xhr_url_regex: str) -> str | None:
+        """返回拦截到的 xhr 响应文本，dict 内容会序列化为 JSON，没有时返回 None。"""
         response = self.xhr_response(xhr_url_regex)
         if not response:
             return None
@@ -453,14 +513,13 @@ class SeleniumDriver(WebDriver, RemoteWebDriver):
             return json.dumps(response.content, ensure_ascii=False)
         return response.content
 
-    def xhr_json(self, xhr_url_regex) -> dict | None:
+    def xhr_json(self, xhr_url_regex: str) -> dict | None:
+        """返回拦截到的 xhr 响应解析后的 JSON。"""
         text = self.xhr_text(xhr_url_regex)
         return json.loads(text)
 
-    def __getattr__(self, name):
+    def __getattr__(self, name: str) -> Any:  # noqa: ANN401 动态代理到 selenium WebDriver
+        """代理到底层 selenium WebDriver 的同名属性。"""
         if self.driver:
             return getattr(self.driver, name)
         raise AttributeError
-
-    # def __del__(self):
-    #     self.quit()

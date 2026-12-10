@@ -1,7 +1,6 @@
-"""Created on 2022/9/7 4:39 PM
----------
-@summary:
----------
+"""浏览器驱动：Selenium、Playwright 与驱动池。
+
+Created on 2022/9/7 4:39 PM
 @author: Boris
 @email: boris_liu@foxmail.com
 """
