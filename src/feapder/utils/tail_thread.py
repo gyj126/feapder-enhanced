@@ -1,7 +1,6 @@
-"""Created on 2024/3/19 20:00
----------
-@summary:
----------
+"""主线程等待全部子线程结束后才退出的线程基类。
+
+Created on 2024/3/19 20:00
 @author: Boris
 @email: boris_liu@foxmail.com
 """
@@ -11,10 +10,13 @@ import threading
 
 
 class TailThread(threading.Thread):
-    """所有子线程结束后，主线程才会退出"""
+    """所有子线程结束后，主线程才会退出。"""
 
     def start(self) -> None:
-        """解决python3.12 RuntimeError: cannot join thread before it is started的报错"""
+        """启动线程，并在 Python 3.12+ 上等待其余非守护线程结束。
+
+        解决 Python 3.12 的 ``RuntimeError: cannot join thread before it is started``。
+        """
         super().start()
 
         if sys.version_info.minor >= 12 and sys.version_info.major >= 3:
