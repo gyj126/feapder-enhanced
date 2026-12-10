@@ -1,7 +1,6 @@
-"""Created on 2018/12/27 11:32 AM
----------
-@summary: 普通用户池，适用于账号成本低且大量的场景
----------
+"""普通用户池，适用于账号成本低且大量的场景。
+
+Created on 2018/12/27 11:32 AM
 @author: Boris
 @email:  boris_liu@foxmail.com
 """
@@ -26,24 +25,27 @@ class NormalUserPool(UserPoolInterface):
 
     def __init__(
         self,
-        redis_key,
+        redis_key: str,
         *,
-        table_userbase,
-        login_state_key="login_state",
-        lock_state_key="lock_state",
-        username_key="username",
-        password_key="password",
-        login_retry_times=1,
-        keep_alive=False,
-    ):
-        """@param redis_key: 项目名
-        @param table_userbase: 用户表名
-        @param login_state_key: 登录状态列名
-        @param lock_state_key: 封锁状态列名
-        @param username_key: 登陆名列名
-        @param password_key: 密码列名
-        @param login_retry_times: 登陆失败重试次数
-        @param keep_alive: 是否保持常驻，以便user不足时立即补充
+        table_userbase: str,
+        login_state_key: str = "login_state",
+        lock_state_key: str = "lock_state",
+        username_key: str = "username",
+        password_key: str = "password",
+        login_retry_times: int = 1,
+        keep_alive: bool = False,
+    ) -> None:
+        """初始化用户池，用户表不存在时自动创建。
+
+        Args:
+            redis_key: 项目名。
+            table_userbase: 用户表名。
+            login_state_key: 登录状态列名。
+            lock_state_key: 封锁状态列名。
+            username_key: 登录名列名。
+            password_key: 密码列名。
+            login_retry_times: 登录失败重试次数。
+            keep_alive: 是否保持常驻，以便 user 不足时立即补充。
         """
         self._tab_user_pool = setting.TAB_USER_POOL.format(
             redis_key=redis_key, user_type="normal"
@@ -57,19 +59,19 @@ class NormalUserPool(UserPoolInterface):
         self._password_key = password_key
         self._keep_alive = keep_alive
 
-        self._users_id = []
+        self._users_id: list[str] = []
 
         self._redisdb = RedisDB()
         self._mysqldb = MysqlDB()
 
         self._create_userbase()
 
-    def _load_users_id(self):
+    def _load_users_id(self) -> None:
         self._users_id = self._redisdb.hkeys(self._tab_user_pool)
         if self._users_id:
             random.shuffle(self._users_id)
 
-    def _get_user_id(self):
+    def _get_user_id(self) -> str | None:
         if not self._users_id:
             self._load_users_id()
 
@@ -77,7 +79,7 @@ class NormalUserPool(UserPoolInterface):
             return self._users_id.pop()
         return None
 
-    def _create_userbase(self):
+    def _create_userbase(self) -> None:
         sql = f"""
             CREATE TABLE IF NOT EXISTS `{self._table_userbase}` (
               `id` int(10) unsigned NOT NULL AUTO_INCREMENT,
@@ -94,8 +96,10 @@ class NormalUserPool(UserPoolInterface):
         self._mysqldb.execute(sql)
 
     def _load_user(self) -> Iterable[NormalUser]:
-        """返回用户信息
-        @return: yield username, password
+        """读取未封且未登录的用户。
+
+        Yields:
+            用户，user_id 为用户表的 id。
         """
         sql = (
             f"select id, {self._username_key}, {self._password_key} from "
@@ -106,23 +110,41 @@ class NormalUserPool(UserPoolInterface):
         for id, username, password in self._mysqldb.find(sql):
             yield NormalUser(user_id=id, username=username, password=password)
 
-    def handle_login_failed_user(self, user: NormalUser):
-        """处理登录失败的user
-        @return:
+    def handle_login_failed_user(self, user: NormalUser) -> None:
+        """处理登录失败的 user，默认不做处理，可以重写。
+
+        Args:
+            user: 登录失败的用户。
         """
 
-    def handel_exception(self, e: Exception):
-        """处理异常
-        @param e:
-        @return:
+    def handel_exception(self, e: Exception) -> None:
+        """处理登录时的异常，默认记录日志，可以重写。
+
+        Args:
+            e: 异常。
         """
         log.exception(e)
 
-    def login(self, user: NormalUser) -> NormalUser:
-        """登录 生产cookie"""
+    def login(self, user: NormalUser) -> NormalUser | None:
+        """登录，生产 cookie，需由子类实现。
+
+        Args:
+            user: 待登录的用户。
+
+        Returns:
+            带 cookie 的用户；登录失败时返回 None，交由 handle_login_failed_user 处理。
+
+        Raises:
+            NotImplementedError: 子类未实现。
+        """
         raise NotImplementedError
 
-    def add_user(self, user: NormalUser):
+    def add_user(self, user: NormalUser) -> None:
+        """把用户写入 redis，并在用户表中标记为已登录。
+
+        Args:
+            user: 用户，user_id 为用户表的 id。
+        """
         log.debug("add %s", user)
         self._redisdb.hset(self._tab_user_pool, user.user_id, user.to_dict())
 
@@ -132,7 +154,15 @@ class NormalUserPool(UserPoolInterface):
         )
         self._mysqldb.update(sql)
 
-    def get_user(self, block=True) -> NormalUser | None:
+    def get_user(self, block: bool = True) -> NormalUser | None:
+        """获取用户，无用户且 block 时先登录用户表中的账号。
+
+        Args:
+            block: 无用户时是否等待。
+
+        Returns:
+            用户；不等待且无用户时返回 None。
+        """
         while True:
             try:
                 user_id = self._get_user_id()
@@ -155,9 +185,11 @@ class NormalUserPool(UserPoolInterface):
                 log.exception(e)
                 tools.delay_time(1)
 
-    def del_user(self, user_id: int):
-        """删除失效的user
-        @return:
+    def del_user(self, user_id: int) -> None:
+        """删除失效的 user，并在用户表中标记为未登录。
+
+        Args:
+            user_id: 用户表的 id。
         """
         self._redisdb.hdel(self._tab_user_pool, user_id)
         self._load_users_id()
@@ -169,8 +201,12 @@ class NormalUserPool(UserPoolInterface):
 
         self._mysqldb.update(sql)
 
-    def tag_user_locked(self, user_id: int):
-        """标记用户被封堵"""
+    def tag_user_locked(self, user_id: int) -> None:
+        """在用户表中标记用户被封。
+
+        Args:
+            user_id: 用户表的 id。
+        """
         sql = (
             f"update {self._table_userbase} set {self._lock_state_key} = 1 where id = "
             f"{user_id}"
@@ -178,7 +214,8 @@ class NormalUserPool(UserPoolInterface):
 
         self._mysqldb.update(sql)
 
-    def run(self):
+    def run(self) -> None:
+        """登录用户表中未封且未登录的账号，keep_alive 时常驻循环。"""
         while True:
             try:
                 try:

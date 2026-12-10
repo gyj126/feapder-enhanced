@@ -9,6 +9,7 @@
 import time
 import warnings
 from collections.abc import Iterable
+from typing import cast
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
@@ -254,7 +255,8 @@ class DebugSpider(Spider):
 
         super().__init__(*args, **kwargs)
 
-        self._request = request or Request.from_dict(request_dict)
+        # 前面已校验 request 与 request_dict 不会同时为空
+        self._request = request or Request.from_dict(cast(dict, request_dict))
 
     def save_cached(self, request, response, table):
         pass

@@ -1,7 +1,6 @@
-"""Created on 2018/12/27 11:32 AM
----------
-@summary: 访客用户池 不需要登陆
----------
+"""访客用户池，不需要登录。
+
+Created on 2018/12/27 11:32 AM
 @author: Boris
 @email:  boris_liu@foxmail.com
 """
@@ -9,6 +8,8 @@
 from __future__ import annotations
 
 import random
+from collections.abc import Sequence
+from typing import Any
 
 import feapder.utils.tools as tools
 from feapder import setting
@@ -23,28 +24,31 @@ class GuestUserPool(UserPoolInterface):
 
     def __init__(
         self,
-        redis_key,
-        page_url=None,
-        min_users=1,
-        must_contained_keys=(),
-        keep_alive=False,
-        **kwargs,
-    ):
-        """@param redis_key: user存放在redis中的key前缀
-        @param page_url: 生产user的url
-        @param min_users: 最小user数
-        @param must_contained_keys: cookie中必须包含的key，用于校验cookie是否正确
-        @param keep_alive: 是否保持常驻，以便user不足时立即补充
-        ---
-        @param kwargs: WebDriver的一些参数
-            load_images: 是否加载图片
-            user_agent: 字符串 或 无参函数，返回值为user_agent
-            proxy: xxx.xxx.xxx.xxx:xxxx 或 无参函数，返回值为代理地址
-            headless: 是否启用无头模式
-            driver_type: CHROME,EDGE 或 PHANTOMJS,FIREFOX
-            timeout: 请求超时时间
-            window_size: # 窗口大小
-            executable_path: 浏览器路径，默认为默认路径
+        redis_key: str,
+        page_url: str | None = None,
+        min_users: int = 1,
+        must_contained_keys: Sequence[str] = (),
+        keep_alive: bool = False,
+        **kwargs: Any,
+    ) -> None:
+        """初始化访客用户池。
+
+        Args:
+            redis_key: user 存放在 redis 中的 key 前缀。
+            page_url: 生产 user 的 url。
+            min_users: 最小 user 数。
+            must_contained_keys: cookie 中必须包含的 key，用于校验 cookie 是否正确。
+            keep_alive: 是否保持常驻，以便 user 不足时立即补充。
+            **kwargs: WebDriver 的参数，如：
+
+                - load_images: 是否加载图片，默认 False。
+                - user_agent: 字符串或无参函数，返回值为 user_agent。
+                - proxy: ``ip:port`` 或无参函数，返回值为代理地址。
+                - headless: 是否启用无头模式，默认 True。
+                - driver_type: CHROME、EDGE 或 PHANTOMJS、FIREFOX。
+                - timeout: 请求超时时间。
+                - window_size: 窗口大小。
+                - executable_path: 浏览器路径，默认为默认路径。
         """
         self._redisdb = RedisDB()
 
@@ -60,14 +64,14 @@ class GuestUserPool(UserPoolInterface):
         self._kwargs.setdefault("load_images", False)
         self._kwargs.setdefault("headless", True)
 
-        self._users_id = []
+        self._users_id: list[str] = []
 
-    def _load_users_id(self):
+    def _load_users_id(self) -> None:
         self._users_id = self._redisdb.hkeys(self._tab_user_pool)
         if self._users_id:
             random.shuffle(self._users_id)
 
-    def _get_user_id(self):
+    def _get_user_id(self) -> str | None:
         if not self._users_id:
             self._load_users_id()
 
@@ -76,7 +80,14 @@ class GuestUserPool(UserPoolInterface):
         return None
 
     def login(self) -> GuestUser | None:
-        """默认使用webdirver去登录，生产cookie，可以重写"""
+        """用浏览器打开 page_url 生产 cookie，可以重写。
+
+        Returns:
+            带 cookie 的用户；cookie 缺少 must_contained_keys 中的 key 时返回 None。
+
+        Raises:
+            ValueError: 未传入 page_url。
+        """
         if not self._page_url:
             raise ValueError("GuestUserPool 默认的 login 需要传入 page_url")
         with WebDriver(**self._kwargs) as driver:
@@ -93,16 +104,23 @@ class GuestUserPool(UserPoolInterface):
             log.error("获取cookie失败 cookies = %s", cookies)
             return None
 
-    def add_user(self, user: GuestUser):
+    def add_user(self, user: GuestUser) -> None:
+        """把用户写入 redis。
+
+        Args:
+            user: 用户。
+        """
         log.debug("add %s", user)
         self._redisdb.hset(self._tab_user_pool, user.user_id, user.to_dict())
 
-    def get_user(self, block=True) -> GuestUser | None:
-        """Args:
-            block: 无用户时是否等待
+    def get_user(self, block: bool = True) -> GuestUser | None:
+        """获取用户，无用户且 block 时先生产一个。
+
+        Args:
+            block: 无用户时是否等待。
 
         Returns:
-
+            用户；不等待且无用户时返回 None。
         """
         while True:
             try:
@@ -127,11 +145,17 @@ class GuestUserPool(UserPoolInterface):
                 log.exception(e)
                 tools.delay_time(1)
 
-    def del_user(self, user_id: str):
+    def del_user(self, user_id: str) -> None:
+        """从用户池删除用户。
+
+        Args:
+            user_id: 用户 id。
+        """
         self._redisdb.hdel(self._tab_user_pool, user_id)
         self._load_users_id()
 
-    def run(self):
+    def run(self) -> None:
+        """生产用户直到数量达到 min_users，keep_alive 时常驻循环。"""
         while True:
             try:
                 now_user_count = self._redisdb.hget_count(self._tab_user_pool)

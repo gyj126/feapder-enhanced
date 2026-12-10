@@ -1,6 +1,6 @@
-"""Created on 2016-12-28 17:55
----------
-@summary:
+"""常见浏览器的 User-Agent 列表与随机选取。
+
+Created on 2016-12-28 17:55
 ---------
 @author: Boris
 @email: boris_liu@foxmail.com
@@ -1055,7 +1055,18 @@ USER_AGENTS = {
 }
 
 
-def get(ua_type: str | None = None):
+def get(ua_type: str | None = None) -> str:
+    """随机返回一个指定类型的 User-Agent。
+
+    Args:
+        ua_type: 浏览器类型，取值为 ``USER_AGENTS`` 的键；为空时随机选择类型。
+
+    Returns:
+        User-Agent 字符串。
+
+    Raises:
+        ValueError: ``ua_type`` 不在 ``USER_AGENTS`` 中。
+    """
     if not ua_type:
         ua_type = random.choice(list(USER_AGENTS.keys()))
     elif ua_type not in USER_AGENTS:

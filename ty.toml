@@ -155,15 +155,12 @@ invalid-argument-type = "ignore"
 include = ["src/feapder/network/proxy_pool_old.py"]
 [overrides.rules]
 invalid-assignment = "ignore"
-invalid-explicit-return = "ignore"
 missing-union-attribute = "ignore"
 
 [[overrides]]
 include = ["src/feapder/network/request.py"]
 [overrides.rules]
 import-not-found = "ignore"
-invalid-assignment = "ignore"
-invalid-explicit-return = "ignore"
 missing-attribute = "ignore"
 redundant-condition = "ignore"
 

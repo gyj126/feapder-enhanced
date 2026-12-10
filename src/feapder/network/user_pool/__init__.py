@@ -1,3 +1,5 @@
+"""用户池：访客、普通、昂贵账号三种用户池。"""
+
 __all__ = [
     "GoldUser",
     "GoldUserPool",
