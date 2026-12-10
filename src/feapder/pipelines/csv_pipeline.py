@@ -201,7 +201,7 @@ class CsvPipeline(BasePipeline):
             )
             return False
 
-    def update_items(self, table, items: list[dict], update_keys=tuple) -> bool:
+    def update_items(self, table, items: list[dict], update_keys=()) -> bool:
         """更新数据
 
         注意：CSV文件本身不支持真正的"更新"操作（需要查询后替换）。

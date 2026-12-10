@@ -101,7 +101,7 @@ class KafkaPipeline(BasePipeline):
             log.exception(e)
             return False
 
-    def update_items(self, table, items: list[dict], update_keys=tuple) -> bool:
+    def update_items(self, table, items: list[dict], update_keys=()) -> bool:
         """更新数据
 
         Kafka无更新语义，复用save_items逻辑，将数据重新发送到对应topic。

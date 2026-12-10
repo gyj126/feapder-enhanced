@@ -47,7 +47,7 @@ class MongoPipeline(BasePipeline):
             log.exception(e)
             return False
 
-    def update_items(self, table, items: list[dict], update_keys=tuple) -> bool:
+    def update_items(self, table, items: list[dict], update_keys=()) -> bool:
         """更新数据
         Args:
             table: 表名
