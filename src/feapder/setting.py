@@ -88,7 +88,7 @@ SPIDER_AUTO_START_REQUESTS = True
 KEEP_ALIVE = False  # 爬虫是否常驻
 
 # 浏览器渲染
-WEBDRIVER = {
+WEBDRIVER: dict[str, Any] = {
     "pool_size": 1,  # 浏览器的数量
     "load_images": True,  # 是否加载图片
     "user_agent": None,  # 字符串 或 无参函数，返回值为user_agent
@@ -109,7 +109,7 @@ WEBDRIVER = {
     "use_stealth_js": False,  # 使用stealth.min.js隐藏浏览器特征
 }
 
-PLAYWRIGHT = {
+PLAYWRIGHT: dict[str, Any] = {
     "user_agent": None,  # 字符串 或 无参函数，返回值为user_agent
     "proxy": None,  # xxx.xxx.xxx.xxx:xxxx 或 无参函数，返回值为代理地址
     "headless": False,  # 是否为无头浏览器

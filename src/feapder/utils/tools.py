@@ -1,9 +1,9 @@
-"""Created on 2018-09-06 14:21
----------
-@summary: 工具
----------
-@author: Boris
-@email: boris_liu@foxmail.com
+"""通用工具函数。
+
+涵盖网页解析、URL 处理、JSON、文件、时间、加密、SQL 拼接与报警等辅助函数。
+
+Created on 2018-09-06 14:21
+Author: Boris <boris_liu@foxmail.com>
 """
 
 from __future__ import annotations
@@ -36,9 +36,21 @@ import urllib
 import urllib.parse
 import uuid
 import weakref
+from collections.abc import (
+    Awaitable,
+    Callable,
+    Container,
+    Hashable,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from functools import partial, wraps
 from hashlib import md5
 from pprint import pformat, pprint
+from types import FrameType, FunctionType
+from typing import TYPE_CHECKING, Any, NoReturn
 from urllib import request
 from urllib.parse import urljoin
 
@@ -52,6 +64,11 @@ import feapder.setting as setting
 from feapder.db.redisdb import RedisDB
 from feapder.utils.email_sender import EmailSender
 from feapder.utils.log import log
+
+if TYPE_CHECKING:
+    from concurrent.futures import Executor
+
+    from feapder.network.selector import Selector
 
 try:
     import execjs  # pip install PyExecJS
@@ -69,7 +86,12 @@ TIMER_TIME = 5
 redisdb = None
 
 
-def get_redisdb():
+def get_redisdb() -> RedisDB:
+    """获取模块共享的 RedisDB 实例，首次调用时创建。
+
+    Returns:
+        RedisDB 实例。
+    """
     global redisdb
     if not redisdb:
         redisdb = RedisDB()
@@ -78,23 +100,53 @@ def get_redisdb():
 
 # 装饰器
 class Singleton:
-    def __init__(self, cls):
+    """单例类装饰器，被装饰的类只会实例化一次。"""
+
+    def __init__(self, cls: type) -> None:
+        """记录被装饰的类。
+
+        Args:
+            cls: 被装饰的类。
+        """
         self._cls = cls
         self._instance = {}
 
-    def __call__(self, *args, **kwargs):
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401 返回被装饰类的实例
+        """返回被装饰类的唯一实例，首次调用时用传入参数创建。
+
+        Args:
+            *args: 首次创建实例时透传给类的位置参数。
+            **kwargs: 首次创建实例时透传给类的关键字参数。
+
+        Returns:
+            被装饰类的实例。
+        """
         if self._cls not in self._instance:
             self._instance[self._cls] = self._cls(*args, **kwargs)
         return self._instance[self._cls]
 
 
 class LazyProperty:
-    """属性延时初始化，且只初始化一次"""
+    """属性延时初始化，且只初始化一次。"""
 
-    def __init__(self, func):
+    def __init__(self, func: FunctionType) -> None:
+        """记录计算属性值的函数。
+
+        Args:
+            func: 计算属性值的方法，参数为实例。
+        """
         self.func = func
 
-    def __get__(self, instance, owner):
+    def __get__(self, instance: object, owner: type) -> Any:  # noqa: ANN401 属性值类型由被装饰方法决定
+        """计算属性值并缓存到实例上。
+
+        Args:
+            instance: 访问属性的实例，通过类访问时为 None。
+            owner: 属性所属的类。
+
+        Returns:
+            通过类访问时返回描述符本身，否则返回计算得到的属性值。
+        """
         if instance is None:
             return self
         value = self.func(instance)
@@ -102,11 +154,19 @@ class LazyProperty:
         return value
 
 
-def log_function_time(func):
+def log_function_time(func: FunctionType) -> Callable[..., Any]:
+    """记录函数运行耗时的装饰器。
+
+    Args:
+        func: 被装饰的函数。
+
+    Returns:
+        包装后的函数，返回值与原函数一致。
+    """
     try:
 
         @functools.wraps(func)  # 将函数的原来属性付给新函数
-        def calculate_time(*args, **kw):
+        def calculate_time(*args: Any, **kw: Any) -> Any:  # noqa: ANN401 透传被装饰函数的返回值
             began_time = time.time()
             callfunc = func(*args, **kw)
             end_time = time.time()
@@ -119,12 +179,25 @@ def log_function_time(func):
         return func
 
 
-def run_safe_model(module_name):
-    def inner_run_safe_model(func):
+def run_safe_model(
+    module_name: str,
+) -> Callable[[FunctionType], Callable[..., Any]]:
+    """捕获并记录被装饰函数异常的装饰器工厂。
+
+    被装饰函数抛出异常时记录日志并返回 None。
+
+    Args:
+        module_name: 日志中标识所属模块的名称。
+
+    Returns:
+        装饰器。
+    """
+
+    def inner_run_safe_model(func: FunctionType) -> Callable[..., Any]:
         try:
 
             @functools.wraps(func)  # 将函数的原来属性付给新函数
-            def run_func(*args, **kw):
+            def run_func(*args: Any, **kw: Any) -> Any:  # noqa: ANN401 透传被装饰函数的返回值
                 callfunc = None
                 try:
                     callfunc = func(*args, **kw)
@@ -142,14 +215,19 @@ def run_safe_model(module_name):
     return inner_run_safe_model
 
 
-def memoizemethod_noargs(method):
-    """Decorator to cache the result of a method (without arguments) using a
-    weak reference to its object
+def memoizemethod_noargs(method: Callable[..., Any]) -> Callable[..., Any]:
+    """缓存无参方法结果的装饰器，用弱引用按实例缓存。
+
+    Args:
+        method: 被装饰的方法。
+
+    Returns:
+        包装后的方法。
     """
     cache = weakref.WeakKeyDictionary()
 
     @functools.wraps(method)
-    def new_method(self, *args, **kwargs):
+    def new_method(self: object, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401 透传被装饰方法的返回值
         if self not in cache:
             cache[self] = method(self, *args, **kwargs)
         return cache[self]
@@ -157,19 +235,22 @@ def memoizemethod_noargs(method):
     return new_method
 
 
-def retry(retry_times=3, interval=0):
-    """普通函数的重试装饰器
+def retry(
+    retry_times: int = 3, interval: float = 0
+) -> Callable[[FunctionType], Callable[..., Any]]:
+    """普通函数的重试装饰器。
+
     Args:
-        retry_times: 重试次数
-        interval: 每次重试之间的间隔
+        retry_times: 重试次数。
+        interval: 每次重试之间的间隔，单位秒。
 
     Returns:
-
+        装饰器。最后一次重试仍失败时抛出原异常。
     """
 
-    def _retry(func):
+    def _retry(func: FunctionType) -> Callable[..., Any]:
         @functools.wraps(func)  # 将函数的原来属性付给新函数
-        def wapper(*args, **kwargs):
+        def wapper(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401 透传被装饰函数的返回值
             for i in range(retry_times):
                 try:
                     return func(*args, **kwargs)
@@ -187,19 +268,22 @@ def retry(retry_times=3, interval=0):
     return _retry
 
 
-def retry_asyncio(retry_times=3, interval=0):
-    """协程的重试装饰器
+def retry_asyncio(
+    retry_times: int = 3, interval: float = 0
+) -> Callable[[FunctionType], Callable[..., Awaitable[Any]]]:
+    """协程的重试装饰器。
+
     Args:
-        retry_times: 重试次数
-        interval: 每次重试之间的间隔
+        retry_times: 重试次数。
+        interval: 每次重试之间的间隔，单位秒。
 
     Returns:
-
+        装饰器。最后一次重试仍失败时抛出原异常。
     """
 
-    def _retry(func):
+    def _retry(func: FunctionType) -> Callable[..., Awaitable[Any]]:
         @functools.wraps(func)  # 将函数的原来属性付给新函数
-        async def wapper(*args, **kwargs):
+        async def wapper(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401 透传被装饰协程的返回值
             for i in range(retry_times):
                 try:
                     return await func(*args, **kwargs)
@@ -217,28 +301,28 @@ def retry_asyncio(retry_times=3, interval=0):
     return _retry
 
 
-def func_timeout(timeout):
-    """函数运行时间限制装饰器
-    注: 不支持window
-    Args:
-        timeout: 超时的时间
+def func_timeout(timeout: int) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """函数运行时间限制装饰器，基于 SIGALRM 实现，不支持 Windows。
 
-    Eg:
-        @set_timeout(3)
-        def test():
-            ...
+    Args:
+        timeout: 超时时间，单位秒。
 
     Returns:
+        装饰器。被装饰函数超时时抛出 TimeoutError。
 
+    Examples:
+        @func_timeout(3)
+        def test():
+            ...
     """
 
-    def wapper(func):
+    def wapper(func: Callable[..., Any]) -> Callable[..., Any]:
         # 收到信号 SIGALRM 后的回调函数，
         # 第一个参数是信号的数字，第二个参数是 the interrupted stack frame
-        def handle(signum, frame):
+        def handle(signum: int, frame: FrameType | None) -> NoReturn:
             raise TimeoutError
 
-        def new_method(*args, **kwargs):
+        def new_method(*args: Any, **kwargs: Any) -> Any:  # noqa: ANN401 透传被装饰函数的返回值
             signal.signal(signal.SIGALRM, handle)  # 设置信号和回调函数
             signal.alarm(timeout)  # 设置 timeout 秒的闹钟
             r = func(*args, **kwargs)
@@ -255,8 +339,27 @@ def func_timeout(timeout):
 
 # @log_function_time
 def get_html_by_requests(
-    url, headers=None, code="utf-8", data=None, proxies={}, with_response=False
-):
+    url: str,
+    headers: Mapping[str, str] | None = None,
+    code: str = "utf-8",
+    data: Mapping[str, Any] | str | bytes | None = None,
+    proxies: dict[str, str] = {},
+    with_response: bool = False,
+) -> str | tuple[str, requests.Response | None]:
+    """请求网页并返回源码，有 data 时发 POST，否则发 GET。
+
+    Args:
+        url: 网页地址。
+        headers: 请求头。
+        code: 响应编码，为空时使用 requests 推断的编码。
+        data: POST 请求体。
+        proxies: 代理。
+        with_response: 是否同时返回响应对象。
+
+    Returns:
+        网页源码，请求失败时为空字符串；with_response 为 True 时返回
+        (源码, 响应) 元组，请求失败时响应为 None。
+    """
     html = ""
     r = None
     try:
@@ -282,14 +385,29 @@ def get_html_by_requests(
 
 
 def get_json_by_requests(
-    url,
-    params=None,
-    headers=None,
-    data=None,
-    proxies={},
-    with_response=False,
-    cookies=None,
-):
+    url: str,
+    params: Mapping[str, Any] | None = None,
+    headers: Mapping[str, str] | None = None,
+    data: Mapping[str, Any] | str | bytes | None = None,
+    proxies: dict[str, str] = {},
+    with_response: bool = False,
+    cookies: dict[str, str] | RequestsCookieJar | None = None,
+) -> Any:  # noqa: ANN401 返回任意 JSON，with_response 时为元组
+    """请求接口并将响应解析为 JSON，有 data 时发 POST，否则发 GET。
+
+    Args:
+        url: 接口地址。
+        params: 查询参数。
+        headers: 请求头。
+        data: POST 请求体。
+        proxies: 代理。
+        with_response: 是否同时返回响应对象。
+        cookies: cookie。
+
+    Returns:
+        解析后的 JSON，请求或解析失败时为空字典；with_response 为 True 时
+        返回 (JSON, 响应) 元组，请求失败时响应为 None。
+    """
     json = {}
     response = None
     try:
@@ -325,19 +443,30 @@ def get_json_by_requests(
     return json
 
 
-def get_cookies(response):
+def get_cookies(response: requests.Response) -> dict[str, str | None]:
+    """从响应中提取 cookie 字典。
+
+    Args:
+        response: requests 响应对象。
+
+    Returns:
+        cookie 字典，没有值的 cookie 对应 None。
+    """
     return requests.utils.dict_from_cookiejar(response.cookies)
 
 
-def get_cookies_from_str(cookie_str):
-    """>>> get_cookies_from_str("key=value; key2=value2; key3=; key4=; ")
-    {'key': 'value', 'key2': 'value2', 'key3': '', 'key4': ''}
+def get_cookies_from_str(cookie_str: str) -> dict[str, str]:
+    """将 cookie 字符串解析为字典。
 
     Args:
-        cookie_str: key=value; key2=value2; key3=; key4=
+        cookie_str: 形如 ``key=value; key2=value2; key3=; key4=`` 的字符串。
 
     Returns:
+        cookie 字典。
 
+    Examples:
+        >>> get_cookies_from_str("key=value; key2=value2; key3=; key4=; ")
+        {'key': 'value', 'key2': 'value2', 'key3': '', 'key4': ''}
     """
     cookies = {}
     for cookie in cookie_str.split(";"):
@@ -352,15 +481,17 @@ def get_cookies_from_str(cookie_str):
     return cookies
 
 
-def get_cookies_jar(cookies):
-    """@summary: 适用于selenium生成的cookies转requests的cookies
-    requests.get(xxx, cookies=jar)
+def get_cookies_jar(cookies: Iterable[Mapping[str, Any]]) -> RequestsCookieJar:
+    """将 selenium 生成的 cookie 列表转为 requests 的 cookie jar。
+
+    用法如 ``requests.get(xxx, cookies=jar)``，
     参考：https://www.cnblogs.com/small-bud/p/9064674.html
 
-    ---------
-    @param cookies: [{},{}]
-    ---------
-    @result: cookie jar
+    Args:
+        cookies: selenium 的 cookie 列表，每项包含 name 与 value。
+
+    Returns:
+        cookie jar。
     """
     cookie_jar = RequestsCookieJar()
     for cookie in cookies:
@@ -369,15 +500,19 @@ def get_cookies_jar(cookies):
     return cookie_jar
 
 
-def get_cookies_from_selenium_cookie(cookies):
-    """@summary: 适用于selenium生成的cookies转requests的cookies
-    requests.get(xxx, cookies=jar)
+def get_cookies_from_selenium_cookie(
+    cookies: Iterable[Mapping[str, Any]],
+) -> dict[str, Any]:
+    """将 selenium 生成的 cookie 列表转为 cookie 字典。
+
     参考：https://www.cnblogs.com/small-bud/p/9064674.html
 
-    ---------
-    @param cookies: [{},{}]
-    ---------
-    @result: cookie jar
+    Args:
+        cookies: selenium 的 cookie 列表，每项包含 name 与 value，
+            name 为空的项会被忽略。
+
+    Returns:
+        cookie 字典。
     """
     cookie_dict = {}
     for cookie in cookies:
@@ -387,7 +522,15 @@ def get_cookies_from_selenium_cookie(cookies):
     return cookie_dict
 
 
-def cookiesjar2str(cookies):
+def cookiesjar2str(cookies: RequestsCookieJar) -> str:
+    """将 cookie jar 转为 cookie 字符串。
+
+    Args:
+        cookies: cookie jar。
+
+    Returns:
+        形如 ``key=value; key2=value2; `` 的字符串。
+    """
     str_cookie = ""
     for k, v in requests.utils.dict_from_cookiejar(cookies).items():
         str_cookie += k
@@ -397,7 +540,15 @@ def cookiesjar2str(cookies):
     return str_cookie
 
 
-def cookies2str(cookies):
+def cookies2str(cookies: Mapping[str, str]) -> str:
+    """将 cookie 字典转为 cookie 字符串。
+
+    Args:
+        cookies: cookie 字典。
+
+    Returns:
+        形如 ``key=value; key2=value2; `` 的字符串。
+    """
     str_cookie = ""
     for k, v in cookies.items():
         str_cookie += k
@@ -408,8 +559,8 @@ def cookies2str(cookies):
 
 
 def get_urls(
-    html,
-    stop_urls=(
+    html: str,
+    stop_urls: str | Sequence[str] | None = (
         "javascript",
         "+",
         ".css",
@@ -424,7 +575,16 @@ def get_urls(
         ".flv",
         ".mp4",
     ),
-):
+) -> list[str]:
+    """提取网页中 a 标签的链接，按出现顺序去重。
+
+    Args:
+        html: 网页源码。
+        stop_urls: 包含任一片段即被过滤的链接片段，为空时不过滤。
+
+    Returns:
+        链接列表。
+    """
     # 不匹配javascript、 +、 # 这样的url
     regex = r'<a.*?href.*?=.*?["|\'](.*?)["|\']'
 
@@ -444,18 +604,29 @@ def get_urls(
     return urls
 
 
-def get_full_url(root_url, sub_url):
-    """@summary: 得到完整的ur
-    ---------
-    @param root_url: 根url （网页的url）
-    @param sub_url:  子url （带有相对路径的 可以拼接成完整的）
-    ---------
-    @result: 返回完整的url
+def get_full_url(root_url: str, sub_url: str) -> str:
+    """将相对路径拼接为完整的 url。
+
+    Args:
+        root_url: 根 url，即网页的 url。
+        sub_url: 子 url，可以是相对路径。
+
+    Returns:
+        完整的 url。
     """
     return urljoin(root_url, sub_url)
 
 
-def joint_url(url, params):
+def joint_url(url: str, params: Mapping[str, Any] | None) -> str:
+    """将参数编码后拼接到 url 上。
+
+    Args:
+        url: 原 url，已含参数时用 ``&`` 连接。
+        params: 参数字典，为空时原样返回 url。
+
+    Returns:
+        拼接后的 url。
+    """
     # param_str = "?"
     # for key, value in params.items():
     #     value = isinstance(value, str) and value or str(value)
@@ -471,18 +642,42 @@ def joint_url(url, params):
     return url + separator + params
 
 
-def canonicalize_url(url):
-    """Url 归一化 会参数排序 及去掉锚点"""
+def canonicalize_url(url: str) -> str:
+    """Url 归一化，会对参数排序并去掉锚点。
+
+    Args:
+        url: 原 url。
+
+    Returns:
+        归一化后的 url。
+    """
     return _canonicalize_url(url)
 
 
-def get_url_md5(url):
+def get_url_md5(url: str) -> str:
+    """计算归一化后 url 的 md5，http 与 https 视为相同。
+
+    Args:
+        url: 原 url。
+
+    Returns:
+        32 位 md5 字符串。
+    """
     url = canonicalize_url(url)
     url = re.sub("^http://", "https://", url)
     return get_md5(url)
 
 
-def fit_url(urls, identis):
+def fit_url(urls: Iterable[str], identis: str | Iterable[str]) -> list[str]:
+    """筛选包含任一标识的 url，结果去重且不保证顺序。
+
+    Args:
+        urls: 待筛选的 url。
+        identis: 标识或标识列表。
+
+    Returns:
+        符合条件的 url 列表。
+    """
     identis = (isinstance(identis, str) and [identis]) or identis
     fit_urls = []
     for link in urls:
@@ -492,7 +687,16 @@ def fit_url(urls, identis):
     return list(set(fit_urls))
 
 
-def get_param(url, key):
+def get_param(url: str, key: str) -> str | None:
+    """取 url 中指定参数的原始值，不做解码。
+
+    Args:
+        url: url。
+        key: 参数名。
+
+    Returns:
+        参数值，参数不存在时返回 None。
+    """
     pattern = r"(?:[?&])" + re.escape(key) + r"=([^&]+)"
     match = re.search(pattern, url)
     if match:
@@ -500,9 +704,18 @@ def get_param(url, key):
     return None
 
 
-def get_all_params(url):
-    """>>> get_all_params("https://www.baidu.com/s?wd=feapder")
-    {'wd': 'feapder'}
+def get_all_params(url: str) -> dict[str, str]:
+    """解析 url 中的全部参数，参数值会被解码。
+
+    Args:
+        url: url，也可以只有参数部分。
+
+    Returns:
+        参数字典，没有值的参数对应空字符串。
+
+    Examples:
+        >>> get_all_params("https://www.baidu.com/s?wd=feapder")
+        {'wd': 'feapder'}
     """
     params_json = {}
     params = url.split("?", 1)[-1].split("&")
@@ -516,23 +729,28 @@ def get_all_params(url):
     return params_json
 
 
-def parse_url_params(url):
-    """解析url参数
-    :param url:
-    :return:
+def parse_url_params(url: str) -> tuple[str, dict[str, str]]:
+    """解析 url 参数。
 
-    >>> parse_url_params("https://www.baidu.com/s?wd=%E4%BD%A0%E5%A5%BD")
-    ('https://www.baidu.com/s', {'wd': '你好'})
-    >>> parse_url_params("wd=%E4%BD%A0%E5%A5%BD")
-    ('', {'wd': '你好'})
-    >>> parse_url_params("https://www.baidu.com/s?wd=%E4%BD%A0%E5%A5%BD&pn=10")
-    ('https://www.baidu.com/s', {'wd': '你好', 'pn': '10'})
-    >>> parse_url_params("wd=%E4%BD%A0%E5%A5%BD&pn=10")
-    ('', {'wd': '你好', 'pn': '10'})
-    >>> parse_url_params("https://www.baidu.com")
-    ('https://www.baidu.com', {})
-    >>> parse_url_params("https://www.spidertools.cn/#/")
-    ('https://www.spidertools.cn/#/', {})
+    Args:
+        url: url，也可以只有参数部分。
+
+    Returns:
+        (不含参数的 url, 参数字典) 元组。
+
+    Examples:
+        >>> parse_url_params("https://www.baidu.com/s?wd=%E4%BD%A0%E5%A5%BD")
+        ('https://www.baidu.com/s', {'wd': '你好'})
+        >>> parse_url_params("wd=%E4%BD%A0%E5%A5%BD")
+        ('', {'wd': '你好'})
+        >>> parse_url_params("https://www.baidu.com/s?wd=%E4%BD%A0%E5%A5%BD&pn=10")
+        ('https://www.baidu.com/s', {'wd': '你好', 'pn': '10'})
+        >>> parse_url_params("wd=%E4%BD%A0%E5%A5%BD&pn=10")
+        ('', {'wd': '你好', 'pn': '10'})
+        >>> parse_url_params("https://www.baidu.com")
+        ('https://www.baidu.com', {})
+        >>> parse_url_params("https://www.spidertools.cn/#/")
+        ('https://www.spidertools.cn/#/', {})
     """
     root_url = ""
     params = {}
@@ -575,7 +793,9 @@ _SIGNATURE_QUERY_PARAM_PATTERNS = frozenset(
 )
 
 
-def _build_query_matchers(patterns):
+def _build_query_matchers(
+    patterns: Iterable[object] | None,
+) -> tuple[set[str], tuple[str, ...]]:
     exact_names = set()
     prefix_set = set()
 
@@ -595,7 +815,9 @@ def _build_query_matchers(patterns):
     return exact_names, tuple(prefix_set)
 
 
-def _match_query_name(name, exact_names, prefix_names):
+def _match_query_name(
+    name: object, exact_names: Container[str], prefix_names: Iterable[str]
+) -> bool:
     normalized = str(name).strip().lower()
     if normalized in exact_names:
         return True
@@ -603,33 +825,49 @@ def _match_query_name(name, exact_names, prefix_names):
     return any(normalized.startswith(prefix) for prefix in prefix_names)
 
 
-def normalize_url(url, strip_params=None, only_path=False):
-    """标准化 URL 用于去重，剥离签名等会变动的 query 参数，并复用 canonicalize_url 的排序/去锚点语义。
+def normalize_url(
+    url: str | None,
+    strip_params: Iterable[str] | None = None,
+    only_path: bool = False,
+) -> str | None:
+    """标准化 URL 用于去重，剥离签名等会变动的 query 参数。
 
-    主要用于 FileSpider.dedup_key 重写场景：URL 带签名/时间戳时，原始 URL 不稳定，
-    会导致跨任务/任务内去重失效。归一化后可恢复去重命中率。
-
-    @param url: 原始 URL
-    @param strip_params: 要剥离的 query 参数集合/列表。支持大小写无关的精确匹配与前缀匹配。
-        - 精确匹配：如 "Signature"
-        - 前缀通配：以 `*` 结尾，如 {"X-Amz-*", "q-sign*"} 表示匹配该前缀下的所有参数
-        - 全部剥离：传 {"*"} 等同剥光全部 query 参数（前缀通配的自然延伸）
-        - None 时使用内置保守云厂商签名字段集合（不含 token/sign/timestamp 等可能为业务字段的通用名）
-    @param only_path: True 时仅保留 scheme://netloc/path，丢弃全部 query 与 fragment
-    @return: str - 归一化后的 URL
+    复用 canonicalize_url 的排序与去锚点语义。主要用于 FileSpider.dedup_key
+    重写场景：URL 带签名或时间戳时，原始 URL 不稳定，会导致跨任务或任务内
+    去重失效，归一化后可恢复去重命中率。
 
     行为说明：
-    - **fragment 一律丢弃**（fragment 不参与服务端请求，与 canonicalize_url 行为一致）
-    - **query 参数会按字母序重排**（canonicalize_url 行为，保证同语义不同顺序的 URL 得到同一 key）
-    - **path 部分大小写敏感、不会归一化**（保留服务端可能的大小写区分）
 
-    >>> normalize_url("https://oss.example.com/img/a.jpg?Expires=1&Signature=x&OSSAccessKeyId=y")
-    'https://oss.example.com/img/a.jpg'
-    >>> normalize_url("https://bucket.s3.amazonaws.com/a.jpg?page=2&biz=1&X-Amz-Signature=abc")
-    'https://bucket.s3.amazonaws.com/a.jpg?biz=1&page=2'
-    >>> normalize_url("https://oss.example.com/img/a.jpg?biz=1&t=123", only_path=True)
-    'https://oss.example.com/img/a.jpg'
-    """
+    - fragment 一律丢弃（fragment 不参与服务端请求，与 canonicalize_url 一致）。
+    - query 参数会按字母序重排（canonicalize_url 行为，保证同语义不同顺序的
+      URL 得到同一 key）。
+    - path 部分大小写敏感、不会归一化（保留服务端可能的大小写区分）。
+
+    Args:
+        url: 原始 URL，为空时原样返回。
+        strip_params: 要剥离的 query 参数集合或列表，支持大小写无关的精确
+            匹配与前缀匹配：
+
+            - 精确匹配：如 "Signature"。
+            - 前缀通配：以 ``*`` 结尾，如 {"X-Amz-*", "q-sign*"} 表示匹配该
+              前缀下的所有参数。
+            - 全部剥离：传 {"*"} 等同剥光全部 query 参数。
+            - None 时使用内置的保守云厂商签名字段集合（不含 token、sign、
+              timestamp 等可能为业务字段的通用名）。
+        only_path: 为 True 时仅保留 scheme://netloc/path，丢弃全部 query
+            与 fragment。
+
+    Returns:
+        归一化后的 URL。
+
+    Examples:
+        >>> normalize_url("https://oss.example.com/img/a.jpg?Expires=1&Signature=x&OSSAccessKeyId=y")
+        'https://oss.example.com/img/a.jpg'
+        >>> normalize_url("https://bucket.s3.amazonaws.com/a.jpg?page=2&biz=1&X-Amz-Signature=abc")
+        'https://bucket.s3.amazonaws.com/a.jpg?biz=1&page=2'
+        >>> normalize_url("https://oss.example.com/img/a.jpg?biz=1&t=123", only_path=True)
+        'https://oss.example.com/img/a.jpg'
+    """  # noqa: E501 doctest 示例需保持完整的单行 URL
     if not url:
         return url
 
@@ -665,26 +903,29 @@ def normalize_url(url, strip_params=None, only_path=False):
     return canonicalize_url(normalized_url)
 
 
-def urlencode(params):
-    """字典类型的参数转为字符串
-    @param params:
-    {
-        'a': 1,
-        'b': 2
-    }
-    @return: a=1&b=2
+def urlencode(params: Mapping[str, Any] | Sequence[tuple[str, Any]]) -> str:
+    """将字典类型的参数转为查询字符串。
+
+    Args:
+        params: 参数，如 ``{'a': 1, 'b': 2}``。
+
+    Returns:
+        查询字符串，如 ``a=1&b=2``。
     """
     return urllib.parse.urlencode(params)
 
 
-def urldecode(url):
-    """将字符串类型的参数转为json
-    @param url: xxx?a=1&b=2
-    @return:
-    {
-        'a': 1,
-        'b': 2
-    }
+def urldecode(url: str) -> dict[str, str]:
+    """将 url 中的参数解析为字典，参数值会被解码。
+
+    Args:
+        url: url，如 ``xxx?a=1&b=2``。
+
+    Returns:
+        参数字典，如 ``{'a': '1', 'b': '2'}``。
+
+    Raises:
+        ValueError: 存在没有 ``=`` 的参数。
     """
     params_json = {}
     params = url.split("?")[-1].split("&")
@@ -695,41 +936,73 @@ def urldecode(url):
     return params_json
 
 
-def unquote_url(url, encoding="utf-8"):
-    """@summary: 将url解码
-    ---------
-    @param url:
-    ---------
-    @result:
+def unquote_url(url: str, encoding: str = "utf-8") -> str:
+    """将 url 解码。
+
+    Args:
+        url: 待解码的 url。
+        encoding: 编码。
+
+    Returns:
+        解码后的 url。
     """
     return urllib.parse.unquote(url, encoding=encoding)
 
 
-def quote_url(url, encoding="utf-8"):
-    """@summary: 将url编码 编码意思http://www.w3school.com.cn/tags/html_ref_urlencode.html
-    ---------
-    @param url:
-    ---------
-    @result:
+def quote_url(url: str, encoding: str = "utf-8") -> str:
+    """将 url 编码，保留 url 中的保留字符。
+
+    编码规则参考 http://www.w3school.com.cn/tags/html_ref_urlencode.html
+
+    Args:
+        url: 待编码的 url。
+        encoding: 编码。
+
+    Returns:
+        编码后的 url。
     """
     return urllib.parse.quote(url, safe="%;/?:@&=+$,", encoding=encoding)
 
 
-def quote_chinese_word(text, encoding="utf-8"):
-    def quote_chinese_word_func(text):
+def quote_chinese_word(text: str, encoding: str = "utf-8") -> str:
+    """只对文本中的中文做 url 编码。
+
+    Args:
+        text: 文本。
+        encoding: 编码。
+
+    Returns:
+        编码后的文本。
+    """
+
+    def quote_chinese_word_func(text: re.Match[str]) -> str:
         chinese_word = text.group(0)
         return urllib.parse.quote(chinese_word, encoding=encoding)
 
     return re.sub("([\u4e00-\u9fa5]+)", quote_chinese_word_func, text, flags=re.S)
 
 
-def unescape(str):
-    """反转译"""
+def unescape(str: str) -> str:
+    """反转义 html 实体。
+
+    Args:
+        str: 待反转义的文本。
+
+    Returns:
+        反转义后的文本。
+    """
     return html.unescape(str)
 
 
-def excape(str):
-    """转译"""
+def excape(str: str) -> str:
+    """转义 html 特殊字符。
+
+    Args:
+        str: 待转义的文本。
+
+    Returns:
+        转义后的文本。
+    """
     return html.escape(str)
 
 
@@ -737,7 +1010,27 @@ _regexs = {}
 
 
 # @log_function_time
-def get_info(html, regexs, allow_repeat=True, fetch_one=False, split=None):
+def get_info(
+    html: str,
+    regexs: str | Iterable[str],
+    allow_repeat: bool = True,
+    fetch_one: bool = False,
+    split: str | None = None,
+) -> Any:  # noqa: ANN401 返回值类型取决于 fetch_one 与 split
+    """按正则提取信息，依次尝试各正则，使用第一个匹配到结果的正则。
+
+    Args:
+        html: 待匹配的文本。
+        regexs: 正则或正则列表，空字符串会被跳过。
+        allow_repeat: 是否允许结果重复，为 False 时按出现顺序去重。
+        fetch_one: 是否只取第一个匹配。
+        split: 不为空时用其连接结果并返回字符串。
+
+    Returns:
+        fetch_one 为 True 时，只有一个分组返回该分组的字符串，多个分组返回
+        元组，未匹配返回空字符串；否则返回 findall 的结果列表，指定 split
+        时返回连接后的字符串。
+    """
     regexs = (isinstance(regexs, str) and [regexs]) or regexs
 
     infos = []
@@ -768,11 +1061,15 @@ def get_info(html, regexs, allow_repeat=True, fetch_one=False, split=None):
     return split.join(infos) if split else infos
 
 
-def table_json(table, save_one_blank=True):
-    """将表格转为json 适应于 key：value 在一行类的表格
-    @param table: 使用selector封装后的具有xpath的selector
-    @param save_one_blank: 保留一个空白符
-    @return:
+def table_json(table: Selector, save_one_blank: bool = True) -> dict[str, str]:
+    """将表格转为字典，适用于 key、value 在同一行交替排列的表格。
+
+    Args:
+        table: 使用 Selector 封装后的表格。
+        save_one_blank: 是否把连续空格压缩为一个，为 False 时删除空格。
+
+    Returns:
+        表格数据字典，key 为空的项会被忽略。
     """
     data = {}
 
@@ -795,10 +1092,14 @@ def table_json(table, save_one_blank=True):
     return data
 
 
-def get_table_row_data(table):
-    """获取表格里每一行数据
-    @param table: 使用selector封装后的具有xpath的selector
-    @return: [[],[]..]
+def get_table_row_data(table: Selector) -> list[list[str]]:
+    """获取表格里每一行的数据。
+
+    Args:
+        table: 使用 Selector 封装后的表格。
+
+    Returns:
+        每行单元格文本组成的二维列表。
     """
     datas = []
     rows = table.xpath(".//tr")
@@ -813,11 +1114,17 @@ def get_table_row_data(table):
     return datas
 
 
-def rows2json(rows, keys=None):
-    """将行数据转为json
-    @param rows: 每一行的数据
-    @param keys: json的key，空时将rows的第一行作为key
-    @return:
+def rows2json(
+    rows: Sequence[Sequence[Any]], keys: Sequence[Any] | None = None
+) -> list[dict[Any, Any]]:
+    """将行数据转为字典列表。
+
+    Args:
+        rows: 每一行的数据。
+        keys: 字典的 key，为空时将 rows 的第一行作为 key。
+
+    Returns:
+        每行数据对应的字典列表。
     """
     data_start_pos = 0 if keys else 1
     datas = []
@@ -828,10 +1135,14 @@ def rows2json(rows, keys=None):
     return datas
 
 
-def get_form_data(form):
-    """提取form中提交的数据
-    :param form: 使用selector封装后的具有xpath的selector
-    :return:
+def get_form_data(form: Selector) -> dict[str, str | None]:
+    """提取 form 中 input 提交的数据。
+
+    Args:
+        form: 使用 Selector 封装后的 form。
+
+    Returns:
+        name 到 value 的字典，没有 name 的 input 会被忽略。
     """
     data = {}
     inputs = form.xpath(".//input")
@@ -844,22 +1155,51 @@ def get_form_data(form):
     return data
 
 
-def get_domain(url):
+def get_domain(url: str) -> str:
+    """获取 url 的域名（含端口）。
+
+    Args:
+        url: url。
+
+    Returns:
+        域名，url 不含协议时为空字符串。
+    """
     return urllib.parse.urlparse(url).netloc
 
 
-def get_index_url(url):
+def get_index_url(url: str) -> str:
+    """获取 url 的首页地址，即协议加域名。
+
+    Args:
+        url: url。
+
+    Returns:
+        首页地址。
+    """
     return "/".join(url.split("/")[:3])
 
 
-def get_ip(domain):
+def get_ip(domain: str) -> str | int:
+    """解析域名对应的 IP。
+
+    Args:
+        domain: 域名。
+
+    Returns:
+        第一个解析结果的 IP，IPv4 与 IPv6 下为字符串。
+    """
     return socket.getaddrinfo(domain, "http")[0][4][0]
 
 
-def get_localhost_ip():
-    """利用 UDP 协议来实现的，生成一个UDP包，把自己的 IP 放如到 UDP 协议头中，然后从UDP包中获取本机的IP。
-    这个方法并不会真实的向外部发包，所以用抓包工具是看不到的
-    :return:
+def get_localhost_ip() -> str:
+    """获取本机 IP。
+
+    利用 UDP 协议实现：生成一个 UDP 包，把自己的 IP 放入 UDP 协议头中，
+    然后从 UDP 包中获取本机的 IP。这个方法并不会真实地向外部发包，所以
+    用抓包工具是看不到的。
+
+    Returns:
+        本机 IP，获取失败时为空字符串。
     """
     s = None
     try:
@@ -875,17 +1215,30 @@ def get_localhost_ip():
     return ip
 
 
-def ip_to_num(ip):
+def ip_to_num(ip: str) -> int:
+    """将 IPv4 地址转为整数。
+
+    Args:
+        ip: IPv4 地址。
+
+    Returns:
+        对应的整数。
+    """
     import struct
 
     return socket.ntohl(struct.unpack("I", socket.inet_aton(str(ip)))[0])
 
 
-def is_valid_proxy(proxy, check_url=None):
-    """检验代理是否有效
-    @param proxy: xxx.xxx.xxx:xxx
-    @param check_url: 利用目标网站检查，目标网站url。默认为None， 使用代理服务器的socket检查, 但不能排除Connection closed by foreign host
-    @return: True / False
+def is_valid_proxy(proxy: str, check_url: str | None = None) -> bool:
+    """检验代理是否有效。
+
+    Args:
+        proxy: 代理地址，如 ``xxx.xxx.xxx:xxx``。
+        check_url: 用于检查的目标网站 url。为 None 时用 socket 连接代理
+            服务器检查，但不能排除 Connection closed by foreign host。
+
+    Returns:
+        代理是否有效。
     """
     is_valid = False
 
@@ -925,15 +1278,28 @@ def is_valid_proxy(proxy, check_url=None):
     return is_valid
 
 
-def is_valid_url(url):
-    """验证url是否合法
-    :param url:
-    :return:
+def is_valid_url(url: str) -> bool:
+    """验证 url 是否合法，支持 http、https 与 ftp。
+
+    Args:
+        url: url。
+
+    Returns:
+        url 是否合法。
     """
     return bool(re.match(r"(^https?:/{2}\w.+$)|(ftp://)", url))
 
 
-def get_text(soup, *args):
+def get_text(soup: Any, *args: Any) -> str:  # noqa: ANN401 任意带 get_text 方法的对象
+    """调用对象的 get_text 方法获取文本。
+
+    Args:
+        soup: 带 get_text 方法的对象，如 BeautifulSoup。
+        *args: 未使用，保留以兼容旧调用。
+
+    Returns:
+        文本，出错时为空字符串。
+    """
     try:
         return soup.get_text()
     except Exception as e:
@@ -941,13 +1307,22 @@ def get_text(soup, *args):
         return ""
 
 
-def del_html_tag(content, save_line_break=True, save_p=False, save_img=False):
-    """删除html标签
-    @param content: html内容
-    @param save_p: 保留p标签
-    @param save_img: 保留图片标签
-    @param save_line_break: 保留\n换行
-    @return:
+def del_html_tag(
+    content: str | None,
+    save_line_break: bool = True,
+    save_p: bool = False,
+    save_img: bool = False,
+) -> str | None:
+    """删除 html 标签，同时删除 js、css、注释与 html 实体。
+
+    Args:
+        content: html 内容，为空时原样返回。
+        save_line_break: 是否保留换行，为 True 时 p 标签的结束标签会转为换行。
+        save_p: 是否保留 p 标签。
+        save_img: 是否保留 img 标签。
+
+    Returns:
+        删除标签后的文本。
     """
     if not content:
         return content
@@ -982,42 +1357,84 @@ def del_html_tag(content, save_line_break=True, save_p=False, save_img=False):
     return content.strip()
 
 
-def del_html_js_css(content):
+def del_html_js_css(content: str) -> str:
+    """删除 html 中的 js、css 与注释。
+
+    Args:
+        content: html 内容。
+
+    Returns:
+        删除后的 html。
+    """
     content = replace_str(content, "(?i)<script(.|\n)*?</script>")  # (?)忽略大小写
     content = replace_str(content, "(?i)<style(.|\n)*?</style>")
     return replace_str(content, "<!--(.|\n)*?-->")
 
 
-def is_have_chinese(content):
+def is_have_chinese(content: str) -> bool:
+    """判断文本是否包含中文。
+
+    Args:
+        content: 文本。
+
+    Returns:
+        是否包含中文。
+    """
     regex = "[\u4e00-\u9fa5]+"
     chinese_word = get_info(content, regex)
     return (chinese_word and True) or False
 
 
-def is_have_english(content):
+def is_have_english(content: str) -> bool:
+    """判断文本是否包含英文字母。
+
+    Args:
+        content: 文本。
+
+    Returns:
+        是否包含英文字母。
+    """
     regex = "[a-zA-Z]+"
     english_words = get_info(content, regex)
     return (english_words and True) or False
 
 
-def get_chinese_word(content):
+def get_chinese_word(content: str) -> list[str]:
+    """提取文本中连续的中文片段。
+
+    Args:
+        content: 文本。
+
+    Returns:
+        中文片段列表。
+    """
     regex = "[\u4e00-\u9fa5]+"
     return get_info(content, regex)
 
 
-def get_english_words(content):
+def get_english_words(content: str) -> list[str] | str:
+    """提取文本中连续的英文字母片段。
+
+    Args:
+        content: 文本。
+
+    Returns:
+        英文片段列表，没有英文时返回空字符串。
+    """
     regex = "[a-zA-Z]+"
     english_words = get_info(content, regex)
     return english_words or ""
 
 
 ##################################################
-def get_json(json_str):
-    """@summary: 取json对象
-    ---------
-    @param json_str: json格式的字符串
-    ---------
-    @result: 返回json对象
+def get_json(json_str: str | None) -> Any:  # noqa: ANN401 返回任意 JSON 值
+    """将 json 字符串解析为对象，兼容单引号及 key 不带引号的写法。
+
+    Args:
+        json_str: json 格式的字符串。
+
+    Returns:
+        解析后的对象，json_str 为空或解析失败时为空字典。
     """
     try:
         return json.loads(json_str) if json_str else {}
@@ -1046,10 +1463,18 @@ def get_json(json_str):
         return {}
 
 
-def jsonp2json(jsonp):
-    """将jsonp转为json
-    @param jsonp: jQuery172013600082560040794_1553230569815({})
-    @return:
+def jsonp2json(jsonp: str) -> Any:  # noqa: ANN401 返回任意 JSON 值
+    """将 jsonp 转为 json 对象。
+
+    Args:
+        jsonp: jsonp 字符串，如
+            ``jQuery172013600082560040794_1553230569815({})``。
+
+    Returns:
+        解析后的对象。
+
+    Raises:
+        ValueError: 输入不是合法的 jsonp。
     """
     try:
         return json.loads(re.match(".*?({.*}).*", jsonp, re.S).group(1))
@@ -1057,12 +1482,20 @@ def jsonp2json(jsonp):
         raise ValueError("Invalid Input")
 
 
-def dumps_json(data, indent=4, sort_keys=False):
-    """@summary: 格式化json 用于打印
-    ---------
-    @param data: json格式的字符串或json对象
-    ---------
-    @result: 格式化后的字符串
+def dumps_json(
+    data: Any,  # noqa: ANN401 任意可序列化对象或 json 字符串
+    indent: int | None = 4,
+    sort_keys: bool = False,
+) -> str:
+    """格式化 json，用于打印。
+
+    Args:
+        data: json 格式的字符串或 json 对象。
+        indent: 缩进空格数，为 None 时不换行。
+        sort_keys: 是否按 key 排序。
+
+    Returns:
+        格式化后的字符串，无法序列化为 json 时使用 pformat 的结果。
     """
     try:
         if isinstance(data, str):
@@ -1083,13 +1516,16 @@ def dumps_json(data, indent=4, sort_keys=False):
     return data
 
 
-def get_json_value(json_object, key):
-    """@summary:
-    ---------
-    @param json_object: json对象或json格式的字符串
-    @param key: 建值 如果在多个层级目录下 可写 key1.key2  如{'key1':{'key2':3}}
-    ---------
-    @result: 返回对应的值，如果没有，返回''
+def get_json_value(json_object: Any, key: str) -> Any:  # noqa: ANN401 任意 JSON 值
+    """按 key 路径取 json 中的值。
+
+    Args:
+        json_object: json 对象或 json 格式的字符串。
+        key: 键名，多层级时用点号连接，如 ``key1.key2`` 可取
+            ``{'key1': {'key2': 3}}`` 中的 3。
+
+    Returns:
+        对应的值，取不到时返回空字符串。
     """
     current_key = ""
     value = ""
@@ -1110,14 +1546,18 @@ def get_json_value(json_object, key):
     return get_json_value(value, key)
 
 
-def get_all_keys(datas, depth=None, current_depth=0):
-    """@summary: 获取json李所有的key
-    ---------
-    @param datas: dict / list
-    @param depth: 字典key的层级 默认不限制层级 层级从1开始
-    @param current_depth: 字典key的当前层级 不用传参
-    ---------
-    @result: 返回json所有的key
+def get_all_keys(
+    datas: object, depth: int | None = None, current_depth: int = 0
+) -> list[Any]:
+    """递归获取 json 中所有字典的 key。
+
+    Args:
+        datas: dict 或 list，其他类型返回空列表。
+        depth: 字典 key 的层级，默认不限制，层级从 1 开始。
+        current_depth: 当前层级，递归内部使用，调用时无需传参。
+
+    Returns:
+        所有 key 组成的列表。
     """
     keys = []
     if depth and current_depth >= depth:
@@ -1135,42 +1575,71 @@ def get_all_keys(datas, depth=None, current_depth=0):
     return keys
 
 
-def to_chinese(unicode_str):
+def to_chinese(unicode_str: str) -> str:
+    r"""将 unicode 转义字符串转为中文。
+
+    Args:
+        unicode_str: 形如 ``\u4f60\u597d`` 的转义字符串。
+
+    Returns:
+        转换后的文本。
+    """
     format_str = json.loads(f'{{"chinese":"{unicode_str}"}}')
     return format_str["chinese"]
 
 
 ##################################################
-def replace_str(source_str, regex, replace_str=""):
-    """@summary: 替换字符串
-    ---------
-    @param source_str: 原字符串
-    @param regex: 正则
-    @param replace_str: 用什么来替换 默认为''
-    ---------
-    @result: 返回替换后的字符串
+def replace_str(source_str: str, regex: str, replace_str: str = "") -> str:
+    """按正则替换字符串。
+
+    Args:
+        source_str: 原字符串。
+        regex: 正则。
+        replace_str: 替换成的内容，默认为空字符串。
+
+    Returns:
+        替换后的字符串。
     """
     str_info = re.compile(regex)
     return str_info.sub(replace_str, source_str)
 
 
-def del_redundant_blank_character(text):
-    """删除冗余的空白符， 只保留一个
-    :param text:
-    :return:
+def del_redundant_blank_character(text: str) -> str:
+    """将连续的空白符替换为一个空格。
+
+    Args:
+        text: 文本。
+
+    Returns:
+        处理后的文本。
     """
     return re.sub(r"\s+", " ", text)
 
 
 ##################################################
-def get_conf_value(config_file, section, key):
+def get_conf_value(config_file: str, section: str, key: str) -> str:
+    """读取 ini 配置文件中的值。
+
+    Args:
+        config_file: 配置文件路径，按 utf-8 读取。
+        section: 节名。
+        key: 键名。
+
+    Returns:
+        配置值。
+    """
     cp = configparser.ConfigParser(allow_no_value=True)
     with codecs.open(config_file, "r", encoding="utf-8") as f:
         cp.read_file(f)
     return cp.get(section, key)
 
 
-def mkdir(path):
+def mkdir(path: str) -> None:
+    """创建目录，已存在或创建失败时忽略。
+
+    Args:
+        path: 目录路径。
+    """
     try:
         if not os.path.exists(path):
             os.makedirs(path)
@@ -1178,14 +1647,19 @@ def mkdir(path):
         pass
 
 
-def get_cache_path(filename, root_dir=None, local=False):
-    """Args:
-        filename:
-        root_dir:
-        local: 是否存储到当前目录
+def get_cache_path(
+    filename: str, root_dir: str | None = None, local: bool = False
+) -> str:
+    """获取缓存文件路径，并确保其所在目录存在。
+
+    Args:
+        filename: 缓存文件名，可包含子目录。
+        root_dir: 缓存根目录，为 None 时由 local 决定。
+        local: 是否存储到当前脚本目录下的 .cache，否则存储到
+            ``~/.feapder/cache``。
 
     Returns:
-
+        缓存文件路径。
     """
     if root_dir is None:
         if local:
@@ -1197,14 +1671,16 @@ def get_cache_path(filename, root_dir=None, local=False):
     return f"{root_dir}{os.sep}{filename}"
 
 
-def write_file(filename, content, mode="w", encoding="utf-8"):
-    """@summary: 写文件
-    ---------
-    @param filename: 文件名（有路径）
-    @param content: 内容
-    @param mode: 模式 w/w+ (覆盖/追加)
-    ---------
-    @result:
+def write_file(
+    filename: str, content: Iterable[str], mode: str = "w", encoding: str = "utf-8"
+) -> None:
+    """写文件，会自动创建文件所在目录。
+
+    Args:
+        filename: 文件名（含路径）。
+        content: 内容，字符串或字符串序列。
+        mode: 打开模式，如 w 覆盖、a 追加。
+        encoding: 编码。
     """
     directory = os.path.dirname(filename)
     mkdir(directory)
@@ -1212,13 +1688,18 @@ def write_file(filename, content, mode="w", encoding="utf-8"):
         file.writelines(content)
 
 
-def read_file(filename, readlines=False, encoding="utf-8"):
-    """@summary: 读文件
-    ---------
-    @param filename: 文件名（有路径）
-    @param readlines: 按行读取 （默认False）
-    ---------
-    @result: 按行读取返回List，否则返回字符串
+def read_file(
+    filename: str, readlines: bool = False, encoding: str = "utf-8"
+) -> str | list[str] | None:
+    """读文件。
+
+    Args:
+        filename: 文件名（含路径）。
+        readlines: 是否按行读取。
+        encoding: 编码。
+
+    Returns:
+        按行读取时返回行列表，否则返回字符串；读取失败时返回 None。
     """
     content = None
     try:
@@ -1230,12 +1711,23 @@ def read_file(filename, readlines=False, encoding="utf-8"):
     return content
 
 
-def get_oss_file_list(oss_handler, prefix, date_range_min, date_range_max=None):
-    """获取文件列表
-    @param prefix: 路径前缀 如 xxx/xxx
-    @param date_range_min: 时间范围 最小值 日期分隔符为/ 如 2019/03/01 或 2019/03/01/00/00/00
-    @param date_range_max: 时间范围 最大值 日期分隔符为/ 如 2019/03/01 或 2019/03/01/00/00/00
-    @return: 每个文件路径 如 html/xxx/xxx/2019/03/22/15/53/15/8ca8b9e4-4c77-11e9-9dee-acde48001122.json.snappy
+def get_oss_file_list(
+    oss_handler: Any,  # noqa: ANN401 oss2.Bucket 等提供 list(prefix=...) 的对象
+    prefix: str,
+    date_range_min: str,
+    date_range_max: str | None = None,
+) -> Iterator[str]:
+    """按日期范围逐个产出 OSS 中的文件路径。
+
+    Args:
+        oss_handler: OSS 操作对象，需提供 ``list(prefix=...)`` 方法。
+        prefix: 路径前缀，如 ``xxx/xxx``。
+        date_range_min: 时间范围最小值，日期分隔符为 /，如 ``2019/03/01``
+            或 ``2019/03/01/00/00/00``。
+        date_range_max: 时间范围最大值，格式同 date_range_min，默认与其相同。
+
+    Yields:
+        文件路径，如 ``html/xxx/2019/03/22/15/53/15/xxx.json.snappy``。
     """
     # 计算时间范围
     date_range_max = date_range_max or date_range_min
@@ -1262,7 +1754,15 @@ def get_oss_file_list(oss_handler, prefix, date_range_min, date_range_max=None):
             yield filename
 
 
-def is_html(url):
+def is_html(url: str) -> bool:
+    """请求 url 并根据 Content-Type 判断是否为网页。
+
+    Args:
+        url: url。
+
+    Returns:
+        是否为网页，url 为空或请求失败时为 False。
+    """
     if not url:
         return False
 
@@ -1275,37 +1775,49 @@ def is_html(url):
         return False
 
 
-def is_exist(file_path):
-    """@summary: 文件是否存在
-    ---------
-    @param file_path:
-    ---------
-    @result:
+def is_exist(file_path: str) -> bool:
+    """判断文件或目录是否存在。
+
+    Args:
+        file_path: 文件或目录路径。
+
+    Returns:
+        是否存在。
     """
     return os.path.exists(file_path)
 
 
-def download_file(url, file_path, *, call_func=None, proxies=None, data=None):
-    """下载文件，会自动创建文件存储目录
+def download_file(
+    url: str,
+    file_path: str,
+    *,
+    call_func: Callable[[], Any] | None = None,
+    proxies: dict[str, str] | None = None,
+    data: bytes | None = None,
+) -> int:
+    """下载文件，会自动创建文件存储目录。
+
     Args:
-        url: 地址
-        file_path: 文件存储地址
-        call_func: 下载成功的回调
-        proxies: 代理
-        data: 请求体
+        url: 地址。
+        file_path: 文件存储地址。
+        call_func: 下载成功的回调。
+        proxies: 代理。
+        data: 请求体。
 
     Returns:
-
+        下载成功返回 1，url 为空或下载失败返回 0。
     """
     directory = os.path.dirname(file_path)
     mkdir(directory)
 
     # 进度条
-    def progress_callfunc(blocknum, blocksize, totalsize):
-        """回调函数
-        @blocknum : 已经下载的数据块
-        @blocksize : 数据块的大小
-        @totalsize: 远程文件的大小
+    def progress_callfunc(blocknum: int, blocksize: int, totalsize: int) -> None:
+        """在标准输出打印下载进度。
+
+        Args:
+            blocknum: 已经下载的数据块数。
+            blocksize: 数据块的大小。
+            totalsize: 远程文件的大小。
         """
         percent = 100.0 * blocknum * blocksize / totalsize
         if percent > 100:
@@ -1336,13 +1848,25 @@ def download_file(url, file_path, *, call_func=None, proxies=None, data=None):
         return 0
 
 
-def get_file_list(path, ignore=[]):
+def get_file_list(path: str, ignore: Container[str] = []) -> list[str]:
+    """递归获取目录下的文件列表。
+
+    Args:
+        path: 目录路径，可用 ``*`` 指定文件后缀，如 ``/root/*.py``；
+            不是目录时返回只含该路径的列表。
+        ignore: 要忽略的文件名或目录名。
+
+    Returns:
+        文件路径列表。
+    """
     templist = path.split("*")
     path = templist[0]
     file_type = templist[1] if len(templist) >= 2 else ""
 
     # 递归遍历文件
-    def get_file_list_(path, file_type, ignore, all_file=[]):
+    def get_file_list_(
+        path: str, file_type: str, ignore: Container[str], all_file: list[str] = []
+    ) -> list[str]:
         file_list = os.listdir(path)
 
         for file_name in file_list:
@@ -1361,11 +1885,23 @@ def get_file_list(path, ignore=[]):
     return get_file_list_(path, file_type, ignore) if os.path.isdir(path) else [path]
 
 
-def rename_file(old_name, new_name):
+def rename_file(old_name: str, new_name: str) -> None:
+    """重命名文件。
+
+    Args:
+        old_name: 原文件路径。
+        new_name: 新文件路径。
+    """
     os.rename(old_name, new_name)
 
 
-def del_file(path, ignore=()):
+def del_file(path: str, ignore: Container[str] = ()) -> None:
+    """删除路径下的文件，删除失败时记录日志。
+
+    Args:
+        path: 文件或目录路径，规则同 get_file_list。
+        ignore: 要忽略的文件名或目录名。
+    """
     files = get_file_list(path, ignore)
     for file in files:
         try:
@@ -1383,12 +1919,14 @@ def del_file(path, ignore=()):
             pass
 
 
-def get_file_type(file_name):
-    """@summary: 取文件后缀名
-    ---------
-    @param file_name:
-    ---------
-    @result:
+def get_file_type(file_name: str) -> str | None:
+    """取文件后缀名。
+
+    Args:
+        file_name: 文件名。
+
+    Returns:
+        带点的后缀名，如 ``.py``，没有后缀时为空字符串；出错时返回 None。
     """
     try:
         return os.path.splitext(file_name)[1]
@@ -1396,12 +1934,14 @@ def get_file_type(file_name):
         log.exception(e)
 
 
-def get_file_path(file_path):
-    """@summary: 取文件路径
-    ---------
-    @param file_path: /root/a.py
-    ---------
-    @result: /root
+def get_file_path(file_path: str) -> str | None:
+    """取文件所在目录。
+
+    Args:
+        file_path: 文件路径，如 ``/root/a.py``。
+
+    Returns:
+        所在目录，如 ``/root``；出错时返回 None。
     """
     try:
         return os.path.split(file_path)[0]
@@ -1412,22 +1952,26 @@ def get_file_path(file_path):
 #############################################
 
 
-def exec_js(js_code):
-    """@summary: 执行js代码
-    ---------
-    @param js_code: js代码
-    ---------
-    @result: 返回执行结果
+def exec_js(js_code: str) -> Any:  # noqa: ANN401 js 执行结果可为任意类型
+    """执行 js 代码。
+
+    Args:
+        js_code: js 代码。
+
+    Returns:
+        执行结果。
     """
     return execjs.eval(js_code)
 
 
-def compile_js(js_func):
-    """@summary: 编译js函数
-    ---------
-    @param js_func:js函数
-    ---------
-    @result: 返回函数对象 调用 fun('js_funName', param1,param2)
+def compile_js(js_func: str) -> Callable[..., Any]:
+    """编译 js 函数。
+
+    Args:
+        js_func: js 函数代码。
+
+    Returns:
+        调用函数，用法如 ``fun('js_funName', param1, param2)``。
     """
     ctx = execjs.compile(js_func)
     return ctx.call
@@ -1436,25 +1980,34 @@ def compile_js(js_func):
 #############################################
 
 
-def date_to_timestamp(date, time_format="%Y-%m-%d %H:%M:%S"):
-    """@summary:
-    ---------
-    @param date:将"2011-09-28 10:00:00"时间格式转化为时间戳
-    @param format:时间格式
-    ---------
-    @result: 返回时间戳
+def date_to_timestamp(date: str, time_format: str = "%Y-%m-%d %H:%M:%S") -> int:
+    """将本地时间的日期字符串转为时间戳。
+
+    Args:
+        date: 日期字符串，如 ``2011-09-28 10:00:00``。
+        time_format: 日期格式。
+
+    Returns:
+        秒级时间戳。
     """
     timestamp = time.mktime(time.strptime(date, time_format))
     return int(timestamp)
 
 
-def timestamp_to_date(timestamp, time_format="%Y-%m-%d %H:%M:%S"):
-    """@summary:
-    ---------
-    @param timestamp: 将时间戳转化为日期
-    @param format: 日期格式
-    ---------
-    @result: 返回日期
+def timestamp_to_date(
+    timestamp: float | None, time_format: str = "%Y-%m-%d %H:%M:%S"
+) -> str:
+    """将时间戳转为本地时间的日期字符串。
+
+    Args:
+        timestamp: 秒级时间戳。
+        time_format: 日期格式。
+
+    Returns:
+        日期字符串。
+
+    Raises:
+        ValueError: timestamp 为 None。
     """
     if timestamp is None:
         raise ValueError("timestamp is null")
@@ -1463,24 +2016,44 @@ def timestamp_to_date(timestamp, time_format="%Y-%m-%d %H:%M:%S"):
     return time.strftime(time_format, date)
 
 
-def get_current_timestamp():
+def get_current_timestamp() -> int:
+    """获取当前秒级时间戳。
+
+    Returns:
+        秒级时间戳。
+    """
     return int(time.time())
 
 
-def get_current_date(date_format="%Y-%m-%d %H:%M:%S"):
+def get_current_date(date_format: str = "%Y-%m-%d %H:%M:%S") -> str:
+    """获取当前本地时间的日期字符串。
+
+    Args:
+        date_format: 日期格式。
+
+    Returns:
+        日期字符串。
+    """
     return datetime.datetime.now().strftime(date_format)
     # return time.strftime(date_format, time.localtime(time.time()))
 
 
-def get_date_number(year=None, month=None, day=None):
-    """@summary: 获取指定日期对应的日期数
-    默认当前周
-    ---------
-    @param year: 2010
-    @param month: 6
-    @param day: 16
-    ---------
-    @result: (年号，第几周，第几天) 如 (2010, 24, 3)
+def get_date_number(
+    year: int | None = None, month: int | None = None, day: int | None = None
+) -> tuple[int, int, int] | None:
+    """获取指定日期对应的 ISO 年号、周数与星期，不传参数时取当天。
+
+    Args:
+        year: 年，如 2010。
+        month: 月，如 6。
+        day: 日，如 16。
+
+    Returns:
+        (年号, 第几周, 星期几) 元组，如 (2010, 24, 3)。只传部分参数且关闭
+        断言时返回 None。
+
+    Raises:
+        AssertionError: 只传了部分参数。
     """
     if year and month and day:
         return datetime.date(year, month, day).isocalendar()
@@ -1493,21 +2066,27 @@ def get_date_number(year=None, month=None, day=None):
 
 
 def get_between_date(
-    begin_date, end_date=None, date_format="%Y-%m-%d", **time_interval
-):
-    """@summary: 获取一段时间间隔内的日期，默认为每一天
-    ---------
-    @param begin_date: 开始日期 str 如 2018-10-01
-    @param end_date: 默认为今日
-    @param date_format: 日期格式，应与begin_date的日期格式相对应
-    @param time_interval: 时间间隔 默认一天 支持 days、seconds、microseconds、milliseconds、minutes、hours、weeks
-    ---------
-    @result: list 值为字符串
+    begin_date: str,
+    end_date: str | None = None,
+    date_format: str = "%Y-%m-%d",
+    **time_interval: float,
+) -> list[str]:
+    """获取一段时间内按间隔取的日期，默认每天一个，并总是包含结束日期。
+
+    Args:
+        begin_date: 开始日期，如 2018-10-01。
+        end_date: 结束日期，默认为今天。
+        date_format: 日期格式，应与 begin_date 的格式对应。
+        **time_interval: 时间间隔，默认一天，支持 days、seconds、
+            microseconds、milliseconds、minutes、hours、weeks。
+
+    Returns:
+        日期字符串列表。
     """
     date_list = []
 
-    begin_date = datetime.datetime.strptime(begin_date, date_format)
-    end_date = (
+    begin_date: datetime.datetime = datetime.datetime.strptime(begin_date, date_format)
+    end_date: datetime.datetime = (
         datetime.datetime.strptime(end_date, date_format)
         if end_date
         else datetime.datetime.strptime(
@@ -1528,17 +2107,18 @@ def get_between_date(
     return date_list
 
 
-def get_between_months(begin_date, end_date=None):
-    """@summary: 获取一段时间间隔内的月份
-    需要满一整月
-    ---------
-    @param begin_date: 开始时间 如 2018-01-01
-    @param end_date: 默认当前时间
-    ---------
-    @result: 列表 如 ['2018-01', '2018-02']
+def get_between_months(begin_date: str, end_date: str | None = None) -> list[str]:
+    """获取一段时间内的月份，每次按自然月递增。
+
+    Args:
+        begin_date: 开始日期，如 2018-01-01。
+        end_date: 结束日期，默认为今天。
+
+    Returns:
+        月份列表，如 ``['2018-01', '2018-02']``。
     """
 
-    def add_months(dt, months):
+    def add_months(dt: datetime.datetime, months: int) -> datetime.datetime:
         month = dt.month - 1 + months
         year = dt.year + month // 12
         month = month % 12 + 1
@@ -1546,8 +2126,8 @@ def get_between_months(begin_date, end_date=None):
         return dt.replace(year=year, month=month, day=day)
 
     date_list = []
-    begin_date = datetime.datetime.strptime(begin_date, "%Y-%m-%d")
-    end_date = (
+    begin_date: datetime.datetime = datetime.datetime.strptime(begin_date, "%Y-%m-%d")
+    end_date: datetime.datetime = (
         datetime.datetime.strptime(end_date, "%Y-%m-%d")
         if end_date
         else datetime.datetime.strptime(
@@ -1561,18 +2141,39 @@ def get_between_months(begin_date, end_date=None):
     return date_list
 
 
-def get_today_of_day(day_offset=0):
+def get_today_of_day(day_offset: int = 0) -> str:
+    """获取相对今天偏移若干天的日期。
+
+    Args:
+        day_offset: 偏移天数，负数表示之前。
+
+    Returns:
+        日期字符串，如 2020-01-01。
+    """
     return str(datetime.date.today() + datetime.timedelta(days=day_offset))
 
 
-def get_days_of_month(year, month):
-    """返回天数"""
+def get_days_of_month(year: int, month: int) -> int:
+    """返回指定月份的天数。
+
+    Args:
+        year: 年。
+        month: 月。
+
+    Returns:
+        天数。
+    """
     return calendar.monthrange(year, month)[1]
 
 
-def get_firstday_of_month(date):
-    """''
-    date format = "YYYY-MM-DD"
+def get_firstday_of_month(date: str) -> str:
+    """获取日期所在月的第一天。
+
+    Args:
+        date: 日期，格式为 YYYY-MM-DD。
+
+    Returns:
+        该月第一天，格式为 YYYY-MM-DD。
     """
     year, month, day = date.split("-")
     year, month, day = int(year), int(month), int(day)
@@ -1584,10 +2185,14 @@ def get_firstday_of_month(date):
     return "-".join(f"{i}" for i in arr)
 
 
-def get_lastday_of_month(date):
-    """''
-    get the last day of month
-    date format = "YYYY-MM-DD"
+def get_lastday_of_month(date: str) -> str:
+    """获取日期所在月的最后一天。
+
+    Args:
+        date: 日期，格式为 YYYY-MM-DD。
+
+    Returns:
+        该月最后一天，格式为 YYYY-MM-DD。
     """
     year, month, day = date.split("-")
     year, month, day = int(year), int(month), int(day)
@@ -1598,10 +2203,14 @@ def get_lastday_of_month(date):
     return "-".join(f"{i}" for i in arr)
 
 
-def get_firstday_month(month_offset=0):
-    """''
-    get the first day of month from today
-    month_offset is how many months
+def get_firstday_month(month_offset: int = 0) -> str:
+    """获取相对本月偏移若干月的那个月的第一天。
+
+    Args:
+        month_offset: 月份偏移量，负数表示之前。
+
+    Returns:
+        日期，格式为 YYYY-MM-DD。
     """
     (y, m, d) = get_year_month_and_days(month_offset)
     d = "01"
@@ -1609,28 +2218,39 @@ def get_firstday_month(month_offset=0):
     return "-".join(f"{i}" for i in arr)
 
 
-def get_lastday_month(month_offset=0):
-    """''
-    get the last day of month from today
-    month_offset is how many months
+def get_lastday_month(month_offset: int = 0) -> str:
+    """获取相对本月偏移若干月的那个月的最后一天。
+
+    Args:
+        month_offset: 月份偏移量，负数表示之前。
+
+    Returns:
+        日期，格式为 YYYY-MM-DD。
     """
     return "-".join(f"{i}" for i in get_year_month_and_days(month_offset))
 
 
-def get_last_month(month_offset=0):
-    """''
-    get the last day of month from today
-    month_offset is how many months
+def get_last_month(month_offset: int = 0) -> str:
+    """获取相对本月偏移若干月的月份。
+
+    Args:
+        month_offset: 月份偏移量，负数表示之前。
+
+    Returns:
+        月份，格式为 YYYY-MM。
     """
     return "-".join(f"{i}" for i in get_year_month_and_days(month_offset)[:2])
 
 
-def get_year_month_and_days(month_offset=0):
-    """@summary:
-    ---------
-    @param month_offset: 月份偏移量
-    ---------
-    @result: ('2019', '04', '30')
+def get_year_month_and_days(month_offset: int = 0) -> tuple[int | str, str, str]:
+    """获取相对本月偏移若干月的年、月与该月天数。
+
+    Args:
+        month_offset: 月份偏移量，负数表示之前。
+
+    Returns:
+        (年, 月, 天数) 元组，如 ``('2019', '04', '30')``。月份落在今年时年
+        为 int，否则为 str。
     """
     today = datetime.datetime.now()
     year, month = today.year, today.month
@@ -1667,16 +2287,28 @@ def get_year_month_and_days(month_offset=0):
     return (str(this_year), str(j), days)
 
 
-def add_zero(n):
+def add_zero(n: int | str) -> str:
+    """将数字补零到两位。
+
+    Args:
+        n: 数字或数字字符串。
+
+    Returns:
+        两位的数字字符串，如 01。
+    """
     return f"{int(n):02d}"
 
 
-def get_month(month_offset=0):
-    """''
-    获取当前日期前后N月的日期
-    if month_offset>0, 获取当前日期前N月的日期
-    if month_offset<0, 获取当前日期后N月的日期
-    date format = "YYYY-MM-DD"
+def get_month(month_offset: int = 0) -> str:
+    """获取相对今天偏移若干月的日期。
+
+    日期取今天的日，超出该月天数时取该月最后一天。
+
+    Args:
+        month_offset: 月份偏移量，正数表示之后，负数表示之前。
+
+    Returns:
+        日期，格式为 YYYY-MM-DD。
     """
     today = datetime.datetime.now()
     day = add_zero(today.day)
@@ -1689,22 +2321,29 @@ def get_month(month_offset=0):
 
 
 @run_safe_model("format_date")
-def format_date(date, old_format="", new_format="%Y-%m-%d %H:%M:%S"):
-    """@summary: 格式化日期格式
-    ---------
-    @param date: 日期 eg：2017年4月17日 3时27分12秒
-    @param old_format: 原来的日期格式 如 '%Y年%m月%d日 %H时%M分%S秒'
-        %y 两位数的年份表示（00-99）
-        %Y 四位数的年份表示（000-9999）
-        %m 月份（01-12）
-        %d 月内中的一天（0-31）
-        %H 24小时制小时数（0-23）
-        %I 12小时制小时数（01-12）
-        %M 分钟数（00-59）
-        %S 秒（00-59）
-    @param new_format: 输出的日期格式
-    ---------
-    @result: 格式化后的日期，类型为字符串 如2017-4-17 03:27:12
+def format_date(
+    date: str, old_format: str = "", new_format: str = "%Y-%m-%d %H:%M:%S"
+) -> str:
+    """格式化日期。
+
+    Args:
+        date: 日期，如 ``2017年4月17日 3时27分12秒``。
+        old_format: 原来的日期格式，如 ``%Y年%m月%d日 %H时%M分%S秒``，为空时
+            按日期中出现的数字依次推断为年、月、日、时、分、秒。常用占位符：
+
+            - %y 两位数的年份（00-99）
+            - %Y 四位数的年份（000-9999）
+            - %m 月份（01-12）
+            - %d 月内的一天（0-31）
+            - %H 24 小时制小时数（0-23）
+            - %I 12 小时制小时数（01-12）
+            - %M 分钟数（00-59）
+            - %S 秒（00-59）
+        new_format: 输出的日期格式。
+
+    Returns:
+        格式化后的日期，如 ``2017-04-17 03:27:12``；date 为空时返回空字符串，
+        格式不匹配时原样返回 date。
     """
     if not date:
         return ""
@@ -1737,7 +2376,15 @@ def format_date(date, old_format="", new_format="%Y-%m-%d %H:%M:%S"):
     return date_str
 
 
-def transform_lower_num(data_str: str):
+def transform_lower_num(data_str: str) -> str:
+    """将文本中的中文小写数字转为阿拉伯数字，只处理百以内的数。
+
+    Args:
+        data_str: 文本，如 ``三天前``。
+
+    Returns:
+        转换后的文本，如 ``3天前``；不含中文数字时原样返回。
+    """
     num_map = {
         "一": "1",
         "二": "2",
@@ -1777,11 +2424,24 @@ def transform_lower_num(data_str: str):
 
 
 @run_safe_model("format_time")
-def format_time(release_time, date_format="%Y-%m-%d %H:%M:%S"):
-    """>>> format_time("2个月前")
-    '2021-08-15 16:24:21'
-    >>> format_time("2月前")
-    '2021-08-15 16:24:36'
+def format_time(release_time: str, date_format: str = "%Y-%m-%d %H:%M:%S") -> str:
+    """将相对时间或不完整的时间转为标准日期。
+
+    支持 x年前、x月前、x周前、x天前、x小时前、x分钟前、前天、昨天、今天、
+    刚刚等写法，缺年份时按当前年份补全。
+
+    Args:
+        release_time: 时间文本，如 ``2个月前``。
+        date_format: 输出的日期格式。
+
+    Returns:
+        格式化后的日期。
+
+    Examples:
+        >>> format_time("2个月前")
+        '2021-08-15 16:24:21'
+        >>> format_time("2月前")
+        '2021-08-15 16:24:36'
     """
     release_time = transform_lower_num(release_time)
     release_time = release_time.replace("日", "天").replace("/", "-")
@@ -1854,45 +2514,58 @@ def format_time(release_time, date_format="%Y-%m-%d %H:%M:%S"):
     return format_date(release_time, new_format=date_format)
 
 
-def to_date(date_str, date_format="%Y-%m-%d %H:%M:%S"):
+def to_date(date_str: str, date_format: str = "%Y-%m-%d %H:%M:%S") -> datetime.datetime:
+    """将日期字符串转为 datetime。
+
+    Args:
+        date_str: 日期字符串。
+        date_format: 日期格式。
+
+    Returns:
+        datetime 对象。
+    """
     return datetime.datetime.strptime(date_str, date_format)
 
 
 def get_before_date(
-    current_date,
-    days,
-    current_date_format="%Y-%m-%d %H:%M:%S",
-    return_date_format="%Y-%m-%d %H:%M:%S",
-):
-    """@summary: 获取之前时间
-    ---------
-    @param current_date: 当前时间 str类型
-    @param days: 时间间隔 -1 表示前一天 1 表示后一天
-    @param days: 返回的时间格式
-    ---------
-    @result: 字符串
+    current_date: str,
+    days: float,
+    current_date_format: str = "%Y-%m-%d %H:%M:%S",
+    return_date_format: str = "%Y-%m-%d %H:%M:%S",
+) -> str:
+    """获取相对指定时间偏移若干天的时间。
+
+    Args:
+        current_date: 基准时间。
+        days: 偏移天数，-1 表示前一天，1 表示后一天。
+        current_date_format: 基准时间的格式。
+        return_date_format: 返回的时间格式。
+
+    Returns:
+        偏移后的时间字符串。
     """
-    current_date = to_date(current_date, current_date_format)
+    current_date: datetime.datetime = to_date(current_date, current_date_format)
     date_obj = current_date + datetime.timedelta(days=days)
     return datetime.datetime.strftime(date_obj, return_date_format)
 
 
-def delay_time(sleep_time=60):
-    """@summary: 睡眠  默认1分钟
-    ---------
-    @param sleep_time: 以秒为单位
-    ---------
-    @result:
+def delay_time(sleep_time: float = 60) -> None:
+    """睡眠指定时间，默认 1 分钟。
+
+    Args:
+        sleep_time: 睡眠时间，单位秒。
     """
     time.sleep(sleep_time)
 
 
-def format_seconds(seconds):
-    """@summary: 将秒转为时分秒
-    ---------
-    @param seconds:
-    ---------
-    @result: 2天3小时2分49秒
+def format_seconds(seconds: float) -> str:
+    """将秒数转为天、小时、分、秒的描述，为 0 的单位会被省略。
+
+    Args:
+        seconds: 秒数，四舍五入到整秒。
+
+    Returns:
+        时长描述，如 ``2天3小时2分49秒``。
     """
     seconds = int(seconds + 0.5)  # 向上取整
 
@@ -1914,12 +2587,14 @@ def format_seconds(seconds):
 
 
 ################################################
-def get_md5(*args):
-    """@summary: 获取唯一的32位md5
-    ---------
-    @param *args: 参与联合去重的值
-    ---------
-    @result: 7c8684bcbdfcea6697650aa53d7b1405
+def get_md5(*args: object) -> str:
+    """获取唯一的 32 位 md5，用于联合去重。
+
+    Args:
+        *args: 参与联合去重的值，会先转为字符串再拼接。
+
+    Returns:
+        32 位 md5，如 7c8684bcbdfcea6697650aa53d7b1405。
     """
     m = hashlib.md5()
     for arg in args:
@@ -1928,12 +2603,14 @@ def get_md5(*args):
     return m.hexdigest()
 
 
-def get_sha1(*args):
-    """@summary: 获取唯一的40位值， 用于获取唯一的id
-    ---------
-    @param *args: 参与联合去重的值
-    ---------
-    @result: ba4868b3f277c8e387b55d9e3d0be7c045cdd89e
+def get_sha1(*args: object) -> str:
+    """获取唯一的 40 位 sha1，用于获取唯一的 id。
+
+    Args:
+        *args: 参与联合去重的值，会先转为字符串再拼接。
+
+    Returns:
+        40 位 sha1，如 ba4868b3f277c8e387b55d9e3d0be7c045cdd89e。
     """
     sha1 = hashlib.sha1()
     for arg in args:
@@ -1941,20 +2618,33 @@ def get_sha1(*args):
     return sha1.hexdigest()  # 40位
 
 
-def get_base64(data):
+def get_base64(data: object) -> str | None:
+    """将数据转为字符串后做 base64 编码。
+
+    Args:
+        data: 数据。
+
+    Returns:
+        base64 字符串，data 为 None 时返回 None。
+    """
     if data is None:
         return data
     return base64.b64encode(str(data).encode()).decode("utf8")
 
 
-def get_uuid(key1="", key2=""):
-    """@summary: 计算uuid值
-    可用于将两个字符串组成唯一的值。如可将域名和新闻标题组成uuid，形成联合索引
-    ---------
-    @param key1:str
-    @param key2:str
-    ---------
-    @result:
+def get_uuid(key1: str = "", key2: str = "") -> str:
+    """计算 uuid 值。
+
+    可用于将两个字符串组成唯一的值，如将域名和新闻标题组成 uuid，形成联合
+    索引。
+
+    Args:
+        key1: 第一个字符串。
+        key2: 第二个字符串。
+
+    Returns:
+        uuid 字符串。两个参数都为空时返回随机的 uuid1，否则返回由参数确定的
+        uuid。
     """
     uuid_object = ""
 
@@ -1967,20 +2657,30 @@ def get_uuid(key1="", key2=""):
     return str(uuid_object)
 
 
-def get_hash(text):
+def get_hash(text: Hashable) -> int:
+    """计算内置 hash 值，同一进程内稳定。
+
+    Args:
+        text: 可哈希的对象。
+
+    Returns:
+        hash 值。
+    """
     return hash(text)
 
 
 ##################################################
 
 
-def cut_string(text, length):
-    """@summary: 将文本按指定长度拆分
-    ---------
-    @param text: 文本
-    @param length: 拆分长度
-    ---------
-    @result: 返回按指定长度拆分后形成的list
+def cut_string(text: str, length: int) -> list[str]:
+    """将文本按指定长度拆分。
+
+    Args:
+        text: 文本。
+        length: 拆分长度。
+
+    Returns:
+        拆分后的列表，最后一段可能不足 length。
     """
     text_list = re.findall(f".{{{length:d}}}", text, re.S)
     leave_text = text[len(text_list) * length :]
@@ -1990,17 +2690,27 @@ def cut_string(text, length):
     return text_list
 
 
-def get_random_string(length=1):
+def get_random_string(length: int = 1) -> str:
+    """生成由字母和数字组成、字符不重复的随机字符串。
+
+    Args:
+        length: 长度。
+
+    Returns:
+        随机字符串。
+    """
     return "".join(random.sample(string.ascii_letters + string.digits, length))
 
 
-def get_random_password(length=8, special_characters=""):
-    """@summary: 创建随机密码 默认长度为8，包含大写字母、小写字母、数字
-    ---------
-    @param length: 密码长度 默认8
-    @param special_characters: 特殊字符
-    ---------
-    @result: 指定长度的密码
+def get_random_password(length: int = 8, special_characters: str = "") -> str:
+    """创建随机密码，包含大写字母、小写字母和数字。
+
+    Args:
+        length: 密码长度。
+        special_characters: 特殊字符，不为空时密码至少包含其中一个。
+
+    Returns:
+        指定长度的密码。
     """
     while True:
         random_password = "".join(
@@ -2022,13 +2732,19 @@ def get_random_password(length=8, special_characters=""):
 
 
 def get_random_email(
-    length=None, email_types: list | None = None, special_characters=""
-):
-    """随机生成邮箱
-    :param length: 邮箱长度
-    :param email_types: 邮箱类型
-    :param special_characters: 特殊字符
-    :return:
+    length: int | None = None,
+    email_types: list[str] | None = None,
+    special_characters: str = "",
+) -> str:
+    """随机生成邮箱。
+
+    Args:
+        length: 邮箱用户名长度，为空时随机取 4 到 12。
+        email_types: 邮箱域名列表，为空时使用内置的常见邮箱域名。
+        special_characters: 用户名可包含的特殊字符。
+
+    Returns:
+        邮箱地址。
     """
     if not length:
         length = random.randint(4, 12)
@@ -2054,15 +2770,40 @@ def get_random_email(
 #################################
 
 
-def dumps_obj(obj):
+def dumps_obj(obj: object) -> bytes:
+    """用 pickle 序列化对象。
+
+    Args:
+        obj: 对象。
+
+    Returns:
+        序列化后的字节串。
+    """
     return pickle.dumps(obj)
 
 
-def loads_obj(obj_str):
+def loads_obj(obj_str: bytes) -> Any:  # noqa: ANN401 反序列化得到的对象类型不定
+    """用 pickle 反序列化对象。
+
+    Args:
+        obj_str: pickle 序列化后的字节串。
+
+    Returns:
+        反序列化得到的对象。
+    """
     return pickle.loads(obj_str)
 
 
-def get_method(obj, name):
+def get_method(obj: object, name: object) -> Any:  # noqa: ANN401 可取到任意属性
+    """获取对象的属性或方法。
+
+    Args:
+        obj: 对象。
+        name: 属性名，会先转为字符串。
+
+    Returns:
+        属性值，不存在时返回 None。
+    """
     name = str(name)
     try:
         return getattr(obj, name)
@@ -2071,18 +2812,28 @@ def get_method(obj, name):
         return None
 
 
-def switch_workspace(project_path):
-    """@summary:
-    ---------
-    @param project_path:
-    ---------
-    @result:
+def switch_workspace(project_path: str) -> None:
+    """切换当前工作目录。
+
+    Args:
+        project_path: 目标目录。
     """
     os.chdir(project_path)  # 切换工作路经
 
 
 ############### 数据库相关 #######################
-def format_sql_value(value):
+def format_sql_value(value: object) -> object:
+    """将值转为可写入 sql 的形式。
+
+    字符串去除首尾空白，列表与字典转为 json，日期与时间转为字符串，布尔值
+    转为整数，Decimal 转为字符串，其余原样返回。
+
+    Args:
+        value: 原始值。
+
+    Returns:
+        转换后的值。
+    """
     if isinstance(value, str):
         value = value.strip()
 
@@ -2102,27 +2853,40 @@ def format_sql_value(value):
     return value
 
 
-def list2str(datas):
-    """列表转字符串
-    :param datas: [1, 2]
-    :return: (1, 2)
+def list2str(datas: Iterable[object]) -> str:
+    """将列表转为 sql 中的元组字符串，单个元素时不带末尾逗号。
+
+    Args:
+        datas: 列表，如 ``[1, 2]``。
+
+    Returns:
+        元组字符串，如 ``(1, 2)``。
     """
     data_str = str(tuple(datas))
     return re.sub(r",\)$", ")", data_str)
 
 
 def make_insert_sql(
-    table, data, auto_update=False, update_columns=(), insert_ignore=False
-):
-    """@summary: 适用于mysql， oracle数据库时间需要to_date 处理（TODO）
-    ---------
-    @param table:
-    @param data: 表数据 json格式
-    @param auto_update: 使用的是replace into， 为完全覆盖已存在的数据
-    @param update_columns: 需要更新的列 默认全部，当指定值时，auto_update设置无效，当duplicate key冲突时更新指定的列
-    @param insert_ignore: 数据存在忽略
-    ---------
-    @result:
+    table: str,
+    data: Mapping[str, object],
+    auto_update: bool = False,
+    update_columns: str | Sequence[str] = (),
+    insert_ignore: bool = False,
+) -> str:
+    """生成插入数据的 sql，适用于 mysql。
+
+    oracle 数据库的时间需要 to_date 处理（TODO）。
+
+    Args:
+        table: 表名。
+        data: 表数据，key 为列名。
+        auto_update: 是否使用 replace into 完全覆盖已存在的数据。
+        update_columns: 需要更新的列，默认全部。指定时 auto_update 无效，
+            duplicate key 冲突时更新指定的列。
+        insert_ignore: 数据已存在时是否忽略。
+
+    Returns:
+        sql 语句。
     """
     keys = [f"`{key}`" for key in data]
     keys = list2str(keys).replace("'", "")
@@ -2149,14 +2913,18 @@ def make_insert_sql(
     return sql.format(table=table, keys=keys, values=values).replace("None", "null")
 
 
-def make_update_sql(table, data, condition):
-    """@summary: 适用于mysql， oracle数据库时间需要to_date 处理（TODO）
-    ---------
-    @param table:
-    @param data: 表数据 json格式
-    @param condition: where 条件
-    ---------
-    @result:
+def make_update_sql(table: str, data: Mapping[str, object], condition: str) -> str:
+    """生成更新数据的 sql，适用于 mysql。
+
+    oracle 数据库的时间需要 to_date 处理（TODO）。
+
+    Args:
+        table: 表名。
+        data: 要更新的数据，key 为列名。
+        condition: where 条件。
+
+    Returns:
+        sql 语句。
     """
     key_values = []
 
@@ -2176,17 +2944,25 @@ def make_update_sql(table, data, condition):
 
 
 def make_batch_sql(
-    table, datas, auto_update=False, update_columns=(), update_columns_value=()
-):
-    """@summary: 生产批量的sql
-    ---------
-    @param table:
-    @param datas: 表数据 [{...}]
-    @param auto_update: 使用的是replace into， 为完全覆盖已存在的数据
-    @param update_columns: 需要更新的列 默认全部，当指定值时，auto_update设置无效，当duplicate key冲突时更新指定的列
-    @param update_columns_value: 需要更新的列的值 默认为datas里边对应的值, 注意 如果值为字符串类型 需要主动加单引号， 如 update_columns_value=("'test'",)
-    ---------
-    @result:
+    table: str,
+    datas: Sequence[Mapping[str, object]],
+    auto_update: bool = False,
+    update_columns: object = (),
+    update_columns_value: Sequence[object] = (),
+) -> Any:  # noqa: ANN401 实际为 tuple[str, list[list[object]]] | None，调用方尚未处理 None
+    """生成批量插入的 sql 及对应的参数。
+
+    Args:
+        table: 表名。
+        datas: 表数据列表，各条数据的列取并集，缺失的列填 None。
+        auto_update: 是否使用 replace into 完全覆盖已存在的数据。
+        update_columns: 需要更新的列，默认全部。指定时 auto_update 无效，
+            duplicate key 冲突时更新指定的列。
+        update_columns_value: 需要更新的列的值，默认为 datas 里对应的值。
+            值为字符串时需要主动加单引号，如 ``update_columns_value=("'test'",)``。
+
+    Returns:
+        (带 %s 占位符的 sql, 每条数据的值列表) 元组，datas 为空时返回 None。
     """
     if not datas:
         return None
@@ -2239,19 +3015,30 @@ def make_batch_sql(
 ############### json相关 #######################
 
 
-def key2underline(key: str, strict=True):
-    """>>> key2underline("HelloWord")
-    'hello_word'
-    >>> key2underline("SHData", strict=True)
-    's_h_data'
-    >>> key2underline("SHData", strict=False)
-    'sh_data'
-    >>> key2underline("SHDataHi", strict=False)
-    'sh_data_hi'
-    >>> key2underline("SHDataHi", strict=True)
-    's_h_data_hi'
-    >>> key2underline("dataHi", strict=True)
-    'data_hi'
+def key2underline(key: str, strict: bool = True) -> str:
+    """将驼峰式的 key 转为下划线式。
+
+    Args:
+        key: 驼峰式的 key。
+        strict: 是否严格模式。为 True 时每个大写字母单独成词，否则连续的
+            大写字母视为一个词。
+
+    Returns:
+        下划线式的 key。
+
+    Examples:
+        >>> key2underline("HelloWord")
+        'hello_word'
+        >>> key2underline("SHData", strict=True)
+        's_h_data'
+        >>> key2underline("SHData", strict=False)
+        'sh_data'
+        >>> key2underline("SHDataHi", strict=False)
+        'sh_data_hi'
+        >>> key2underline("SHDataHi", strict=True)
+        's_h_data_hi'
+        >>> key2underline("dataHi", strict=True)
+        'data_hi'
     """
     regex = "[A-Z]*" if not strict else "[A-Z]"
     capitals = re.findall(regex, key)
@@ -2276,12 +3063,27 @@ def key2underline(key: str, strict=True):
     return key.strip("_")
 
 
-def key2hump(key):
-    """下划线试变成首字母大写"""
+def key2hump(key: str) -> str:
+    """将下划线式的 key 转为首字母大写的驼峰式。
+
+    Args:
+        key: 下划线式的 key。
+
+    Returns:
+        驼峰式的 key。
+    """
     return key.title().replace("_", "")
 
 
-def format_json_key(json_data):
+def format_json_key(json_data: Mapping[str, Any]) -> dict[str, Any]:
+    """将字典的 key 由驼峰式转为下划线式。
+
+    Args:
+        json_data: 字典。
+
+    Returns:
+        key 转换后的新字典。
+    """
     json_data_correct = {}
     for key, value in json_data.items():
         key = key2underline(key)
@@ -2290,12 +3092,16 @@ def format_json_key(json_data):
     return json_data_correct
 
 
-def quick_to_json(text):
-    """@summary: 可快速将浏览器上的header转为json格式
-    ---------
-    @param text:
-    ---------
-    @result:
+def quick_to_json(text: str) -> dict[str, Any]:
+    """将浏览器上复制的 header 快速转为字典。
+
+    值能被当作 python 表达式求值时使用求值结果，否则使用原字符串。
+
+    Args:
+        text: 每行一个 ``key: value`` 的文本。
+
+    Returns:
+        header 字典。
     """
     contents = text.split("\n")
     json = {}
@@ -2319,11 +3125,21 @@ def quick_to_json(text):
 ##############################
 
 
-def print_pretty(object):
+def print_pretty(object: object) -> None:
+    """用 pprint 打印对象。
+
+    Args:
+        object: 要打印的对象。
+    """
     pprint(object)
 
 
-def print_params2json(url):
+def print_params2json(url: str) -> None:
+    """将 url 中的参数以 json 格式打印，参数值不做解码。
+
+    Args:
+        url: url。
+    """
     params_json = {}
     params = url.split("?")[-1].split("&")
     for param in params:
@@ -2333,7 +3149,12 @@ def print_params2json(url):
     print(dumps_json(params_json))
 
 
-def print_cookie2json(cookie_str_or_list):
+def print_cookie2json(cookie_str_or_list: str | Iterable[Mapping[str, Any]]) -> None:
+    """将 cookie 以 json 格式打印。
+
+    Args:
+        cookie_str_or_list: cookie 字符串，或 selenium 生成的 cookie 列表。
+    """
     if isinstance(cookie_str_or_list, str):
         cookie_json = {}
         cookies = cookie_str_or_list.split("; ")
@@ -2349,28 +3170,36 @@ def print_cookie2json(cookie_str_or_list):
 ###############################
 
 
-def flatten(x):
-    """flatten(sequence) -> list
-    Returns a single, flat list which contains all elements retrieved
-    from the sequence and all recursively contained sub-sequences
-    (iterables).
+def flatten(x: Iterable[Any]) -> list[Any]:
+    """将嵌套序列递归展开为一维列表，字符串与字节串不展开。
+
+    Args:
+        x: 可迭代对象。
+
+    Returns:
+        展开后的列表。
 
     Examples:
-    >>> [1, 2, [3,4], (5,6)]
-    [1, 2, [3, 4], (5, 6)]
-    >>> flatten([[[1,2,3], (42,None)], [4,5], [6], 7, (8,9,10)])
-    [1, 2, 3, 42, None, 4, 5, 6, 7, 8, 9, 10]
-    >>> flatten(["foo", "bar"])
-    ['foo', 'bar']
-    >>> flatten(["foo", ["baz", 42], "bar"])
-    ['foo', 'baz', 42, 'bar']
+        >>> [1, 2, [3,4], (5,6)]
+        [1, 2, [3, 4], (5, 6)]
+        >>> flatten([[[1,2,3], (42,None)], [4,5], [6], 7, (8,9,10)])
+        [1, 2, 3, 42, None, 4, 5, 6, 7, 8, 9, 10]
+        >>> flatten(["foo", "bar"])
+        ['foo', 'bar']
+        >>> flatten(["foo", ["baz", 42], "bar"])
+        ['foo', 'baz', 42, 'bar']
     """
     return list(iflatten(x))
 
 
-def iflatten(x):
-    """iflatten(sequence) -> iterator
-    Similar to ``.flatten()``, but returns iterator instead
+def iflatten(x: Iterable[Any]) -> Iterator[Any]:
+    """与 flatten 相同，但返回迭代器。
+
+    Args:
+        x: 可迭代对象。
+
+    Yields:
+        展开后的元素。
     """
     for el in x:
         if _is_listlike(el):
@@ -2379,25 +3208,28 @@ def iflatten(x):
             yield el
 
 
-def _is_listlike(x):
-    """>>> _is_listlike("foo")
-    False
-    >>> _is_listlike(5)
-    False
-    >>> _is_listlike(b"foo")
-    False
-    >>> _is_listlike([b"foo"])
-    True
-    >>> _is_listlike((b"foo",))
-    True
-    >>> _is_listlike({})
-    True
-    >>> _is_listlike(set())
-    True
-    >>> _is_listlike((x for x in range(3)))
-    True
-    >>> _is_listlike(six.moves.xrange(5))
-    True
+def _is_listlike(x: object) -> bool:
+    """判断对象是否为可迭代且不是字符串或字节串。
+
+    Examples:
+        >>> _is_listlike("foo")
+        False
+        >>> _is_listlike(5)
+        False
+        >>> _is_listlike(b"foo")
+        False
+        >>> _is_listlike([b"foo"])
+        True
+        >>> _is_listlike((b"foo",))
+        True
+        >>> _is_listlike({})
+        True
+        >>> _is_listlike(set())
+        True
+        >>> _is_listlike((x for x in range(3)))
+        True
+        >>> _is_listlike(six.moves.xrange(5))
+        True
     """
     return hasattr(x, "__iter__") and not isinstance(x, (six.text_type, bytes))
 
@@ -2405,11 +3237,12 @@ def _is_listlike(x):
 ###################
 
 
-def re_def_supper_class(obj, supper_class):
-    """重新定义父类
-    @param obj: 类 如 class A: 则obj为A 或者 A的实例 a.__class__
-    @param supper_class: 父类
-    @return:
+def re_def_supper_class(obj: type, supper_class: type) -> None:
+    """重新定义类的父类。
+
+    Args:
+        obj: 类，如 ``class A`` 中的 A，或 A 的实例的 ``a.__class__``。
+        supper_class: 新的父类。
     """
     obj.__bases__ = (supper_class,)
 
@@ -2418,11 +3251,17 @@ def re_def_supper_class(obj, supper_class):
 freq_limit_record = {}
 
 
-def reach_freq_limit(rate_limit, *key):
-    """频率限制
-    :param rate_limit: 限制时间 单位秒
-    :param key: 频率限制的key
-    :return: True / False
+def reach_freq_limit(rate_limit: int, *key: object) -> bool:
+    """判断是否达到频率限制，未达到时记录本次调用。
+
+    优先使用 redis 记录，redis 连接失败时退化为进程内存记录。
+
+    Args:
+        rate_limit: 限制时间，单位秒，为 0 时不限制。
+        *key: 频率限制的 key。
+
+    Returns:
+        是否达到频率限制。
     """
     if rate_limit == 0:
         return False
@@ -2450,26 +3289,32 @@ def reach_freq_limit(rate_limit, *key):
 
 
 def dingding_warning(
-    message,
+    message: str,
     *,
-    message_prefix=None,
-    rate_limit=None,
-    url=None,
-    user_phone=None,
-    user_id=None,
-    secret=None,
-):
-    """钉钉报警，user_phone与user_id 二选一即可
-    Args:
-        message:
-        message_prefix: 消息摘要，用于去重
-        rate_limit: 包名频率，单位秒，相同的报警内容在rate_limit时间内只会报警一次
-        url: 钉钉报警url
-        user_phone: 被@的群成员手机号，支持列表，可指定多个。
-        user_id: 被@的群成员userId，支持列表，可指定多个
-        secret: 钉钉报警加签密钥
-    Returns:
+    message_prefix: str | None = None,
+    rate_limit: int | None = None,
+    url: str | None = None,
+    user_phone: str | list[str] | None = None,
+    user_id: str | list[str] | None = None,
+    secret: str | None = None,
+) -> bool | None:
+    """发送钉钉报警，user_phone 与 user_id 二选一即可。
 
+    未传的参数从 setting 中读取最新配置。
+
+    Args:
+        message: 报警内容。
+        message_prefix: 消息摘要，用于去重。
+        rate_limit: 报警频率，单位秒，相同的报警内容在 rate_limit 时间内只会
+            报警一次。
+        url: 钉钉报警 url。
+        user_phone: 被@的群成员手机号，支持列表，可指定多个。
+        user_id: 被@的群成员 userId，支持列表，可指定多个。
+        secret: 钉钉报警加签密钥。
+
+    Returns:
+        发送成功返回 True，失败返回 False；未配置 url、消息为空或触发频率
+        限制时返回 None。
     """
     # 为了加载最新的配置
     rate_limit = rate_limit if rate_limit is not None else setting.WARNING_INTERVAL
@@ -2527,15 +3372,33 @@ def dingding_warning(
 
 
 def email_warning(
-    message,
-    title,
-    message_prefix=None,
-    email_sender=None,
-    email_password=None,
-    email_receiver=None,
-    email_smtpserver=None,
-    rate_limit=None,
-):
+    message: str,
+    title: str,
+    message_prefix: str | None = None,
+    email_sender: str | None = None,
+    email_password: str | None = None,
+    email_receiver: str | list[str] | None = None,
+    email_smtpserver: str | None = None,
+    rate_limit: int | None = None,
+) -> bool | None:
+    """发送邮件报警。
+
+    未传的参数从 setting 中读取最新配置。
+
+    Args:
+        message: 报警内容。
+        title: 邮件标题。
+        message_prefix: 消息摘要，用于去重。
+        email_sender: 发件人邮箱。
+        email_password: 发件人邮箱授权码。
+        email_receiver: 收件人邮箱，支持列表。
+        email_smtpserver: SMTP 服务器地址。
+        rate_limit: 报警频率，单位秒，相同的报警内容在 rate_limit 时间内只会
+            报警一次。
+
+    Returns:
+        是否发送成功；缺少必要配置、消息为空或触发频率限制时返回 None。
+    """
     # 为了加载最新的配置
     email_sender = email_sender or setting.EMAIL_SENDER
     email_password = email_password or setting.EMAIL_PASSWORD
@@ -2561,16 +3424,23 @@ def email_warning(
         return email.send(receivers=email_receiver, title=title, content=message)
 
 
-def linkedsee_warning(message, rate_limit=3600, message_prefix=None, token=None):
-    """灵犀电话报警
+def linkedsee_warning(
+    message: str,
+    rate_limit: int = 3600,
+    message_prefix: str | None = None,
+    token: str | None = None,
+) -> requests.Response | None:
+    """发送灵犀电话报警。
+
     Args:
-        message:
-        rate_limit:
-        message_prefix:
-        token:
+        message: 报警内容。
+        rate_limit: 报警频率，单位秒，相同的报警内容在 rate_limit 时间内只会
+            报警一次。
+        message_prefix: 消息摘要，用于去重。
+        token: 灵犀 servicetoken。
 
     Returns:
-
+        报警接口的响应；未设置 token 或触发频率限制时返回 None。
     """
     if not token:
         log.info("未设置灵犀token，不支持报警")
@@ -2589,14 +3459,30 @@ def linkedsee_warning(message, rate_limit=3600, message_prefix=None, token=None)
 
 
 def wechat_warning(
-    message,
-    message_prefix=None,
-    rate_limit=None,
-    url=None,
-    user_phone=None,
+    message: str,
+    message_prefix: str | None = None,
+    rate_limit: int | None = None,
+    url: str | None = None,
+    user_phone: str | list[str] | None = None,
     all_users: bool | None = None,
-):
-    """企业微信报警"""
+) -> bool | None:
+    """发送企业微信报警。
+
+    未传的参数从 setting 中读取最新配置。
+
+    Args:
+        message: 报警内容。
+        message_prefix: 消息摘要，用于去重。
+        rate_limit: 报警频率，单位秒，相同的报警内容在 rate_limit 时间内只会
+            报警一次。
+        url: 企业微信机器人 webhook 地址。
+        user_phone: 被@的群成员手机号，支持列表。
+        all_users: 是否@所有人；未指定被@的成员时也会@所有人。
+
+    Returns:
+        发送成功返回 True，失败返回 False；未配置 url、消息为空或触发频率
+        限制时返回 None。
+    """
     # 为了加载最新的配置
     rate_limit = rate_limit if rate_limit is not None else setting.WARNING_INTERVAL
     url = url or setting.WECHAT_WARNING_URL
@@ -2638,19 +3524,30 @@ def wechat_warning(
 
 
 def feishu_warning(
-    message, message_prefix=None, rate_limit=None, url=None, user=None, level=None
-):
-    """发送飞书卡片消息告警
+    message: str,
+    message_prefix: str | None = None,
+    rate_limit: int | None = None,
+    url: str | None = None,
+    user: dict[str, str] | list[dict[str, str]] | None = None,
+    level: str | None = None,
+) -> bool | None:
+    """发送飞书卡片消息告警。
+
+    未传的参数从 setting 中读取最新配置。
 
     Args:
-        message: 告警内容
-        message_prefix: 告警标题前缀，有值时作为卡片标题
-        rate_limit: 频率限制（秒）
-        url: 飞书机器人webhook地址
-        user: {"open_id":"ou_xxxxx"}、{"user_id":"u_xxxxx"} 或列表，name为可选备注字段
-        level: 告警级别 info / warning / error，决定卡片头部颜色，无法识别时按 info
+        message: 告警内容。
+        message_prefix: 告警标题前缀，有值时作为卡片标题。
+        rate_limit: 频率限制，单位秒。
+        url: 飞书机器人 webhook 地址。
+        user: ``{"open_id": "ou_xxxxx"}``、``{"user_id": "u_xxxxx"}`` 或其
+            列表，name 为可选备注字段。
+        level: 告警级别 info、warning、error，决定卡片头部颜色，无法识别时
+            按 info。
 
-    Returns: True / False
+    Returns:
+        发送成功返回 True，失败返回 False；未配置 url、消息为空或触发频率
+        限制时返回 None。
     """
     # 为了加载最新的配置
     rate_limit = rate_limit if rate_limit is not None else setting.WARNING_INTERVAL
@@ -2722,9 +3619,30 @@ def feishu_warning(
 
 
 def qmsg_warning(
-    message, message_prefix=None, rate_limit=None, url=None, user_qq=None, bot_qq=None
-):
-    """qmsg报警"""
+    message: str,
+    message_prefix: str | None = None,
+    rate_limit: int | None = None,
+    url: str | None = None,
+    user_qq: str | list[str | int] | None = None,
+    bot_qq: str | None = None,
+) -> bool | None:
+    """发送 Qmsg 酱 QQ 报警。
+
+    未传的参数从 setting 中读取最新配置。
+
+    Args:
+        message: 报警内容。
+        message_prefix: 消息摘要，用于去重。
+        rate_limit: 报警频率，单位秒，相同的报警内容在 rate_limit 时间内只会
+            报警一次。
+        url: Qmsg 推送地址。
+        user_qq: 接收消息的 QQ 号，支持列表。
+        bot_qq: 发送消息的机器人 QQ 号。
+
+    Returns:
+        发送成功返回 True，失败返回 False；未配置 url、消息为空或触发频率
+        限制时返回 None。
+    """
     # 为了加载最新的配置
     rate_limit = rate_limit if rate_limit is not None else setting.WARNING_INTERVAL
     url = url or setting.QMSG_WARNING_URL
@@ -2766,14 +3684,22 @@ def qmsg_warning(
 _LEVEL_PRIORITY = {"INFO": 20, "WARNING": 30, "ERROR": 40}
 
 
-def send_msg(msg, level="INFO", message_prefix="", keyword="feapder报警系统\n"):
-    """统一报警分发入口，按 setting.WARNING_LEVEL 阈值过滤后分发到所有已配置渠道
+def send_msg(
+    msg: str,
+    level: str = "INFO",
+    message_prefix: str = "",
+    keyword: str = "feapder报警系统\n",
+) -> None:
+    """统一报警分发入口，按级别阈值过滤后分发到所有已配置渠道。
+
+    级别阈值取自 setting.WARNING_LEVEL。
 
     Args:
-        msg: 报警内容
-        level: 报警级别，INFO / WARNING / ERROR；优先级 >= WARNING_LEVEL 时才会发送。无法识别的等级按 INFO
-        message_prefix: 报警前缀（用于频率去重和邮件标题等）
-        keyword: 钉钉/企微/飞书/Qmsg 消息正文前的关键词
+        msg: 报警内容。
+        level: 报警级别 INFO、WARNING、ERROR，优先级不低于 WARNING_LEVEL 时
+            才会发送，无法识别的级别按 INFO。
+        message_prefix: 报警前缀，用于频率去重和邮件标题等。
+        keyword: 钉钉、企微、飞书、Qmsg 消息正文前的关键词。
     """
     # 兼容旧配置：WARNING_LEVEL = "DEBUG" 等无法识别的阈值按全量发送
     threshold = (setting.WARNING_LEVEL or "INFO").upper()
@@ -2807,10 +3733,15 @@ def send_msg(msg, level="INFO", message_prefix="", keyword="feapder报警系统\
 ###################
 
 
-def make_item(cls, data: dict):
-    """提供Item类与原数据，快速构建Item实例
-    :param cls: Item类
-    :param data: 字典格式的数据
+def make_item(cls: type[Any], data: dict[str, Any]) -> Any:  # noqa: ANN401 返回 cls 的实例
+    """用 Item 类与原数据快速构建 Item 实例。
+
+    Args:
+        cls: Item 类。
+        data: 字典格式的数据，逐个设置为实例属性。
+
+    Returns:
+        构建好的 Item 实例。
     """
     item = cls()
     for key, val in data.items():
@@ -2821,14 +3752,30 @@ def make_item(cls, data: dict):
 ###################
 
 
-def aio_wrap(loop=None, executor=None):
-    """Wrap a normal sync version of a function to an async version"""
+def aio_wrap(
+    loop: asyncio.AbstractEventLoop | None = None, executor: Executor | None = None
+) -> Callable[[Callable[..., Any]], Callable[..., Awaitable[Any]]]:
+    """将同步函数包装为在线程池中执行的协程函数。
+
+    Args:
+        loop: 默认使用的事件循环，为 None 时使用当前事件循环。
+        executor: 默认使用的执行器，为 None 时使用事件循环的默认执行器。
+
+    Returns:
+        装饰器。包装后的协程函数额外接受 loop 与 executor 关键字参数，
+        用于覆盖默认值。
+    """
     outer_loop = loop
     outer_executor = executor
 
-    def wrap(fn):
+    def wrap(fn: Callable[..., Any]) -> Callable[..., Awaitable[Any]]:
         @wraps(fn)
-        async def run(*args, loop=None, executor=None, **kwargs):
+        async def run(
+            *args: Any,
+            loop: asyncio.AbstractEventLoop | None = None,
+            executor: Executor | None = None,
+            **kwargs: Any,
+        ) -> Any:  # noqa: ANN401 透传被包装函数的返回值
             if loop is None:
                 loop = asyncio.get_event_loop() if outer_loop is None else outer_loop
             if executor is None:
@@ -2844,40 +3791,66 @@ def aio_wrap(loop=None, executor=None):
 ######### number ##########
 
 
-def ensure_int(n):
-    """>>> ensure_int(None)
-    0
-    >>> ensure_int(False)
-    0
-    >>> ensure_int(12)
-    12
-    >>> ensure_int("72")
-    72
-    >>> ensure_int('')
-    0
-    >>> ensure_int('1')
-    1
+def ensure_int(n: str | float | None) -> int:
+    """将值转为 int，假值转为 0。
+
+    Args:
+        n: 数字或数字字符串。
+
+    Returns:
+        转换后的整数。
+
+    Examples:
+        >>> ensure_int(None)
+        0
+        >>> ensure_int(False)
+        0
+        >>> ensure_int(12)
+        12
+        >>> ensure_int("72")
+        72
+        >>> ensure_int('')
+        0
+        >>> ensure_int('1')
+        1
     """
     if not n:
         return 0
     return int(n)
 
 
-def ensure_float(n):
-    """>>> ensure_float(None)
-    0.0
-    >>> ensure_float(False)
-    0.0
-    >>> ensure_float(12)
-    12.0
-    >>> ensure_float("72")
-    72.0
+def ensure_float(n: str | float | None) -> float:
+    """将值转为 float，假值转为 0.0。
+
+    Args:
+        n: 数字或数字字符串。
+
+    Returns:
+        转换后的浮点数。
+
+    Examples:
+        >>> ensure_float(None)
+        0.0
+        >>> ensure_float(False)
+        0.0
+        >>> ensure_float(12)
+        12.0
+        >>> ensure_float("72")
+        72.0
     """
     if not n:
         return 0.0
     return float(n)
 
 
-def import_cls(cls_info):
+def import_cls(cls_info: str) -> Any:  # noqa: ANN401 动态导入的对象类型不定
+    """按 ``模块路径.属性名`` 动态导入类或对象。
+
+    Args:
+        cls_info: 如 ``feapder.pipelines.mysql_pipeline.MysqlPipeline``。
+
+    Returns:
+        导入的类或对象。
+    """
     module, class_name = cls_info.rsplit(".", 1)
     return importlib.import_module(module).__getattribute__(class_name)
