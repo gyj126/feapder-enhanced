@@ -1,10 +1,11 @@
-"""Created on 2020/4/22 12:05 AM
----------
-@summary: 基于内存队列的爬虫，不支持分布式
----------
+"""基于内存队列的爬虫，不支持分布式。
+
+Created on 2020/4/22 12:05 AM
 @author: Boris
 @email: boris_liu@foxmail.com
 """
+
+from __future__ import annotations
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
@@ -20,11 +21,15 @@ from feapder.utils.tail_thread import TailThread
 
 
 class AirSpider(BaseParser, TailThread):
+    """基于内存队列的轻量爬虫，不支持分布式。"""
+
     __custom_setting__ = {}
 
-    def __init__(self, thread_count=None):
-        """基于内存队列的爬虫，不支持分布式
-        :param thread_count: 线程数
+    def __init__(self, thread_count: int | None = None) -> None:
+        """初始化爬虫。
+
+        Args:
+            thread_count: 线程数，默认为配置文件中的线程数。
         """
         super().__init__()
 
@@ -48,7 +53,12 @@ class AirSpider(BaseParser, TailThread):
             default_tags={"project": setting.PROJECT_NAME, "spider": self.name},
         )
 
-    def distribute_task(self):
+    def distribute_task(self) -> None:
+        """将 start_requests 产出的请求放入内存队列，未产出时不下发任务。
+
+        Raises:
+            ValueError: start_requests 产出了 Request 以外的对象。
+        """
         for request in self.start_requests() or ():
             if not isinstance(request, Request):
                 raise ValueError("仅支持 yield Request")
@@ -56,7 +66,8 @@ class AirSpider(BaseParser, TailThread):
             request.parser_name = request.parser_name or self.name
             self._request_buffer.put_request(request, ignore_max_size=False)
 
-    def all_thread_is_done(self):
+    def all_thread_is_done(self) -> bool:
+        """判断所有线程是否都已无任务，连续检测 3 次以降低偶然性。"""
         # 降低偶然性, 因为各个环节不是并发的，很有可能当时状态为假，
         # 但检测下一条时该状态为真。一次检测很有可能遇到这种偶然性
         for _i in range(3):
@@ -80,7 +91,8 @@ class AirSpider(BaseParser, TailThread):
 
         return True
 
-    def run(self):
+    def run(self) -> None:
+        """启动各线程下发任务，任务做完或被终止后结束。"""
         self.start_callback()
 
         # 运行状态上报开始
@@ -138,12 +150,17 @@ class AirSpider(BaseParser, TailThread):
             status_reporter.join()
             metrics.close()
 
-    def join(self, timeout=None):
-        """重写线程的join"""
+    def join(self, timeout: float | None = None) -> None:
+        """等待线程结束，线程未启动时直接返回。
+
+        Args:
+            timeout: 未使用，保留与 threading.Thread.join 一致的签名。
+        """
         if not self._started.is_set():
             return
 
         super().join()
 
-    def stop_spider(self):
+    def stop_spider(self) -> None:
+        """终止爬虫。"""
         self._stop_spider = True

@@ -1,15 +1,16 @@
-"""Created on 2020/4/22 12:05 AM
----------
-@summary:
----------
+"""基于 redis 的分布式爬虫及其调试模式。
+
+Created on 2020/4/22 12:05 AM
 @author: Boris
 @email: boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import time
 import warnings
-from collections.abc import Iterable
-from typing import cast
+from collections.abc import Callable, Iterable, Iterator
+from typing import TYPE_CHECKING, Any, cast
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
@@ -20,46 +21,51 @@ from feapder.network.item import Item
 from feapder.network.request import Request
 from feapder.utils.log import log
 
+if TYPE_CHECKING:
+    from feapder.network.response import Response
+
 CONSOLE_PIPELINE_PATH = "feapder.pipelines.console_pipeline.ConsolePipeline"
 
 
 # threading 中有 name 函数，必须先继承 BaseParser，
 # 否则其内部的 name 会被 Scheduler 的基类 threading.Thread 的 name 覆盖
 class Spider(BaseParser, Scheduler):
-    """@summary: 为了简化搭建爬虫
-    ---------
-    """
+    """分布式爬虫，parser 与调度器合一，简化爬虫搭建。"""
 
     def __init__(
         self,
-        redis_key=None,
-        min_task_count=1,
-        check_task_interval=5,
-        thread_count=None,
-        begin_callback=None,
-        end_callback=None,
-        delete_keys=(),
-        keep_alive=None,
-        auto_start_requests=None,
-        batch_interval=0,
-        wait_lock=True,
-        **kwargs,
-    ):
-        """@summary: 爬虫
-        ---------
-        @param redis_key: 任务等数据存放在redis中的key前缀
-        @param min_task_count: 任务队列中最少任务数, 少于这个数量才会添加任务，默认1。start_monitor_task 模式下生效
-        @param check_task_interval: 检查是否还有任务的时间间隔；默认5秒
-        @param thread_count: 线程数，默认为配置文件中的线程数
-        @param begin_callback: 爬虫开始回调函数
-        @param end_callback: 爬虫结束回调函数
-        @param delete_keys: 爬虫启动时删除的key，类型: 元组/bool/string。 支持正则; 常用于清空任务队列，否则重启时会断点续爬
-        @param keep_alive: 爬虫是否常驻
-        @param auto_start_requests: 爬虫是否自动添加任务
-        @param batch_interval: 抓取时间间隔 默认为0 天为单位 多次启动时，只有当前时间与第一次抓取结束的时间间隔大于指定的时间间隔时，爬虫才启动
-        @param wait_lock: 下发任务时否等待锁，若不等待锁，可能会存在多进程同时在下发一样的任务，因此分布式环境下请将该值设置True
-        ---------
-        @result:
+        redis_key: str | None = None,
+        min_task_count: int = 1,
+        check_task_interval: float = 5,
+        thread_count: int | None = None,
+        begin_callback: Callable[[], object] | None = None,
+        end_callback: Callable[[], object] | None = None,
+        delete_keys: bool | str | list[str] | tuple[str, ...] = (),
+        keep_alive: bool | None = None,
+        auto_start_requests: bool | None = None,
+        batch_interval: float = 0,
+        wait_lock: bool = True,
+        **kwargs: Any,
+    ) -> None:
+        """初始化爬虫。
+
+        Args:
+            redis_key: 任务等数据存放在 redis 中的 key 前缀。
+            min_task_count: 任务队列中最少任务数，少于这个数量才会添加任务，
+                默认 1。start_monitor_task 模式下生效。
+            check_task_interval: 检查是否还有任务的时间间隔，默认 5 秒。
+            thread_count: 线程数，默认为配置文件中的线程数。
+            begin_callback: 爬虫开始回调函数。
+            end_callback: 爬虫结束回调函数。
+            delete_keys: 爬虫启动时删除的 key，类型为元组 / bool / 字符串，支持
+                正则；常用于清空任务队列，否则重启时会断点续爬。
+            keep_alive: 爬虫是否常驻。
+            auto_start_requests: 爬虫是否自动添加任务。
+            batch_interval: 抓取时间间隔，单位为天，默认为 0。多次启动时，只有
+                当前时间与第一次抓取结束的时间间隔大于指定的时间间隔时，爬虫才启动。
+            wait_lock: 下发任务时是否等待锁。若不等待锁，可能会存在多进程同时
+                下发一样的任务，因此分布式环境下请设置为 True。
+            **kwargs: 透传给 Scheduler 的其他参数。
         """
         super().__init__(
             redis_key=redis_key,
@@ -80,7 +86,15 @@ class Spider(BaseParser, Scheduler):
         self._is_distributed_task = False
         self._is_show_not_task = False
 
-    def start_monitor_task(self, *args, **kws):
+    def start_monitor_task(self, *args: Any, **kws: Any) -> None:
+        """只下发任务不抓取，任务队列中的任务少于 min_task_count 时才下发。
+
+        常驻模式下每隔 check_task_interval 秒检查一次。
+
+        Args:
+            *args: 透传给 start_requests 的位置参数。
+            **kws: 透传给 start_requests 的关键字参数。
+        """
         if not self.is_reach_next_spider_time():
             return
 
@@ -113,12 +127,16 @@ class Spider(BaseParser, Scheduler):
 
             time.sleep(self._check_task_interval)
 
-    def distribute_task(self, *args, **kws):
-        """@summary: 分发任务 并将返回的request入库
-        ---------
-        @param tasks:
-        ---------
-        @result:
+    def distribute_task(self, *args: Any, **kws: Any) -> None:
+        """分发任务，并将 start_requests 返回的 request 入库。
+
+        Args:
+            *args: 透传给 start_requests 的位置参数。
+            **kws: 透传给 start_requests 的关键字参数。
+
+        Raises:
+            Exception: start_requests 返回值不可迭代。
+            TypeError: start_requests 产出了不支持的类型。
         """
         self._is_distributed_task = False
 
@@ -170,7 +188,8 @@ class Spider(BaseParser, Scheduler):
 
             self._is_show_not_task = True
 
-    def run(self):
+    def run(self) -> None:
+        """启动爬虫并每秒检查一次状态，任务做完且非常驻时停止。"""
         if not self.is_reach_next_spider_time():
             return
 
@@ -200,7 +219,16 @@ class Spider(BaseParser, Scheduler):
             tools.delay_time(1)  # 1秒钟检查一次爬虫状态
 
     @classmethod
-    def to_DebugSpider(cls, *args, **kwargs):
+    def to_DebugSpider(cls, *args: Any, **kwargs: Any) -> DebugSpider:
+        """创建继承自当前爬虫类的 DebugSpider 实例。
+
+        Args:
+            *args: 透传给 DebugSpider 的位置参数。
+            **kwargs: 透传给 DebugSpider 的关键字参数，需包含 redis_key。
+
+        Returns:
+            DebugSpider 实例。
+        """
         # DebugSpider 继承 cls
         DebugSpider.__bases__ = (cls,)
         DebugSpider.__name__ = cls.__name__
@@ -208,7 +236,7 @@ class Spider(BaseParser, Scheduler):
 
 
 class DebugSpider(Spider):
-    """Debug爬虫"""
+    """调试爬虫，只抓取指定的单个请求，默认不入库。"""
 
     __debug_custom_setting__ = {
         "COLLECTOR_TASK_COUNT": 1,
@@ -229,12 +257,24 @@ class DebugSpider(Spider):
     }
 
     def __init__(
-        self, request=None, request_dict=None, save_to_db=False, *args, **kwargs
-    ):
-        """@param request: request 类对象
-        @param request_dict: request 字典。 request 与 request_dict 二者选一即可
-        @param save_to_db: 数据是否入库 默认否
-        @param kwargs:
+        self,
+        request: Request | None = None,
+        request_dict: dict[str, Any] | None = None,
+        save_to_db: bool = False,
+        *args: Any,
+        **kwargs: Any,
+    ) -> None:
+        """初始化调试爬虫。
+
+        Args:
+            request: 要调试的请求。
+            request_dict: 要调试的请求字典，与 request 二者选一即可。
+            save_to_db: 数据是否入库，默认否。
+            *args: 透传给 Spider 的位置参数。
+            **kwargs: 透传给 Spider 的关键字参数，需包含 redis_key。
+
+        Raises:
+            Exception: request 与 request_dict 均为空。
         """
         warnings.warn(
             "您正处于debug模式下，该模式下不会更新任务状态及数据入库，仅用于调试。正式发布前请更改为正常模式",
@@ -258,18 +298,20 @@ class DebugSpider(Spider):
         # 前面已校验 request 与 request_dict 不会同时为空
         self._request = request or Request.from_dict(cast(dict, request_dict))
 
-    def save_cached(self, request, response, table):
-        pass
+    def save_cached(self, request: Request, response: Response, table: str) -> None:
+        """调试模式下不缓存响应。
 
-    def __start_requests(self):
+        Args:
+            request: 请求。
+            response: 响应。
+            table: 缓存表名。
+        """
+
+    def __start_requests(self) -> Iterator[Request]:
         yield self._request
 
-    def distribute_task(self):
-        """@summary: 分发任务 并将返回的request入库
-        ---------
-        ---------
-        @result:
-        """
+    def distribute_task(self) -> None:
+        """分发要调试的请求，并将其入库。"""
         self._is_distributed_task = False
 
         for parser in self._parsers:
@@ -315,7 +357,7 @@ class DebugSpider(Spider):
 
             self._is_show_not_task = True
 
-    def _start(self):
+    def _start(self) -> None:
         # 启动parser 的 start_requests
         self.spider_begin()  # 不自动结束的爬虫此处只能执行一遍
 
@@ -369,7 +411,8 @@ class DebugSpider(Spider):
         # 启动item_buffer
         self._item_buffer.start()
 
-    def run(self):
+    def run(self) -> None:
+        """抓取要调试的请求，完成后删除该调试爬虫的全部 redis key。"""
         if not self._parsers:  # 不是add_parser 模式
             self._parsers.append(self)
 

@@ -1,10 +1,11 @@
-"""Created on 2022/11/18 11:33 AM
----------
-@summary:
----------
+"""将入库失败的 item 重新导出。
+
+Created on 2022/11/18 11:33 AM
 @author: Boris
 @email: boris_liu@foxmail.com
 """
+
+from __future__ import annotations
 
 import feapder.setting as setting
 from feapder.buffer.item_buffer import ItemBuffer
@@ -14,7 +15,21 @@ from feapder.utils.log import log
 
 
 class HandleFailedItems:
-    def __init__(self, redis_key, task_table=None, item_buffer=None):
+    """读取 redis 中入库失败的 item，重新交给 ItemBuffer 导出。"""
+
+    def __init__(
+        self,
+        redis_key: str,
+        task_table: str | None = None,
+        item_buffer: ItemBuffer | None = None,
+    ) -> None:
+        """初始化。
+
+        Args:
+            redis_key: 爬虫的 redis key，也可直接传失败 item 表名。
+            task_table: 任务表名，新建 ItemBuffer 时使用。
+            item_buffer: 用于导出的 ItemBuffer，默认新建。
+        """
         if redis_key.endswith(":s_failed_items"):
             redis_key = redis_key.replace(":s_failed_items", "")
 
@@ -23,10 +38,19 @@ class HandleFailedItems:
 
         self._table_failed_items = setting.TAB_FAILED_ITEMS.format(redis_key=redis_key)
 
-    def get_failed_items(self, count=1):
+    def get_failed_items(self, count: int = 1) -> list[str]:
+        """随机读取失败的 item 记录，不删除。
+
+        Args:
+            count: 读取的数量。
+
+        Returns:
+            失败 item 记录的字符串列表。
+        """
         return self._redisdb.sget(self._table_failed_items, count=count, is_pop=False)
 
-    def reput_failed_items_to_db(self):
+    def reput_failed_items_to_db(self) -> None:
+        """将失败的 item 重新导出，导出成功后从失败表中删除。"""
         log.debug("正在重新写入失败的items...")
         total_count = 0
         while True:
@@ -59,7 +83,7 @@ class HandleFailedItems:
                             total_count += 1
 
                     # 入库成功后删除
-                    def delete_item():
+                    def delete_item() -> None:
                         self._redisdb.srem(self._table_failed_items, data_str)
 
                     self._item_buffer.put_item(delete_item)
@@ -73,5 +97,6 @@ class HandleFailedItems:
         else:
             log.debug("没有失败的item")
 
-    def close(self):
+    def close(self) -> None:
+        """关闭 ItemBuffer。"""
         self._item_buffer.close()

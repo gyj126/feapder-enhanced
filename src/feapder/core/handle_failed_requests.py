@@ -1,10 +1,13 @@
-"""Created on 2018-08-13 11:43:01
----------
-@summary:
----------
+"""将失败的 request 重新放回任务表。
+
+Created on 2018-08-13 11:43:01
 @author: Boris
 @email:  boris_liu@foxmail.com
 """
+
+from __future__ import annotations
+
+from typing import Any
 
 import feapder.setting as setting
 from feapder.buffer.request_buffer import RequestBuffer
@@ -14,7 +17,14 @@ from feapder.utils.log import log
 
 
 class HandleFailedRequests:
-    def __init__(self, redis_key):
+    """读取 redis 中失败的 request，重置重试次数后重新入任务表。"""
+
+    def __init__(self, redis_key: str) -> None:
+        """初始化。
+
+        Args:
+            redis_key: 爬虫的 redis key，也可直接传失败 request 表名。
+        """
         if redis_key.endswith(":z_failed_requests"):
             redis_key = redis_key.replace(":z_failed_requests", "")
 
@@ -25,11 +35,20 @@ class HandleFailedRequests:
             redis_key=redis_key
         )
 
-    def get_failed_requests(self, count=10000):
+    def get_failed_requests(self, count: int = 10000) -> list[dict[str, Any]]:
+        """弹出失败的 request。
+
+        Args:
+            count: 弹出的数量。
+
+        Returns:
+            request 字典列表。
+        """
         failed_requests = self._redisdb.zget(self._table_failed_request, count=count)
         return [eval(failed_request) for failed_request in failed_requests]
 
-    def reput_failed_requests_to_requests(self):
+    def reput_failed_requests_to_requests(self) -> None:
+        """将失败的 request 重置重试次数后放回任务表。"""
         log.debug("正在重置失败的requests...")
         total_count = 0
         while True:

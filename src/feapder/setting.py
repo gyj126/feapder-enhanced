@@ -78,7 +78,7 @@ EXPORT_DATA_MAX_RETRY_TIMES = (
 COLLECTOR_TASK_COUNT = 32  # 每次获取任务数量，追求速度推荐32
 
 # SPIDER
-SPIDER_THREAD_COUNT = 1  # 爬虫并发数，追求速度推荐32
+SPIDER_THREAD_COUNT: int = 1  # 爬虫并发数，追求速度推荐32
 # 下载时间间隔 单位秒。支持随机，如 SPIDER_SLEEP_TIME = [2, 5]
 # 则间隔为 2~5 秒之间的随机数，包含 2 和 5
 SPIDER_SLEEP_TIME = 0

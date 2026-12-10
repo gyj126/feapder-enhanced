@@ -1,7 +1,6 @@
-"""Created on 2020/4/21 10:41 PM
----------
-@summary:
----------
+"""feapder 公开 API 入口。
+
+Created on 2020/4/21 10:41 PM
 @author: Boris
 @email: boris_liu@foxmail.com
 """

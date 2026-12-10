@@ -1,14 +1,16 @@
-"""Created on 2017-01-09 10:38
----------
-@summary: 组装parser、 parser_control 和 collector
----------
+"""调度器：组装 parser、parser_control 和 collector。
+
+Created on 2017-01-09 10:38
 @author: Boris
 @email: boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import threading
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from typing import Any, Literal
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
@@ -34,36 +36,44 @@ HEARTBEAT_TIME_KEY = "heartbeat_time"
 
 
 class Scheduler(TailThread):
+    """分布式爬虫调度器，负责启动各线程、下发任务并监控爬虫状态。"""
+
     __custom_setting__ = {}
 
     def __init__(
         self,
-        redis_key=None,
-        thread_count=None,
-        begin_callback=None,
-        end_callback=None,
-        delete_keys=(),
-        keep_alive=None,
-        auto_start_requests=None,
-        batch_interval=0,
-        wait_lock=True,
-        task_table=None,
-        **kwargs,
-    ):
-        """@summary: 调度器
-        ---------
-        @param redis_key: 爬虫request及item存放redis中的文件夹
-        @param thread_count: 线程数，默认为配置文件中的线程数
-        @param begin_callback: 爬虫开始回调函数
-        @param end_callback: 爬虫结束回调函数
-        @param delete_keys: 爬虫启动时删除的key，类型: 元组/bool/string。 支持正则
-        @param keep_alive: 爬虫是否常驻，默认否
-        @param auto_start_requests: 爬虫是否自动添加任务
-        @param batch_interval: 抓取时间间隔 默认为0 天为单位 多次启动时，只有当前时间与第一次抓取结束的时间间隔大于指定的时间间隔时，爬虫才启动
-        @param wait_lock: 下发任务时否等待锁，若不等待锁，可能会存在多进程同时在下发一样的任务，因此分布式环境下请将该值设置True
-        @param task_table: 任务表， 批次爬虫传递
-        ---------
-        @result:
+        redis_key: str | None = None,
+        thread_count: int | None = None,
+        begin_callback: Callable[[], object] | None = None,
+        end_callback: Callable[[], object] | None = None,
+        delete_keys: bool | str | list[str] | tuple[str, ...] = (),
+        keep_alive: bool | None = None,
+        auto_start_requests: bool | None = None,
+        batch_interval: float = 0,
+        wait_lock: bool = True,
+        task_table: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """初始化调度器。
+
+        Args:
+            redis_key: 爬虫 request 及 item 存放在 redis 中的目录，默认为
+                setting.REDIS_KEY。
+            thread_count: 线程数，默认为配置文件中的线程数。
+            begin_callback: 爬虫开始回调函数。
+            end_callback: 爬虫结束回调函数。
+            delete_keys: 爬虫启动时删除的 key，类型为元组 / bool / 字符串，支持正则。
+            keep_alive: 爬虫是否常驻，默认否。
+            auto_start_requests: 爬虫是否自动添加任务。
+            batch_interval: 抓取时间间隔，单位为天，默认为 0。多次启动时，只有
+                当前时间与第一次抓取结束的时间间隔大于指定的时间间隔时，爬虫才启动。
+            wait_lock: 下发任务时是否等待锁。若不等待锁，可能会存在多进程同时
+                下发一样的任务，因此分布式环境下请设置为 True。
+            task_table: 任务表，批次爬虫传递。
+            **kwargs: 兼容老版本的参数，如 auto_stop_when_spider_done。
+
+        Raises:
+            Exception: 未指定 redis_key 且 setting.REDIS_KEY 为空。
         """
         super().__init__()
 
@@ -154,14 +164,23 @@ class Scheduler(TailThread):
 
         self._stop_spider = False
 
-    def init_metrics(self):
-        """初始化打点系统"""
+    def init_metrics(self) -> None:
+        """初始化打点系统。"""
         metrics.init(
             **setting.METRICS_OTHER_ARGS,
             default_tags={"project": setting.PROJECT_NAME, "spider": self._spider_name},
         )
 
-    def add_parser(self, parser, **kwargs):
+    def add_parser(self, parser: Any, **kwargs: Any) -> None:  # noqa: ANN401 实际为 type[BaseParser]，函数内被重新绑定为实例，声明为 type 会被 ty 拒绝
+        """实例化并注册 parser。
+
+        Args:
+            parser: parser 类，需继承 BaseParser。
+            **kwargs: 实例化 parser 的参数。
+
+        Raises:
+            ValueError: parser 未继承 BaseParser。
+        """
         parser = parser(**kwargs)  # parser 实例化
         if isinstance(parser, BaseParser):
             self._parsers.append(parser)
@@ -170,7 +189,8 @@ class Scheduler(TailThread):
                 "类型错误，爬虫需继承feapder.BaseParser或feapder.BatchParser"
             )
 
-    def run(self):
+    def run(self) -> None:
+        """启动爬虫并每秒检查一次状态，任务做完且非常驻时停止。"""
         if not self.is_reach_next_spider_time():
             return
 
@@ -197,7 +217,7 @@ class Scheduler(TailThread):
 
             tools.delay_time(1)  # 1秒钟检查一次爬虫状态
 
-    def __add_task(self):
+    def __add_task(self) -> None:
         # 判断任务池中属否还有任务，若有接着抓取
         todo_task_count = self._collector.get_requests_count()
         if todo_task_count:
@@ -241,7 +261,7 @@ class Scheduler(TailThread):
                 self._request_buffer.flush()
                 self._item_buffer.flush()
 
-    def _start(self):
+    def _start(self) -> None:
         self.spider_begin()
 
         # 将失败的item入库
@@ -298,7 +318,8 @@ class Scheduler(TailThread):
             else:
                 self.__add_task()
 
-    def all_thread_is_done(self):
+    def all_thread_is_done(self) -> bool:
+        """判断所有线程是否都已无任务，连续检测 3 次以降低偶然性。"""
         # 降低偶然性, 因为各个环节不是并发的，很有可能当时状态为假，
         # 但检测下一条时该状态为真。一次检测很有可能遇到这种偶然性
         for _i in range(3):
@@ -333,8 +354,8 @@ class Scheduler(TailThread):
         return True
 
     @tools.run_safe_model("check_task_status")
-    def check_task_status(self):
-        """检查任务状态 预警"""
+    def check_task_status(self) -> None:
+        """检查任务状态并预警。"""
         # 每分钟检查一次
         now_time = time.time()
         if now_time - self._last_check_task_status_time > 60:
@@ -426,7 +447,15 @@ class Scheduler(TailThread):
             )
             self._last_export_failed_times = failed_times
 
-    def delete_tables(self, delete_keys):
+    def delete_tables(
+        self, delete_keys: Literal[True] | str | list[str] | tuple[str, ...]
+    ) -> None:
+        """删除 redis 中的 key。
+
+        Args:
+            delete_keys: True 表示删除该爬虫的全部 key；也可传一个或多个
+                key 的匹配模式，不以 redis_key 开头时自动加上前缀。
+        """
         if delete_keys == True:
             delete_keys = [self._redis_key + "*"]
         elif not isinstance(delete_keys, (list, tuple)):
@@ -440,7 +469,7 @@ class Scheduler(TailThread):
                 log.debug("正在删除key %s", key)
                 self._redisdb.clear(key)
 
-    def _stop_all_thread(self):
+    def _stop_all_thread(self) -> None:
         self._request_buffer.stop()
         self._item_buffer.stop()
         # 停止 collector
@@ -451,16 +480,23 @@ class Scheduler(TailThread):
         self.heartbeat_stop()
         self._started.clear()
 
-    def send_msg(self, msg, level="info", message_prefix=""):
+    def send_msg(self, msg: str, level: str = "info", message_prefix: str = "") -> None:
+        """发送报警消息。
+
+        Args:
+            msg: 消息内容。
+            level: 消息级别。
+            message_prefix: 消息摘要，用于聚合报警。
+        """
         tools.send_msg(msg=msg, level=level, message_prefix=message_prefix)
 
-    def spider_begin(self):
-        """@summary: start_monitor_task 方式启动，此函数与spider_end不在同一进程内，变量不可共享
-        ---------
-        ---------
-        @result:
+    def spider_begin(self) -> None:
+        """爬虫开始时调用：执行开始回调并记录开始时间。
+
+        start_monitor_task 方式启动时，此函数与 spider_end 不在同一进程内，
+        变量不可共享。
         """
-        if self._begin_callback:
+        if self._begin_callback:  # ty: ignore[truthiness-test-of-callable]  兼容子类或外部将回调置为 None
             self._begin_callback()
 
         for parser in self._parsers:
@@ -476,10 +512,11 @@ class Scheduler(TailThread):
             # 发送消息
             self.send_msg(f"《{self._spider_name}》爬虫开始", level="info")
 
-    def spider_end(self):
+    def spider_end(self) -> None:
+        """一轮抓取结束时调用：执行结束回调、关闭资源并发送结束消息。"""
         self.record_end_time()
 
-        if self._end_callback:
+        if self._end_callback:  # ty: ignore[truthiness-test-of-callable]  兼容子类或外部将回调置为 None
             self._end_callback()
 
         for parser in self._parsers:
@@ -523,7 +560,8 @@ class Scheduler(TailThread):
         else:
             self.delete_tables(self._tab_spider_status)
 
-    def record_end_time(self):
+    def record_end_time(self) -> None:
+        """设置了抓取间隔时，记录本轮结束时间。"""
         # 记录结束时间
         if self._batch_interval:
             current_timestamp = tools.get_current_timestamp()
@@ -531,7 +569,12 @@ class Scheduler(TailThread):
                 self._tab_spider_status, SPIDER_END_TIME_KEY, current_timestamp
             )
 
-    def is_reach_next_spider_time(self):
+    def is_reach_next_spider_time(self) -> bool:
+        """判断距上次结束是否已超过抓取间隔。
+
+        Returns:
+            可以启动时返回 True。
+        """
         if not self._batch_interval:
             return True
 
@@ -547,7 +590,7 @@ class Scheduler(TailThread):
                 log.info(
                     (
                         "上次运行结束时间为 %s 与当前时间间隔 为 %s, "
-                        "小于规定的抓取时间间隔 %s。爬虫不执行，退出～"
+                        "小于规定的抓取时间间隔 %s。爬虫不执行，退出～"  # noqa: RUF001 日志文案沿用上游的全角波浪号
                     ),
                     tools.timestamp_to_date(last_spider_end_time),
                     tools.format_seconds(time_interval),
@@ -557,14 +600,19 @@ class Scheduler(TailThread):
 
         return True
 
-    def join(self, timeout=None):
-        """重写线程的join"""
+    def join(self, timeout: float | None = None) -> None:
+        """等待线程结束，线程未启动时直接返回。
+
+        Args:
+            timeout: 未使用，保留与 threading.Thread.join 一致的签名。
+        """
         if not self._started.is_set():
             return
 
         super().join()
 
-    def heartbeat(self):
+    def heartbeat(self) -> None:
+        """每 5 秒写入一次心跳时间，直到调用 heartbeat_stop。"""
         while not self._stop_heartbeat:
             try:
                 self._redisdb.hset(
@@ -576,13 +624,23 @@ class Scheduler(TailThread):
                 log.error("心跳异常: %s", e)
             time.sleep(5)
 
-    def heartbeat_start(self):
+    def heartbeat_start(self) -> None:
+        """在新线程中启动心跳。"""
         threading.Thread(target=self.heartbeat).start()
 
-    def heartbeat_stop(self):
+    def heartbeat_stop(self) -> None:
+        """停止心跳。"""
         self._stop_heartbeat = True
 
-    def have_alive_spider(self, heartbeat_interval=10):
+    def have_alive_spider(self, heartbeat_interval: float = 10) -> bool:
+        """判断是否有存活的爬虫。
+
+        Args:
+            heartbeat_interval: 心跳超时时间（秒），最近一次心跳在此时间内视为存活。
+
+        Returns:
+            有存活的爬虫时返回 True。
+        """
         heartbeat_time = self._redisdb.hget(self._tab_spider_status, HEARTBEAT_TIME_KEY)
         if heartbeat_time:
             heartbeat_time = int(heartbeat_time)
@@ -591,10 +649,14 @@ class Scheduler(TailThread):
                 return True
         return False
 
-    def reset_task(self, heartbeat_interval=10):
-        """重置丢失的任务
-        Returns:
+    def reset_task(self, heartbeat_interval: float = 10) -> None:
+        """重置丢失的任务。
 
+        有存活的爬虫时，把正在做（分数在 当前时间 ~ 当前时间 +
+        REQUEST_LOST_TIMEOUT 之间）的任务分数改为 300，使其可被立即重新领取。
+
+        Args:
+            heartbeat_interval: 心跳超时时间（秒）。
         """
         if self.have_alive_spider(heartbeat_interval=heartbeat_interval):
             current_timestamp = tools.get_current_timestamp()
@@ -609,5 +671,6 @@ class Scheduler(TailThread):
             if lose_count:
                 log.info("重置丢失任务完毕，共%s条", len(datas))
 
-    def stop_spider(self):
+    def stop_spider(self) -> None:
+        """终止爬虫。"""
         self._stop_spider = True

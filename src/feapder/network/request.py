@@ -215,6 +215,10 @@ class Request:
         self.custom_ua = False
         self.custom_proxies = False
 
+    if TYPE_CHECKING:
+        # 构造时传入的任意关键字参数都会成为实例属性
+        def __getattr__(self, name: str) -> Any: ...  # noqa: ANN401, D105
+
     def __repr__(self) -> str:
         """返回包含 url 的字符串。"""
         try:

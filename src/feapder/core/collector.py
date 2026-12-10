@@ -1,14 +1,16 @@
-"""Created on 2016-12-23 11:24
----------
-@summary: request 管理
----------
+"""request 管理：从 redis 任务表中拉取待抓取的请求。
+
+Created on 2016-12-23 11:24
 @author: Boris
 @email: boris_liu@foxmail.com
 """
 
+from __future__ import annotations
+
 import threading
 import time
 from queue import Empty, Queue
+from typing import TYPE_CHECKING
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
@@ -16,14 +18,25 @@ from feapder.db.redisdb import RedisDB
 from feapder.network.request import Request
 from feapder.utils.log import log
 
+if TYPE_CHECKING:
+    from typing import TypedDict
+
+    class RequestDict(TypedDict):
+        """待处理的请求及其在 redis 任务表中的原始字符串。"""
+
+        request_obj: Request
+        # 同步请求不在任务表中，为 None
+        request_redis: str | None
+
 
 class Collector(threading.Thread):
-    def __init__(self, redis_key):
-        """@summary:
-        ---------
-        @param redis_key:
-        ---------
-        @result:
+    """后台线程，按批从 redis 任务表中取出到期的请求放入本地队列。"""
+
+    def __init__(self, redis_key: str) -> None:
+        """初始化收集器。
+
+        Args:
+            redis_key: 爬虫的 redis key，用于拼接任务表名。
         """
         super().__init__()
         self._db = RedisDB()
@@ -34,7 +47,8 @@ class Collector(threading.Thread):
         self._tab_requests = setting.TAB_REQUESTS.format(redis_key=redis_key)
         self._is_collector_task = False
 
-    def run(self):
+    def run(self) -> None:
+        """循环拉取请求，直到调用 stop。"""
         self._thread_stop = False
         while not self._thread_stop:
             try:
@@ -45,11 +59,12 @@ class Collector(threading.Thread):
 
             self._is_collector_task = False
 
-    def stop(self):
+    def stop(self) -> None:
+        """停止拉取循环。"""
         self._thread_stop = True
         self._started.clear()
 
-    def __input_data(self):
+    def __input_data(self) -> None:
         if setting.COLLECTOR_TASK_COUNT / setting.SPIDER_THREAD_COUNT > 1 and (
             self._todo_requests.qsize() > setting.SPIDER_THREAD_COUNT
             or self._todo_requests.qsize() >= self._todo_requests.maxsize
@@ -76,7 +91,7 @@ class Collector(threading.Thread):
         else:
             time.sleep(0.1)
 
-    def __put_requests(self, requests_list):
+    def __put_requests(self, requests_list: list[str]) -> None:
         for request in requests_list:
             try:
                 request_dict = {
@@ -98,16 +113,24 @@ class Collector(threading.Thread):
             if request_dict:
                 self._todo_requests.put(request_dict)
 
-    def get_request(self):
+    def get_request(self) -> RequestDict | None:
+        """从本地队列取出一个请求，最多等待 1 秒。
+
+        Returns:
+            ``{"request_obj": Request, "request_redis": 原始字符串}``；
+            队列为空时返回 None。
+        """
         try:
             return self._todo_requests.get(timeout=1)
         except Empty:
             return None
 
-    def get_requests_count(self):
+    def get_requests_count(self) -> int:
+        """返回待处理的请求数，本地队列为空时返回 redis 任务表中的数量。"""
         return (
             self._todo_requests.qsize() or self._db.zget_count(self._tab_requests) or 0
         )
 
-    def is_collector_task(self):
+    def is_collector_task(self) -> bool:
+        """返回本轮是否拉取到了请求。"""
         return self._is_collector_task
