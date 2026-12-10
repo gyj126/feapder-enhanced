@@ -25,7 +25,7 @@ class BasePipeline(metaclass=abc.ABCMeta):
         """
         return True
 
-    def update_items(self, table, items: list[dict], update_keys=tuple) -> bool:
+    def update_items(self, table, items: list[dict], update_keys=()) -> bool:
         """更新数据, 与UpdateItem配合使用，若爬虫中没使用UpdateItem，则可不实现此接口
         Args:
             table: 表名
