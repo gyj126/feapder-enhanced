@@ -307,15 +307,18 @@ METRICS_RUNTIME_INTERVAL = int(os.getenv("METRICS_RUNTIME_INTERVAL", 10))
 
 
 def _load_user_setting() -> ModuleType | None:
-    """导入用户项目中的 setting 模块，不存在时返回 None。
+    """导入用户配置模块，不存在时返回 None。
 
-    只有找不到 setting 模块本身时才视为没有用户配置；用户配置中的语法错误、
-    缺失依赖等异常会直接抛出，避免配置未生效却不自知。
+    配置模块默认为当前项目的 setting，可通过环境变量 FEAPDER_SETTINGS_MODULE
+    指定其他模块，如 ``conf.prod``。只有未指定该变量且找不到 setting 模块本身时
+    才视为没有用户配置；指定的模块不存在、用户配置中的语法错误或缺失依赖等
+    异常会直接抛出，避免配置未生效却不自知。
     """
+    module_name = os.getenv("FEAPDER_SETTINGS_MODULE")
     try:
-        return importlib.import_module("setting")
+        return importlib.import_module(module_name or "setting")
     except ModuleNotFoundError as e:
-        if e.name != "setting":
+        if module_name or e.name != "setting":
             raise
         return None
 
