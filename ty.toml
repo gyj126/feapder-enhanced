@@ -129,7 +129,6 @@ incompatible-method-override = "ignore"
 [[overrides]]
 include = ["src/feapder/network/downloader/_playwright.py"]
 [overrides.rules]
-invalid-argument-type = "ignore"
 invalid-type-form = "ignore"
 missing-union-attribute = "ignore"
 
@@ -228,7 +227,6 @@ invalid-argument-type = "ignore"
 include = ["src/feapder/utils/tools.py"]
 [overrides.rules]
 deprecated = "ignore"
-invalid-argument-type = "ignore"
 invalid-assignment = "ignore"
 missing-union-attribute = "ignore"
 redundant-condition = "ignore"

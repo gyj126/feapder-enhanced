@@ -108,7 +108,6 @@ def parse_curl(curl_str):
         method = "post"
     else:
         method = "get"
-        params.update(data)
 
     username = None
     password = None
