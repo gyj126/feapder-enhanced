@@ -37,23 +37,47 @@ def make_pipeline(producer):
     return pipeline
 
 
-def test_kafka_item_defaults_message_and_key():
+def test_kafka_item_defaults_value_and_key():
     item = KafkaItem()
-    item.table_name = "topic"
+    item.topic_name = "topic"
 
-    assert item.to_dict == {"message": None, "key": None}
+    assert item.to_dict == {"value": None, "key": None}
 
 
-def test_save_items_encodes_message_and_key():
+def test_kafka_item_declared_topic_name():
+    class DeclaredItem(KafkaItem):
+        __topic_name__ = "spider_data"
+
+    item = DeclaredItem()
+
+    assert item.topic_name == "spider_data"
+    assert item.table_name == "spider_data"
+
+
+def test_kafka_item_topic_name_derived_from_class_name():
+    class SpiderDataTopicItem(KafkaItem):
+        pass
+
+    assert SpiderDataTopicItem().topic_name == "spider_data_topic"
+
+
+def test_kafka_item_rejects_table_name():
+    with pytest.raises(TypeError, match="__topic_name__"):
+
+        class LegacyItem(KafkaItem):
+            __table_name__ = "spider_data"
+
+
+def test_save_items_encodes_value_and_key():
     producer = FakeProducer()
     pipeline = make_pipeline(producer)
 
     assert pipeline.save_items(
         "topic",
         [
-            {"message": {"title": "标题"}, "key": "k1"},
-            {"message": "text", "key": None},
-            {"message": b"raw", "key": b"k3"},
+            {"value": {"title": "标题"}, "key": "k1"},
+            {"value": "text", "key": None},
+            {"value": b"raw", "key": b"k3"},
         ],
     )
 
@@ -72,19 +96,19 @@ def test_save_items_encodes_message_and_key():
 def test_save_items_returns_false_when_not_all_delivered(producer):
     pipeline = make_pipeline(producer)
 
-    assert pipeline.save_items("topic", [{"message": "a", "key": "k1"}]) is False
+    assert pipeline.save_items("topic", [{"value": "a", "key": "k1"}]) is False
 
 
 def test_save_items_returns_false_on_exception():
     producer = Mock(produce=Mock(side_effect=BufferError("queue full")))
 
-    assert make_pipeline(producer).save_items("topic", [{"message": "a"}]) is False
+    assert make_pipeline(producer).save_items("topic", [{"value": "a"}]) is False
 
 
 def test_update_items_resends():
     producer = FakeProducer()
 
-    assert make_pipeline(producer).update_items("topic", [{"message": "a"}])
+    assert make_pipeline(producer).update_items("topic", [{"value": "a"}])
     assert producer.messages == [("topic", b"a", None)]
 
 
@@ -95,4 +119,4 @@ def test_create_kafka_item_without_database(tmp_path, monkeypatch):
 
     code = (tmp_path / "spider_data_item.py").read_text(encoding="utf-8")
     assert "class SpiderDataItem(KafkaItem):" in code
-    assert '__table_name__ = "spider_data"' in code
+    assert '__topic_name__ = "spider_data"' in code

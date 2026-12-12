@@ -40,8 +40,8 @@ def test_save_items_then_consume():
     assert pipeline.save_items(
         topic,
         [
-            {"message": {"id": 1, "title": "标题"}, "key": "k1"},
-            {"message": {"id": 2}, "key": None},
+            {"value": {"id": 1, "title": "标题"}, "key": "k1"},
+            {"value": {"id": 2}, "key": None},
         ],
     )
     pipeline.close()

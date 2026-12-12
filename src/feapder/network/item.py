@@ -122,6 +122,7 @@ class Item(metaclass=ItemMetaclass):
             if key not in (
                 "__name__",
                 "__table_name__",
+                "__topic_name__",
                 "__name_underline__",
                 "__update_key__",
                 "__unique_key__",
@@ -263,17 +264,48 @@ class UpdateItem(Item):
 
 
 class KafkaItem(Item):
-    """Kafka 消息 Item，table_name 为 topic 名称。
+    """Kafka 消息 Item，``__topic_name__`` 为 topic 名称。
 
-    通过 message 字段设置消息内容，通过 key 字段设置消息 key。
+    通过 value 字段设置消息内容，通过 key 字段设置消息 key。
+    未声明 ``__topic_name__`` 时，topic 名由类名转为下划线形式并去掉
+    ``_item`` 后缀得到。
     """
 
+    __topic_name__: str | None = None
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """拒绝使用数据库概念的 ``__table_name__`` 声明 topic。
+
+        Raises:
+            TypeError: 子类声明了 ``__table_name__``。
+        """
+        super().__init_subclass__(**kwargs)
+        if cls.__dict__.get("__table_name__") is not None:
+            raise TypeError(
+                f"{cls.__name__}: KafkaItem 不支持 __table_name__，"
+                "请改用 __topic_name__"
+            )
+
     def __init__(self, **kwargs: Any) -> None:
-        """以关键字参数初始化字段，并补齐 message 与 key 字段。
+        """以关键字参数初始化字段，并补齐 value 与 key 字段。
 
         Args:
             **kwargs: 字段名与字段值。
         """
         super().__init__(**kwargs)
-        self.__dict__.setdefault("message", None)
+        self.__dict__.setdefault("value", None)
         self.__dict__.setdefault("key", None)
+
+    @property
+    def table_name(self) -> str:
+        """Topic 名称，默认由 item 名转为下划线形式并去掉 ``_item`` 后缀。"""
+        if not self.__topic_name__:
+            self.__topic_name__ = re.sub("_item$", "", self.name_underline)
+        return self.__topic_name__
+
+    @table_name.setter
+    def table_name(self, name: str) -> None:
+        self.__topic_name__ = name
+        self.__name__ = tools.key2hump(name) + "Item"
+
+    topic_name = table_name

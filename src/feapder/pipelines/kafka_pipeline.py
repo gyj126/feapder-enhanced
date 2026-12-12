@@ -19,7 +19,8 @@ if TYPE_CHECKING:
 class KafkaPipeline(BasePipeline):
     """基于 confluent-kafka 的数据导出 pipeline。
 
-    将爬虫数据发送到 Kafka topic，table 参数映射为 topic 名称。
+    将爬虫数据发送到 KafkaItem 的 ``__topic_name__`` 对应的 topic。参数名 ``table``
+    沿用 BasePipeline 的签名，传入的值即 topic 名称。
     """
 
     def __init__(self) -> None:
@@ -57,7 +58,7 @@ class KafkaPipeline(BasePipeline):
 
         Args:
             table: topic 名称。
-            items: KafkaItem 序列化后的数据，[{"message": ..., "key": ...}, ...]。
+            items: KafkaItem 序列化后的数据，[{"value": ..., "key": ...}, ...]。
 
         Returns:
             是否保存成功。若为 False，不会将本批数据入到去重库，以便再次入库。
@@ -69,15 +70,13 @@ class KafkaPipeline(BasePipeline):
 
         try:
             for item in items:
-                message = item["message"]
+                value = item["value"]
                 key = item.get("key")
 
-                if isinstance(message, bytes):
-                    value = message
-                elif isinstance(message, str):
-                    value = message.encode("utf-8")
-                else:
-                    value = json.dumps(message, ensure_ascii=False).encode("utf-8")
+                if isinstance(value, str):
+                    value = value.encode("utf-8")
+                elif not isinstance(value, bytes):
+                    value = json.dumps(value, ensure_ascii=False).encode("utf-8")
 
                 key = key.encode("utf-8") if isinstance(key, str) else key
 

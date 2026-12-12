@@ -104,7 +104,7 @@ def _create_item(item_name: str) -> None:
             "Item 支持字典赋值",
             "UpdateItem",
             "UpdateItem 支持字典赋值",
-            "KafkaItem table_name为topic名称",
+            "KafkaItem",
         ],
         icon_style=StringStyle(fore=Fore.green),
         selected_style=StringStyle(fore=Fore.green),

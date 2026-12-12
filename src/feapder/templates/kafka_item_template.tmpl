@@ -16,7 +16,7 @@ class ${item_name}Item(KafkaItem):
     command: feapder create -i ${command}
     """
 
-    __table_name__ = "${table_name}"
+    __topic_name__ = "${topic_name}"
 
     def __init__(self, *args, **kwargs):
         super().__init__(**kwargs)

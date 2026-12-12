@@ -81,7 +81,7 @@ def test_item_choice(monkeypatch, creators, index, item_type, support_dict):
 
 
 def test_kafka_item_choice(monkeypatch, creators):
-    choice = fake_choice(monkeypatch, (4, "KafkaItem table_name为topic名称"))
+    choice = fake_choice(monkeypatch, (4, "KafkaItem"))
 
     run(monkeypatch, "-i", "topic")
 

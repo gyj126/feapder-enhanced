@@ -1,6 +1,6 @@
 # Kafka 管道
 
-`KafkaPipeline` 基于 `confluent-kafka`，把爬虫数据发送到 Kafka topic。它需要配合 `KafkaItem` 使用：`message` 字段是消息内容，`key` 字段是消息 key。
+`KafkaPipeline` 基于 `confluent-kafka`，把爬虫数据发送到 Kafka topic。它需要配合 `KafkaItem` 使用：`value` 字段是消息内容，`key` 字段是消息 key。
 
 Pipeline 的通用用法（内置管道、自定义管道）见[官方文档](https://feapder.com/#/source_code/pipeline)。
 
@@ -29,7 +29,7 @@ ITEM_PIPELINES = [
 
 ## 创建 KafkaItem
 
-`feapder create -i` 创建 KafkaItem 时不需要数据库连接，选择“KafkaItem table_name为topic名称”即可：
+`feapder create -i` 创建 KafkaItem 时不需要数据库连接，选择“KafkaItem”并传入 topic 名称即可：
 
 ```bash
 uv run feapder create -i spider_data_topic
@@ -42,7 +42,7 @@ from feapder import KafkaItem
 
 
 class SpiderDataTopicItem(KafkaItem):
-    __table_name__ = "spider_data_topic"
+    __topic_name__ = "spider_data_topic"
 
     def __init__(self, *args, **kwargs):
         super().__init__(**kwargs)
@@ -56,7 +56,7 @@ from items.spider_data_topic_item import SpiderDataTopicItem
 
 def parse(self, request, response):
     item = SpiderDataTopicItem()
-    item.message = {
+    item.value = {
         "url": response.url,
         "title": response.xpath("//title/text()").extract_first(),
     }
@@ -64,6 +64,6 @@ def parse(self, request, response):
     yield item
 ```
 
-- `message`：消息内容，支持 dict（自动 JSON 序列化）、str、bytes。
+- `value`：消息内容，支持 dict（自动 JSON 序列化）、str、bytes。
 - `key`：消息 key，可选，用于分区路由。
-- `__table_name__`：对应的 Kafka topic 名称。
+- `__topic_name__`：对应的 Kafka topic 名称，不声明时由类名推导（`SpiderDataTopicItem` 对应 `spider_data_topic`）。也可以在实例上设置 `item.topic_name = "xxx"`。KafkaItem 不支持数据库概念的 `__table_name__`，声明时会抛出 `TypeError`。
