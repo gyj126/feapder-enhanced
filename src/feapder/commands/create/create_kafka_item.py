@@ -23,7 +23,7 @@ class CreateKafkaItem(CreateItem):
         """生成 ``<topic_name>_item.py``。
 
         Args:
-            topic_name: kafka topic 名称，同时作为 item 的表名。
+            topic_name: kafka topic 名称。
         """
         template_path = os.path.abspath(
             os.path.join(__file__, "../../../templates/kafka_item_template.tmpl")
@@ -35,6 +35,6 @@ class CreateKafkaItem(CreateItem):
             "${item_name}", self.convert_table_name_to_hump(topic_name)
         )
         template = template.replace("${command}", topic_name)
-        template = template.replace("${table_name}", topic_name)
+        template = template.replace("${topic_name}", topic_name)
 
         self.save_template_to_file(deal_file_info(template), topic_name)

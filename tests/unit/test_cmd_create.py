@@ -213,7 +213,7 @@ def test_create_kafka_item(workdir, capsys):
 
     content = (workdir / "user_event_item.py").read_text(encoding="utf-8")
     assert "class UserEventItem(KafkaItem):" in content
-    assert '__table_name__ = "user_event"' in content
+    assert '__topic_name__ = "user_event"' in content
     assert "command: feapder create -i user_event" in content
     assert "@author: tester" in content
     assert capsys.readouterr().out == "\nuser_event_item.py 生成成功\n"
