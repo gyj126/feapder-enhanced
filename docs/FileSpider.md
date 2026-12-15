@@ -136,9 +136,10 @@ save_file (框架层，不应重写)
 | 抛异常 | 触发框架重试机制 |
 
 **幂等性要求**: 在下载失败重试时可能被多次调用（同一 URL、同一 `request.file_path`），实现需保证幂等：
-- 默认实现使用 `"wb"` 模式覆盖写入，天然幂等
+- 默认实现先在目标目录写入临时文件，检查非空和适用的 Content-Length，刷新落盘后在任务锁内核对轮次，再用 os.replace 发布。失败时清除临时文件，已有目标保持原样。进程被强制终止时可能留下临时文件。
+- 旧脚手架若仍在 process_file 中直接打开最终路径，请删除该覆盖方法或调用父类实现。
 - 重写时避免使用追加模式（`"ab"`）
-- 云存储场景建议使用 `put_object` 等覆盖语义的 API
+- 云存储请按任务、轮次和槽位写临时对象，核验对象版本后再条件发布。自定义存储的发布和失败清理由业务实现。
 
 **何时该用 `False` vs 抛异常**:
 - 用 `False`：内容校验失败、业务规则不允许保存、下载到的文件明显是错的 —— 这些重试也无意义。
@@ -205,7 +206,7 @@ total = success + fail + skipped + dup
 `on_task_all_done` 是业务回调，**任务状态由用户代码显式控制**（通常通过 `yield self.update_task_batch(...)`）。
 
 - 若该方法抛异常，框架不会自动改写任务状态；任务可能保持 `doing(2)`
-- 后续会由 TaskSpider 的丢失任务恢复机制重新下发任务
+- 分布式模式会投递独立的收尾请求，包括全命中缓存和空任务。收尾导出失败时保留进度并重试，超过上限后从失败请求表恢复。进度过期后需从任务表重新派发。
 - 因此该方法建议按“可重试、可重入”方式实现，保证幂等
 
 推荐实践：
@@ -432,7 +433,7 @@ def process_file(self, request, response):
 feapder create -s my_file_spider FileSpider
 ```
 
-生成的脚手架已包含全部 7 个用户钩子（`start_requests` / `on_task_all_done` / `file_path` / `process_file` / `validate` / `on_file_downloaded` / `on_file_failed`），方法体即第 2 章列出的框架默认行为。按需保留或删除——未重写的方法即使从模板中删除也不会影响功能，框架会回退到父类的同名实现。
+脚手架支持 7 个用户钩子（`start_requests` / `on_task_all_done` / `file_path` / `process_file` / `validate` / `on_file_downloaded` / `on_file_failed`），其中 process_file 继承框架的安全写入逻辑。其余方法按需保留，删除后会使用父类实现。
 
 ### 启动方式（单进程 / master-worker 分离）
 

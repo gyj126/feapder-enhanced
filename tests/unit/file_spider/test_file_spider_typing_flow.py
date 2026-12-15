@@ -115,7 +115,7 @@ class RecordingSpider(FileSpider):
     def _assemble_results(self, task_id, total):
         return [f"r{i}" for i in range(total)]
 
-    def _cleanup_task_redis(self, task_id):
+    def _cleanup_task_redis(self, task_id, run_id):
         self.cleanup_calls.append(task_id)
 
 
@@ -276,7 +276,7 @@ def test_empty_task_dispatches_items_and_fires_done():
     assert spider._item_buffer.items == [item, spider.done_item]
 
 
-def test_empty_task_done_exception_is_logged_not_raised():
+def test_empty_task_done_exception_is_propagated():
     spider = RecordingSpider()
 
     def broken_done(task, result, stats):
@@ -284,7 +284,8 @@ def test_empty_task_done_exception_is_logged_not_raised():
 
     spider.on_task_all_done = broken_done
 
-    spider._fire_empty_task_done(PerfectDict(_dict={"id": 1}), [])
+    with pytest.raises(RuntimeError, match="boom"):
+        spider._fire_empty_task_done(PerfectDict(_dict={"id": 1}), [])
 
 
 def test_save_file_success_records_and_writes_dedup():
@@ -419,7 +420,7 @@ def test_failed_request_counts_fail_then_yields_request():
     assert spider.done_calls[0][2] == FileTaskStats(fail=1, total=1)
 
 
-def test_fire_task_all_done_exception_still_yields_cleanup():
+def test_fire_task_all_done_exception_preserves_progress():
     spider = RecordingSpider()
 
     def broken(task, result, stats):
@@ -427,11 +428,9 @@ def test_fire_task_all_done_exception_still_yields_cleanup():
 
     spider.on_task_all_done = broken
 
-    produced = list(spider._fire_task_all_done(None, 7, 1, 1, 0, 0, 0))
-
-    assert len(produced) == 1
-    produced[0]()
-    assert spider.cleanup_calls == [7]
+    with pytest.raises(RuntimeError, match="boom"):
+        list(spider._fire_task_all_done(None, 7, 1, 1, 0, 0, 0, "rid"))
+    assert spider.cleanup_calls == []
 
 
 def test_all_slots_skipped_fires_done_immediately():
@@ -442,7 +441,12 @@ def test_all_slots_skipped_fires_done_immediately():
         def __getattr__(self, name):
             return lambda *args: pipe_ops.append((name, *args))
 
-    spider._redisdb = SimpleNamespace(_redis=SimpleNamespace(pipeline=FakePipe))
+    spider._redisdb = SimpleNamespace(
+        _redis=SimpleNamespace(
+            pipeline=FakePipe,
+            lock=lambda *args, **kwargs: __import__("contextlib").nullcontext(),
+        )
+    )
     spider._dedup_key_overridden = False
     task = PerfectDict(_dict={"id": 5})
     parser = SimpleNamespace(name="p", start_requests=lambda task: [Request("  ")])
@@ -452,7 +456,10 @@ def test_all_slots_skipped_fires_done_immediately():
     assert spider.done_calls == [
         (task, ["r0"], FileTaskStats(success=0, fail=0, skipped=1, dup=0, total=1))
     ]
-    assert spider._item_buffer.items == [spider.done_item]
+    done_item, cleanup = spider._item_buffer.items
+    assert done_item is spider.done_item
+    assert spider.cleanup_calls == []
+    cleanup()
     assert spider._request_buffer.requests == []
     assert spider.cleanup_calls == [5]
     assert ("hset", "unit_flow:h_file_result:5", "0", "") in pipe_ops

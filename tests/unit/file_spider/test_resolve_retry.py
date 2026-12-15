@@ -67,7 +67,7 @@ class RetrySpySpider(FileSpider):
     def _assemble_results(self, task_id, total):
         return ["/tmp/f1.pdf"]
 
-    def _cleanup_task_redis(self, task_id):
+    def _cleanup_task_redis(self, task_id, run_id):
         return None
 
 

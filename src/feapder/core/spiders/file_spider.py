@@ -8,10 +8,14 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import tempfile
 import warnings
 from collections import namedtuple
-from collections.abc import Iterable
+from collections.abc import Generator, Iterable
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
+from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 from urllib.parse import unquote, urlparse
 
@@ -19,6 +23,8 @@ from redis.exceptions import NoScriptError
 
 import feapder.utils.tools as tools
 from feapder import _scope
+from feapder.buffer.delivery import current_delivery
+from feapder.buffer.request_buffer import RequestBuffer
 from feapder.core.parser_control import fetch, validate_response
 from feapder.core.spiders.task_spider import TaskSpider
 from feapder.dedup.file_dedup import FileDedup, MysqlFileDedup, RedisFileDedup
@@ -396,7 +402,7 @@ class FileSpider(TaskSpider):
         云存储场景: 重写此方法流式上传到 COS/OSS/S3 等
 
         消费 self.file_chunks(response) 即可获得全程流式的字节流，
-        既不落临时盘也不把整个文件读入内存；响应由框架负责关闭，无需自己 finally。
+        默认实现使用同目录临时文件，响应由框架负责关闭。
 
         注意:
         - 此方法在下载失败重试时可能被多次调用，实现需保证幂等性
@@ -411,14 +417,48 @@ class FileSpider(TaskSpider):
         Returns:
             True 或 None 表示处理成功；False 表示显式失败（计入 fail，不再重试）。
         """
-        file_path = request.file_path
-        dirname = os.path.dirname(file_path)
-        if dirname:
-            os.makedirs(dirname, exist_ok=True)
-        with open(file_path, "wb") as f:
-            for chunk in self.file_chunks(response):
-                f.write(chunk)
-        return
+        target = Path(request.file_path)
+        target.parent.mkdir(exist_ok=True, parents=True)
+        run_id = getattr(request, "run_id", None)
+        prefix = f".slot-{getattr(request, 'index', 0)}-"
+        with tempfile.NamedTemporaryFile(
+            dir=target.parent, prefix=prefix, delete=False
+        ) as staged:
+            try:
+                for chunk in self.file_chunks(response):
+                    staged.write(chunk)
+                headers = getattr(response, "headers", {})
+                size = headers.get("Content-Length")
+                if (
+                    size
+                    and not headers.get("Content-Encoding")
+                    and staged.tell() != int(size)
+                ):
+                    raise OSError("文件长度与响应声明不符")
+                staged.flush()
+                os.fsync(staged.fileno())
+                staged.close()
+                if not run_id:
+                    os.replace(staged.name, target)
+                elif hasattr(self, "_redisdb"):
+                    self._publish_file(request, staged.name, target)
+            finally:
+                with suppress(FileNotFoundError):
+                    os.unlink(staged.name)
+        return None
+
+    def _publish_file(self, request: Request, staged: str, target: Path) -> None:
+        progress = _scope.current().TAB_FILE_PROGRESS.format(
+            redis_key=self._redis_key, task_id=request.task_id
+        )
+        client = self._redisdb.get_redis_obj()
+        with client.lock(
+            progress + ":publish", timeout=60, blocking_timeout=15
+        ) as lock:
+            if not lock.owned():
+                raise RuntimeError("文件发布锁已过期")
+            if client.hget(progress, "run_id") == request.run_id:
+                os.replace(staged, target)
 
     def validate(self, request: Request, response: Response | None) -> bool | None:
         """默认校验响应，用户可重写。
@@ -557,7 +597,7 @@ local fail = tonumber(redis.call('hget', KEYS[1], 'fail')) or 0
 local skipped = tonumber(redis.call('hget', KEYS[1], 'skipped')) or 0
 local dup = tonumber(redis.call('hget', KEYS[1], 'dup')) or 0
 if success + fail + skipped + dup >= total and total > 0 then
-    local done = redis.call('hsetnx', KEYS[1], 'done', 1)
+    local done = redis.call('hsetnx', KEYS[1], 'done', ARGV[2])
     if done == 1 then
         return {1, total, success, fail, skipped, dup}
     end
@@ -756,6 +796,7 @@ return {0, total, success, fail, skipped, dup}
         request.task_id = task.id
         request.index = index
         request.run_id = plan.run_id
+        request.filter_repeat = False
 
         is_download = getattr(request, "is_file_download", False)
         dedup_key = self._slot_dedup_key(request, is_download=is_download)
@@ -895,27 +936,108 @@ return {0, total, success, fail, skipped, dup}
             for dup_idx, src_idx in plan.dup_to_source.items():
                 pipe.hset(dup_key, str(dup_idx), str(src_idx))
             pipe.expire(dup_key, 86400)
-        pipe.execute()
+        with self._redisdb._redis.lock(
+            progress_key + ":publish", timeout=60, blocking_timeout=15
+        ):
+            pipe.execute()
 
     def _finish_without_download(self, task: PerfectDict, plan: _SlotPlan) -> None:
-        """所有槽位都已命中缓存、跳过或去重时，直接触发 on_task_all_done 并清理。"""
-        try:
-            result = self._assemble_results(task.id, plan.total)
-            stats = FileTaskStats(
-                success=plan.cached_count,
-                fail=0,
-                skipped=plan.skipped_count,
-                dup=plan.dup_count,
-                total=plan.total,
+        """所有槽位都已命中缓存、跳过或去重时，投递可重试的收尾请求。"""
+        if isinstance(self._request_buffer, RequestBuffer):
+            self._request_buffer.put_request(
+                Request(
+                    auto_request=False,
+                    filter_repeat=False,
+                    parser_name=self.name,
+                    callback="_finalize_files",
+                    task=task,
+                    task_id=task.id,
+                    run_id=plan.run_id,
+                )
             )
-            done_iter = self.on_task_all_done(task, result, stats)
-            for done_item in done_iter or []:
-                self._dispatch_non_download(done_item)
-        except Exception as e:
-            log.error("任务%s on_task_all_done异常 error=%s", task.id, e)
-            log.warning("任务%s 状态未更新, 请检查on_task_all_done实现", task.id)
-        finally:
-            self._cleanup_task_redis(task.id)
+            return
+        for item in self._fire_task_all_done(
+            task,
+            task.id,
+            plan.total,
+            plan.cached_count,
+            0,
+            plan.skipped_count,
+            plan.dup_count,
+            plan.run_id,
+        ):
+            self._dispatch_non_download(item)
+
+    @contextmanager
+    def _finalization_scope(
+        self, progress: str, run_id: str
+    ) -> Generator[bool, None, None]:
+        client = self._redisdb._redis
+        with client.lock(progress + ":publish", timeout=60, blocking_timeout=15):
+            yield client.hget(progress, "run_id") == run_id
+
+    def _finalize_files(
+        self, request: Request, response: Response | None
+    ) -> Iterator[_TaskOutput]:
+        progress = _scope.current().TAB_FILE_PROGRESS.format(
+            redis_key=self._redis_key, task_id=request.task_id
+        )
+        owner = current_delivery()
+        if owner:
+            owner.commit_scope = partial(
+                self._finalization_scope, progress, request.run_id
+            )
+        fields = self._redisdb._redis.hgetall(progress)
+        if fields.get("run_id") != request.run_id:
+            return
+        counts = [
+            int(fields[key]) for key in ("total", "success", "fail", "skipped", "dup")
+        ]
+        if counts[0] != sum(counts[1:]):
+            raise RuntimeError("任务尚有未完成槽位")
+        yield from self._fire_task_all_done(
+            request.task,
+            request.task_id,
+            counts[0],
+            counts[1],
+            counts[2],
+            counts[3],
+            counts[4],
+            request.run_id,
+        )
+
+    def _finish_slot(
+        self, request: Request, counts: tuple[int, int, int, int, int, int]
+    ) -> Iterator[_TaskOutput]:
+        status, total, success, fail, skipped, dup = counts
+        if current_delivery():
+            # 记录最后一个槽位与提交收尾请求之间崩溃，原槽位重放仍可继续。
+            progress = _scope.current().TAB_FILE_PROGRESS.format(
+                redis_key=self._redis_key, task_id=request.task_id
+            )
+            if status == 1 or self._redisdb._redis.hget(progress, "done") == str(
+                request.index
+            ):
+                yield Request(
+                    auto_request=False,
+                    filter_repeat=False,
+                    parser_name=self.name,
+                    callback="_finalize_files",
+                    task=request.task,
+                    task_id=request.task_id,
+                    run_id=request.run_id,
+                )
+        elif status == 1:
+            yield from self._fire_task_all_done(
+                request.task,
+                request.task_id,
+                total,
+                success,
+                fail,
+                skipped,
+                dup,
+                request.run_id,
+            )
 
     def _fire_empty_task_done(
         self, task: PerfectDict, non_slot_items: list[_TaskOutput]
@@ -924,14 +1046,13 @@ return {0, total, success, fail, skipped, dup}
         for non_slot in non_slot_items:
             self._dispatch_non_download(non_slot)
 
-        try:
-            stats = FileTaskStats()
-            done_iter = self.on_task_all_done(task, [], stats)
-            for done_item in done_iter or []:
-                self._dispatch_non_download(done_item)
-        except Exception as e:
-            log.error("任务%s on_task_all_done异常 error=%s", task.id, e)
-            log.warning("任务%s 状态未更新, 请检查on_task_all_done实现", task.id)
+        if isinstance(self._request_buffer, RequestBuffer):
+            plan = _SlotPlan(run_id=os.urandom(8).hex(), total=0)
+            self._write_initial_state(task.id, plan)
+            self._finish_without_download(task, plan)
+            return
+        for item in self.on_task_all_done(task, [], FileTaskStats()) or []:
+            self._dispatch_non_download(item)
 
     def _dispatch_non_download(self, produced: object) -> None:
         """将非下载产出按其类型推入对应的 buffer，规则与父类 distribute_task 一致。
@@ -1153,16 +1274,9 @@ return {0, total, success, fail, skipped, dup}
                 "任务%s on_file_downloaded回调异常 url=%s error=%s", task_id, url, e
             )
 
-        if status == 1:
-            yield from self._fire_task_all_done(
-                request.task,
-                task_id,
-                total,
-                success,
-                fail,
-                skipped,
-                dup,
-            )
+        yield from self._finish_slot(
+            request, (status, total, success, fail, skipped, dup)
+        )
 
     def _record_file_failure(
         self, request: Request, error: Exception, reason: str
@@ -1220,16 +1334,9 @@ return {0, total, success, fail, skipped, dup}
                 e_cb,
             )
 
-        if status == 1:
-            yield from self._fire_task_all_done(
-                request.task,
-                task_id,
-                total,
-                success,
-                fail,
-                skipped,
-                dup,
-            )
+        yield from self._finish_slot(
+            request, (status, total, success, fail, skipped, dup)
+        )
 
     def _fire_task_all_done(
         self,
@@ -1240,23 +1347,19 @@ return {0, total, success, fail, skipped, dup}
         fail: int,
         skipped: int,
         dup: int,
+        run_id: str,
     ) -> Iterator[_TaskOutput]:
         """触发用户的任务收尾回调并清理任务的 Redis 状态。
 
         Yields:
             on_task_all_done 的产出，最后是 Redis 清理回调。
         """
-        try:
-            result = self._assemble_results(task_id, total)
-            stats = FileTaskStats(
-                success=success, fail=fail, skipped=skipped, dup=dup, total=total
-            )
-            yield from self.on_task_all_done(task, result, stats) or []
-        except Exception as e:
-            log.error("任务%s on_task_all_done异常 error=%s", task_id, e)
-            log.warning("任务%s 状态未更新, 请检查on_task_all_done实现", task_id)
-        finally:
-            yield lambda: self._cleanup_task_redis(task_id)
+        result = self._assemble_results(task_id, total)
+        stats = FileTaskStats(
+            success=success, fail=fail, skipped=skipped, dup=dup, total=total
+        )
+        yield from self.on_task_all_done(task, result, stats) or []
+        yield lambda: self._cleanup_task_redis(task_id, run_id)
 
     def failed_request(
         self, request: Request, response: Response | None, e: Exception
@@ -1317,7 +1420,7 @@ return {0, total, success, fail, skipped, dup}
 
         return result
 
-    def _cleanup_task_redis(self, task_id: int | str) -> None:
+    def _cleanup_task_redis(self, task_id: int | str, run_id: str) -> None:
         """清理任务相关的 Redis 进度、结果和重复映射 key。"""
         progress_key = _scope.current().TAB_FILE_PROGRESS.format(
             redis_key=self._redis_key, task_id=task_id
@@ -1328,9 +1431,13 @@ return {0, total, success, fail, skipped, dup}
         dup_key = _scope.current().TAB_FILE_DUP.format(
             redis_key=self._redis_key, task_id=task_id
         )
-        self._redisdb.clear(progress_key)
-        self._redisdb.clear(result_key)
-        self._redisdb.clear(dup_key)
+        script = """
+        if redis.call('hget',KEYS[1],'run_id') == ARGV[1] then
+            return redis.call('del',KEYS[1],KEYS[2],KEYS[3])
+        end
+        return 0
+        """
+        self._redisdb._redis.eval(script, 3, progress_key, result_key, dup_key, run_id)
 
     def close(self) -> None:
         """释放文件去重缓存资源。"""
