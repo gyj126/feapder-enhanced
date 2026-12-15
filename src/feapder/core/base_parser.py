@@ -100,7 +100,7 @@ class BaseParser:
 
         可返回修改后的 request；若不返回 request，则将传进来的 request 直接
         存入 redis 的 failed 表，否则将修改后的 request 存入 failed 表。
-        AirSpider 无 failed 表，返回的 request 会重新入队，返回的 item /
+        AirSpider 无 failed 表，只有新 request 会入队，返回的 item /
         callback 会入库。
 
         Args:

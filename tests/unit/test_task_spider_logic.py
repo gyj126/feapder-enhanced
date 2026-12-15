@@ -48,6 +48,7 @@ def make_spider(cls=TaskSpider, **attrs):
 def fake_scheduler_init(monkeypatch):
     def init(self, **kwargs):
         self._parsers = []
+        self._redis_key = kwargs["redis_key"]
         self.init_kwargs = kwargs
 
     monkeypatch.setattr(Scheduler, "__init__", init)
@@ -138,7 +139,10 @@ def test_get_task_from_redis_table():
     spider._redisdb.zget.return_value = ['{"url": "a"}', "{'url': 'b'}"]
 
     assert spider.get_task(0) == [{"url": "a"}, {"url": "b"}]
-    spider._redisdb.zget.assert_called_once_with("task", count=10)
+    spider._redisdb.zget.assert_called_once_with("task", count=10, is_pop=False)
+    spider._redisdb.zrem.assert_called_once_with(
+        "task", spider._redisdb.zget.return_value
+    )
 
 
 def test_get_task_rejects_unknown_table_type():

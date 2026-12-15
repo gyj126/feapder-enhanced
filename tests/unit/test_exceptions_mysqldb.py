@@ -22,7 +22,9 @@ def test_connect_failure_logs_the_exception(monkeypatch, log):
 
     assert not hasattr(db, "connect_pool")
     log.error.assert_called_once()
-    assert error in log.error.call_args.args
+    sanitized = log.error.call_args.args[-1]
+    assert type(sanitized) is type(error)
+    assert sanitized.args[0] == error.args[0]
     assert "utf8mb4" not in log.error.call_args.args
 
 

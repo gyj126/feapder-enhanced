@@ -12,8 +12,8 @@ import warnings
 from collections.abc import Callable, Iterable, Iterator
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
-import feapder.setting as setting
 import feapder.utils.tools as tools
+from feapder import _scope
 from feapder.core.base_parser import BaseParser
 from feapder.core.scheduler import Scheduler
 from feapder.db.redisdb import RedisDB
@@ -107,7 +107,9 @@ class Spider(BaseParser, Scheduler):  # ty: ignore[incompatible-property-overrid
         while True:
             try:
                 # 检查redis中是否有任务
-                tab_requests = setting.TAB_REQUESTS.format(redis_key=self._redis_key)
+                tab_requests = _scope.current().TAB_REQUESTS.format(
+                    redis_key=self._redis_key
+                )
                 todo_task_count = redisdb.zget_count(tab_requests)
 
                 if todo_task_count < self._min_task_count:  # 添加任务
@@ -256,6 +258,7 @@ class DebugSpider(Spider):
         "DELETE_KEYS": True,
     }
 
+    @_scope.isolated
     def __init__(
         self,
         request: Request | None = None,
@@ -271,7 +274,7 @@ class DebugSpider(Spider):
             request_dict: 要调试的请求字典，与 request 二者选一即可。
             save_to_db: 数据是否入库，默认否。
             *args: 透传给 Spider 的位置参数。
-            **kwargs: 透传给 Spider 的关键字参数，需包含 redis_key。
+            **kwargs: 透传给 Spider 的关键字参数，可传入 redis_key。
 
         Raises:
             Exception: request 与 request_dict 均为空。
@@ -285,7 +288,9 @@ class DebugSpider(Spider):
         if not request and not request_dict:
             raise Exception("request 与 request_dict 不能同时为null")
 
-        kwargs["redis_key"] = kwargs["redis_key"] + "_debug"
+        kwargs["redis_key"] = _scope.debug_key(
+            kwargs.get("redis_key") or self.__custom_setting__.get("REDIS_KEY")
+        )
         self._save_to_db = save_to_db
 
         super().__init__(*args, **kwargs)
@@ -362,7 +367,7 @@ class DebugSpider(Spider):
 
             self._is_show_not_task = True
 
-    def _start(self) -> None:
+    def _start_workers(self) -> None:
         # 启动parser 的 start_requests
         self.spider_begin()  # 不自动结束的爬虫此处只能执行一遍
 
@@ -416,6 +421,7 @@ class DebugSpider(Spider):
         # 启动item_buffer
         self._item_buffer.start()
 
+    @_scope.isolated
     def run(self) -> None:
         """抓取要调试的请求，完成后删除该调试爬虫的全部 redis key。"""
         if not self._parsers:  # 不是add_parser 模式

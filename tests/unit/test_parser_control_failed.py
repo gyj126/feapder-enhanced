@@ -133,11 +133,12 @@ class TestSpiderValidateFalse:
         request_redis = str(request.to_dict)
         control.deal_request({"request_obj": request, "request_redis": request_redis})
 
-        item, del_request = control._item_buffer.items
+        item, deferred, del_request = control._item_buffer.items
         assert item.to_dict["value"] == 1
         # request_redis 跟随 item 入库后再删除
         assert del_request == request_redis
-        assert control._request_buffer.requests == [callback]
+        assert deferred is callback
+        assert control._request_buffer.requests == []
         assert control._request_buffer.del_requests == []
 
     def test_none_puts_original_request_to_failed_table(self):

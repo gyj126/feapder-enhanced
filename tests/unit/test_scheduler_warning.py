@@ -86,20 +86,14 @@ def test_export_failed_warning_only_on_new_failures(monkeypatch):
 def test_item_buffer_export_failed_warning(monkeypatch, redis_key, alerted):
     send_msg = Mock()
     monkeypatch.setattr("feapder.buffer.item_buffer.tools.send_msg", send_msg)
-    monkeypatch.setattr(
-        ItemBuffer, "_ItemBuffer__pick_items", Mock(side_effect=[{"table": [{}]}, {}])
-    )
-    monkeypatch.setattr(
-        ItemBuffer, "_ItemBuffer__export_to_db", Mock(return_value=False)
-    )
-    buffer = ItemBuffer.__new__(ItemBuffer)
-    buffer._redis_key = redis_key
+    from feapder import Item
+
+    monkeypatch.setattr(setting, "ITEM_PIPELINES", [])
+    buffer = ItemBuffer(redis_key, air_spider=alerted)
     buffer.export_falied_times = 10
-    buffer.export_retry_times = 0
-    buffer._item_pipelines = {}
-
-    buffer._ItemBuffer__add_item_to_db([], [], [], [], [])
-
+    buffer._pipelines = [Mock(save_items=Mock(return_value=False))]
+    buffer.put_item(Item(value=1))
+    buffer.flush()
     assert buffer.export_falied_times == 11
     assert send_msg.called is alerted
 

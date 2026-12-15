@@ -221,6 +221,7 @@ def test_failed_export_over_retry_limit_records_failed_items(monkeypatch, redis_
     update_item.update_key = "id"
 
     buffer.put_item(make_item(id=1))
+    buffer.put_item("request-1")
     buffer.flush()
     buffer.put_item(make_item(id=1))
     buffer.put_item(update_item)
@@ -239,12 +240,13 @@ def test_failed_export_over_retry_limit_records_failed_items(monkeypatch, redis_
     )
     redis_db.zrem.assert_called_once_with("spider:key:z_requests", ["request-1"])
     assert buffer.export_retry_times == 0
-    assert buffer.export_falied_times == 1
+    assert buffer.export_falied_times == 3
 
 
 def test_air_spider_does_not_retry_or_record(monkeypatch, redis_db):
     monkeypatch.setattr(setting, "EXPORT_DATA_MAX_RETRY_TIMES", 0)
-    buffer = make_buffer(FakePipeline(ok=False), redis_key="air_spider")
+    buffer = ItemBuffer("air_spider", air_spider=True)
+    buffer._pipelines = [FakePipeline(ok=False)]
 
     for _ in range(3):
         buffer.put_item(make_item(id=1))

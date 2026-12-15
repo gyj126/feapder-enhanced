@@ -11,30 +11,33 @@ from __future__ import annotations
 import copy
 import os
 import re
+from types import MethodType
 from typing import TYPE_CHECKING, Any, ClassVar
 
 import urllib3
 from requests.cookies import RequestsCookieJar
 from urllib3.exceptions import InsecureRequestWarning
 
-import feapder.setting as setting
 import feapder.utils.tools as tools
+from feapder import _scope
 from feapder.db.redisdb import RedisDB
 from feapder.network import user_agent
 from feapder.network.downloader.base import Downloader, RenderDownloader
 from feapder.network.proxy_pool import BaseProxyPool
 from feapder.network.response import Response
 from feapder.utils.log import log
+from feapder.utils.records import parse_record
 
 if TYPE_CHECKING:
-    from typing import Protocol
+    from typing import Literal, Protocol
 
     from typing_extensions import Self
 
     class _NamedCallable(Protocol):
-        """带 ``__name__`` 的可调用对象，如函数与方法；序列化时只保存其名字。"""
+        """方法与函数的名称是只读属性，供队列序列化使用。"""
 
-        __name__: str
+        @property
+        def __name__(self) -> str: ...
 
         def __call__(self, *args: Any, **kwargs: Any) -> object: ...
 
@@ -116,13 +119,13 @@ class Request:
         priority: int = 300,
         parser_name: str | None = None,
         callback: _NamedCallable | str | None = None,
-        validate: _NamedCallable | str | None = None,
         filter_repeat: bool = True,
         auto_request: bool = True,
         request_sync: bool = False,
         use_session: bool | None = None,
         random_user_agent: bool = True,
-        download_midware: _NamedCallable
+        download_midware: Literal[False]
+        | _NamedCallable
         | str
         | list[_NamedCallable | str]
         | tuple[_NamedCallable | str, ...]
@@ -131,6 +134,8 @@ class Request:
         render: bool = False,
         render_time: float = 0,
         make_absolute_links: bool | None = None,
+        *,
+        validate: _NamedCallable | str | None = None,
         **kwargs: Any,
     ) -> None:
         """初始化请求。
@@ -201,7 +206,7 @@ class Request:
         self.make_absolute_links = (
             make_absolute_links
             if make_absolute_links is not None
-            else setting.MAKE_ABSOLUTE_LINKS
+            else _scope.current().MAKE_ABSOLUTE_LINKS
         )
 
         # 自定义属性，不参与序列化
@@ -260,7 +265,9 @@ class Request:
     def _proxies_pool(self) -> BaseProxyPool:
         """代理池，首次访问时按 ``setting.PROXY_POOL`` 创建。"""
         if not self.__class__.proxies_pool:
-            self.__class__.proxies_pool = tools.import_cls(setting.PROXY_POOL)()
+            self.__class__.proxies_pool = tools.import_cls(
+                _scope.current().PROXY_POOL
+            )()
 
         return self.__class__.proxies_pool
 
@@ -268,7 +275,7 @@ class Request:
     def _downloader(self) -> Downloader:
         """下载器，首次访问时按 ``setting.DOWNLOADER`` 创建。"""
         if not self.__class__.downloader:
-            self.__class__.downloader = tools.import_cls(setting.DOWNLOADER)()
+            self.__class__.downloader = tools.import_cls(_scope.current().DOWNLOADER)()
 
         return self.__class__.downloader
 
@@ -277,7 +284,7 @@ class Request:
         """Session 下载器，首次访问时按 ``setting.SESSION_DOWNLOADER`` 创建。"""
         if not self.__class__.session_downloader:
             self.__class__.session_downloader = tools.import_cls(
-                setting.SESSION_DOWNLOADER
+                _scope.current().SESSION_DOWNLOADER
             )()
 
         return self.__class__.session_downloader
@@ -291,7 +298,7 @@ class Request:
         if not self.__class__.render_downloader:
             try:
                 self.__class__.render_downloader = tools.import_cls(
-                    setting.RENDER_DOWNLOADER
+                    _scope.current().RENDER_DOWNLOADER
                 )()
             except AttributeError:
                 log.error('当前是渲染模式，请安装 pip install "feapder[render]"')
@@ -308,31 +315,7 @@ class Request:
         """
         request_dict = {}
 
-        self.callback = (
-            self.callback.__name__ if callable(self.callback) else self.callback  # ty: ignore[missing-union-attribute]  str 不可调用，callable() 已排除 str
-        )
-
-        # validate 与 callback 同样只存方法名，bound method 无法 pickle
-        self.validate = (
-            self.validate.__name__ if callable(self.validate) else self.validate  # ty: ignore[missing-union-attribute]  str 不可调用，callable() 已排除 str
-        )
-
-        if isinstance(self.download_midware, (tuple, list)):
-            self.download_midware = [
-                download_midware.__name__  # ty: ignore[missing-union-attribute]  str 不可调用，callable() 已排除 str
-                if callable(download_midware)
-                and download_midware.__class__.__name__ == "method"
-                else download_midware
-                for download_midware in self.download_midware
-            ]
-        else:
-            self.download_midware = (
-                self.download_midware.__name__  # ty: ignore[missing-union-attribute]  str 不可调用，callable() 已排除 str
-                if callable(self.download_midware)
-                and self.download_midware.__class__.__name__ == "method"
-                else self.download_midware
-            )
-
+        self._serialize_handlers()
         for key, value in self.__dict__.items():
             if (
                 key in self.__class__._DEFAULT_KEY_VALUE_
@@ -354,10 +337,27 @@ class Request:
 
         return request_dict
 
+    def _serialize_handlers(self) -> None:
+        if self.callback is not None and not isinstance(self.callback, str):
+            self.callback = self.callback.__name__
+        if self.validate is not None and not isinstance(self.validate, str):
+            self.validate = self.validate.__name__
+        if isinstance(self.download_midware, (tuple, list)):
+            self.download_midware = [
+                value.__name__ if isinstance(value, MethodType) else value
+                for value in self.download_midware
+            ]
+        elif isinstance(self.download_midware, MethodType):
+            self.download_midware = self.download_midware.__name__
+
     @property
     def callback_name(self) -> str | None:
         """回调函数名。"""
-        return self.callback.__name__ if callable(self.callback) else self.callback  # ty: ignore[missing-union-attribute]  str 不可调用，callable() 已排除 str
+        return (
+            self.callback
+            if isinstance(self.callback, str) or self.callback is None
+            else self.callback.__name__
+        )
 
     def make_requests_kwargs(self) -> None:
         """补齐 requests 参数的默认值。
@@ -366,7 +366,7 @@ class Request:
         """
         # 设置超时默认时间
         self.requests_kwargs.setdefault(
-            "timeout", setting.REQUEST_TIMEOUT
+            "timeout", _scope.current().REQUEST_TIMEOUT
         )  # connect=22 read=22
 
         # 设置stream
@@ -392,22 +392,28 @@ class Request:
         # 设置user—agent
         headers = self.requests_kwargs.get("headers", {})
         if "user-agent" not in headers and "User-Agent" not in headers:
-            if self.random_user_agent and setting.RANDOM_HEADERS:
+            if self.random_user_agent and _scope.current().RANDOM_HEADERS:
                 # 随机user—agent
-                ua = self.__class__.user_agent_pool.get(setting.USER_AGENT_TYPE)
+                ua = self.__class__.user_agent_pool.get(
+                    _scope.current().USER_AGENT_TYPE
+                )
                 headers.update({"User-Agent": ua})
                 self.requests_kwargs.update(headers=headers)
             else:
                 # 使用默认的user—agent
                 self.requests_kwargs.setdefault(
-                    "headers", {"User-Agent": setting.DEFAULT_USERAGENT}
+                    "headers", {"User-Agent": _scope.current().DEFAULT_USERAGENT}
                 )
         else:
             self.custom_ua = True
 
         # 代理
         proxies = self.requests_kwargs.get("proxies", -1)
-        if proxies == -1 and setting.PROXY_ENABLE and setting.PROXY_EXTRACT_API:
+        if (
+            proxies == -1
+            and _scope.current().PROXY_ENABLE
+            and _scope.current().PROXY_EXTRACT_API
+        ):
             while True:
                 proxies = self._proxies_pool.get_proxy()
                 if proxies:
@@ -439,15 +445,7 @@ class Request:
             if not self.parser_name
             else "{}.{} ".format(
                 self.parser_name,
-                (
-                    (
-                        self.callback
-                        and callable(self.callback)
-                        and self.callback.__name__  # ty: ignore[missing-union-attribute]  str 不可调用，callable() 已排除 str
-                    )
-                    or self.callback
-                )
-                or "parse",
+                self.callback_name or "parse",
             ),
             self.url,
             self.method,
@@ -461,7 +459,9 @@ class Request:
 
         # self.use_session 优先级高
         use_session = (
-            setting.USE_SESSION if self.use_session is None else self.use_session
+            _scope.current().USE_SESSION
+            if self.use_session is None
+            else self.use_session
         )
 
         if self.render:
@@ -566,11 +566,10 @@ class Request:
     @property
     def _cached_redis_key(self) -> str:
         """当前请求的 response 缓存键。"""
-        if self.__class__.cached_redis_key:
-            return (
-                f"response_cached:{self.__class__.cached_redis_key}:{self.fingerprint}"
-            )
-        return f"response_cached:test:{self.fingerprint}"
+        name = getattr(
+            _scope.current(), "_request_cache_key", self.__class__.cached_redis_key
+        )
+        return f"response_cached:{name or 'test'}:{self.fingerprint}"
 
     def save_cached(self, response: Response, expire_time: int = 1200) -> None:
         """使用 redis 保存 response，用于调试，不用每回都下载。
@@ -601,7 +600,7 @@ class Request:
             log.info("无response缓存  重新下载")
             response_obj = self.get_response(save_cached=save_cached)
         else:
-            response_dict = eval(response_dict)
+            response_dict = parse_record(response_dict)
             response_obj = Response.from_dict(response_dict)
         return response_obj
 

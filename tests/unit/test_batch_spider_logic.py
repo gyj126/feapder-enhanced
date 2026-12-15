@@ -78,6 +78,7 @@ def fake_scheduler_init(monkeypatch):
     def init(self, **kwargs):
         self._parsers = []
         self._batch_interval = kwargs["batch_interval"]
+        self._redis_key = kwargs["redis_key"]
         self.init_kwargs = kwargs
 
     monkeypatch.setattr(Scheduler, "__init__", init)
@@ -489,7 +490,7 @@ def test_check_batch_starts_next_batch(monkeypatch, frozen_now, have_alive_spide
     ("init_result", "record_result", "expected"),
     [
         (False, 1, None),
-        (None, 0, True),
+        (None, 0, None),
     ],
 )
 def test_check_batch_next_batch_failures(
@@ -500,6 +501,7 @@ def test_check_batch_next_batch_failures(
     spider.record_batch.return_value = record_result
 
     assert spider.check_batch() is expected
+    assert spider._batch_blocked
 
 
 def test_check_batch_timeout_alert(frozen_now):

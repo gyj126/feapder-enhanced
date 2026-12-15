@@ -18,7 +18,7 @@ import pymysql
 from dbutils.pooled_db import PooledDB
 from pymysql import cursors, err
 
-import feapder.setting as setting
+from feapder import _scope
 from feapder.utils.log import log
 from feapder.utils.tools import make_batch_sql, make_insert_sql, make_update_sql
 
@@ -93,15 +93,15 @@ class MysqlDB:
         """
         # 可能会改setting中的值，所以此处不能直接赋值为默认值，需要后加载赋值
         if not ip:
-            ip = setting.MYSQL_IP
+            ip = _scope.current().MYSQL_IP
         if not port:
-            port = setting.MYSQL_PORT
+            port = _scope.current().MYSQL_PORT
         if not db:
-            db = setting.MYSQL_DB
+            db = _scope.current().MYSQL_DB
         if not user_name:
-            user_name = setting.MYSQL_USER_NAME
+            user_name = _scope.current().MYSQL_USER_NAME
         if not user_pass:
-            user_pass = setting.MYSQL_USER_PASS
+            user_pass = _scope.current().MYSQL_USER_PASS
 
         try:
             self.connect_pool = PooledDB(
@@ -123,23 +123,9 @@ class MysqlDB:
             )  # cursorclass 使用服务的游标，默认的在多线程下大批量插入数据会使内存递增
 
         except pymysql.MySQLError as e:
-            log.error(
-                """
-            连接失败：
-            ip: %s
-            port: %s
-            db: %s
-            user_name: %s
-            user_pass: %s
-            exception: %s
-            """,
-                ip,
-                port,
-                db,
-                user_name,
-                user_pass,
-                e,
-            )
+            # 连接器可能在异常中回显整个 DSN，仅公开错误码和类型。
+            code = e.args[0] if e.args and isinstance(e.args[0], int) else 0
+            log.error("连接 MySQL 失败 %s", type(e)(code, type(e).__name__))
         else:
             log.debug("连接到mysql数据库 %s : %s", ip, db)
 
@@ -161,10 +147,7 @@ class MysqlDB:
 
         db_type = url_parsed.scheme.strip()
         if db_type != "mysql":
-            raise Exception(
-                "url error, expect mysql://username:ip:port/db?charset=utf8mb4, "
-                f"but get {url}"
-            )
+            raise ValueError("url error, expect mysql://")
 
         # url 缺少 host、用户名或密码时这里会抛 AttributeError（存量行为，暂不处理）
         connect_params: dict[str, Any] = {
@@ -209,10 +192,13 @@ class MysqlDB:
             连接和游标。
         """
         conn = self.connect_pool.connection(shareable=False)
-        # cursor = conn.cursor(cursors.SSCursor)
-        cursor = conn.cursor()
-
-        return conn, cursor
+        cursor = None
+        try:
+            cursor = conn.cursor()
+            return conn, cursor
+        finally:
+            if cursor is None:
+                conn.close()
 
     def close_connection(
         self,
@@ -225,10 +211,12 @@ class MysqlDB:
             conn: 连接，为 None 时跳过。
             cursor: 游标，为 None 时跳过。
         """
-        if conn:
-            conn.close()
-        if cursor:
-            cursor.close()
+        try:
+            if cursor:
+                cursor.close()
+        finally:
+            if conn:
+                conn.close()
 
     def size_of_connections(self) -> int:
         """当前活跃的连接数。
@@ -303,23 +291,24 @@ class MysqlDB:
         """
         conn, cursor = self.get_connection()
 
-        cursor.execute(sql, params)
+        try:
+            cursor.execute(sql, params)
 
-        if limit == 1:
-            result = cursor.fetchone()  # 全部查出来，截取 不推荐使用
-        elif limit > 1:
-            result = cursor.fetchmany(limit)  # 全部查出来，截取 不推荐使用
-        else:
-            result = cursor.fetchall()
+            if limit == 1:
+                result = cursor.fetchone()  # 全部查出来，截取 不推荐使用
+            elif limit > 1:
+                result = cursor.fetchmany(limit)  # 全部查出来，截取 不推荐使用
+            else:
+                result = cursor.fetchall()
 
-        if to_json and result:
-            # 执行查询后 description 不为 None
-            columns = [i[0] for i in cursor.description]  # ty: ignore[not-iterable]
-            result = self._rows_to_json(
-                result, columns, limit=limit, conver_col=conver_col
-            )
+            if to_json and result:
+                columns = [i[0] for i in cursor.description or ()]
+                result = self._rows_to_json(
+                    result, columns, limit=limit, conver_col=conver_col
+                )
 
-        self.close_connection(conn, cursor)
+        finally:
+            self.close_connection(conn, cursor)
 
         return result
 
@@ -335,29 +324,7 @@ class MysqlDB:
         Returns:
             添加行数；执行异常时返回 None。
         """
-        affect_count = None
-        conn, cursor = None, None
-
-        try:
-            conn, cursor = self.get_connection()
-            affect_count = cursor.execute(sql)
-            conn.commit()
-
-        except Exception as e:
-            log.error(
-                """
-                error:%s
-                sql:  %s
-            """,
-                e,
-                sql,
-            )
-            if exception_callfunc:
-                exception_callfunc(e)
-        finally:
-            self.close_connection(conn, cursor)
-
-        return affect_count
+        return self._write(sql, exception_callfunc=exception_callfunc)
 
     def add_smart(self, table: str, data: dict[str, Any], **kwargs: Any) -> int | None:
         """添加数据，直接传递字典格式的数据，不用拼 sql。
@@ -385,27 +352,7 @@ class MysqlDB:
         Returns:
             添加行数；执行异常时返回 None。
         """
-        affect_count = None
-        conn, cursor = None, None
-
-        try:
-            conn, cursor = self.get_connection()
-            affect_count = cursor.executemany(sql, datas)
-            conn.commit()
-
-        except Exception as e:
-            log.error(
-                """
-                error:%s
-                sql:  %s
-                """,
-                e,
-                sql,
-            )
-        finally:
-            self.close_connection(conn, cursor)
-
-        return affect_count
+        return self._write(sql, batch=datas)
 
     def add_batch_smart(
         self, table: str, datas: list[dict[str, Any]], **kwargs: Any
@@ -435,26 +382,7 @@ class MysqlDB:
         Returns:
             影响行数；执行异常时返回 None。
         """
-        affect_count = None
-        conn, cursor = None, None
-
-        try:
-            conn, cursor = self.get_connection()
-            affect_count = cursor.execute(sql)
-            conn.commit()
-        except Exception as e:
-            log.exception(
-                """
-                error:%s
-                sql:  %s
-            """,
-                e,
-                sql,
-            )
-        finally:
-            self.close_connection(conn, cursor)
-
-        return affect_count
+        return self._write(sql)
 
     def update_smart(
         self, table: str, data: dict[str, Any], condition: str
@@ -481,25 +409,7 @@ class MysqlDB:
         Returns:
             影响行数；执行异常时返回 None。
         """
-        affect_count = None
-        conn, cursor = None, None
-        try:
-            conn, cursor = self.get_connection()
-            affect_count = cursor.execute(sql)
-            conn.commit()
-        except Exception as e:
-            log.error(
-                """
-                error:%s
-                sql:  %s
-            """,
-                e,
-                sql,
-            )
-        finally:
-            self.close_connection(conn, cursor)
-
-        return affect_count
+        return self._write(sql)
 
     def execute(
         self, sql: str, params: Sequence[object] | dict[str, object] | None = None
@@ -514,22 +424,43 @@ class MysqlDB:
         Returns:
             影响行数；执行异常时返回 None。
         """
-        affect_count = None
-        conn, cursor = None, None
+        return self._write(sql, params=params)
+
+    def _write(
+        self,
+        sql: str,
+        *,
+        batch: list[list[Any]] | None = None,
+        params: Sequence[object] | dict[str, object] | None = None,
+        exception_callfunc: Callable[[Exception], object] | None = None,
+    ) -> int | None:
+        conn = cursor = None
         try:
             conn, cursor = self.get_connection()
-            affect_count = cursor.execute(sql, params)
+            if batch is not None:
+                affected = cursor.executemany(sql, batch)
+            elif params is not None:
+                affected = cursor.execute(sql, params)
+            else:
+                affected = cursor.execute(sql)
             conn.commit()
-        except Exception as e:
-            log.error(
-                """
-                error:%s
-                sql:  %s
-            """,
-                e,
-                sql,
-            )
+            return affected
+        except (
+            pymysql.MySQLError,
+            OSError,
+            RuntimeError,
+            TypeError,
+            ValueError,
+            AttributeError,
+        ) as error:
+            log.exception("MySQL 写入或提交失败 %s", type(error).__name__)
+            if conn is not None:
+                try:
+                    conn.rollback()
+                except (pymysql.MySQLError, OSError, RuntimeError) as rollback_error:
+                    log.error("回滚失败 %s", type(rollback_error).__name__)
+            if exception_callfunc:
+                exception_callfunc(error)
+            return None
         finally:
             self.close_connection(conn, cursor)
-
-        return affect_count

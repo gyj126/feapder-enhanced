@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING, Any
 
-import feapder.setting as setting
+from feapder import _scope
 from feapder.pipelines import BasePipeline
 from feapder.utils.log import log
 
@@ -35,8 +35,8 @@ class KafkaPipeline(BasePipeline):
             from confluent_kafka import Producer
 
             config = {
-                "bootstrap.servers": setting.KAFKA_BOOTSTRAP_SERVERS,
-                **setting.KAFKA_PRODUCER_CONFIG,
+                "bootstrap.servers": _scope.current().KAFKA_BOOTSTRAP_SERVERS,
+                **_scope.current().KAFKA_PRODUCER_CONFIG,
             }
             self._producer = Producer(config)
 
@@ -85,7 +85,9 @@ class KafkaPipeline(BasePipeline):
                 )
                 self.producer.poll(0)
 
-            remain_count = self.producer.flush(timeout=setting.KAFKA_FLUSH_TIMEOUT)
+            remain_count = self.producer.flush(
+                timeout=_scope.current().KAFKA_FLUSH_TIMEOUT
+            )
 
             datas_size = len(items)
             failed_count = self._failed_count + remain_count
@@ -136,6 +138,6 @@ class KafkaPipeline(BasePipeline):
     def close(self) -> None:
         """刷新未投递的消息并释放 Producer。"""
         if self._producer:
-            self._producer.flush(timeout=setting.KAFKA_FLUSH_TIMEOUT)
+            self._producer.flush(timeout=_scope.current().KAFKA_FLUSH_TIMEOUT)
             self._producer = None
             log.info("Kafka Producer已关闭")

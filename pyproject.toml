@@ -31,6 +31,7 @@ dependencies = [
     "packaging>=21.0",
     "influxdb-client>=1.36.0",
     "psutil>=5.9.0",
+    "typing-extensions>=4.0",
 ]
 
 [project.optional-dependencies]
@@ -138,8 +139,10 @@ omit = ["*/feapder/templates/*"]
 dev = [
     "lxml-stubs>=0.5.1",
     "mongomock>=4.3.0",
+    "prettytable>=3.16.0",
     "pytest>=8.4.2",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
+    "tqdm>=4.70.1",
     "ty>=1.3.0",
 ]

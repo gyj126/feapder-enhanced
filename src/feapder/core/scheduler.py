@@ -14,6 +14,7 @@ from typing import Any, ClassVar, Literal
 
 import feapder.setting as setting
 import feapder.utils.tools as tools
+from feapder import _scope
 from feapder.buffer.item_buffer import ItemBuffer
 from feapder.buffer.request_buffer import RequestBuffer
 from feapder.core.base_parser import BaseParser, TaskParser
@@ -42,6 +43,7 @@ class Scheduler(TailThread):
     # 子类覆盖以定制配置，启动时写入全局 setting
     __custom_setting__: ClassVar[dict[str, Any]] = {}
 
+    @_scope.isolated
     def __init__(
         self,
         redis_key: str | None = None,
@@ -81,11 +83,11 @@ class Scheduler(TailThread):
 
         for key, value in self._custom_setting().items():
             if key == "AUTO_STOP_WHEN_SPIDER_DONE":  # 兼容老版本的配置
-                setting.KEEP_ALIVE = not value
+                vars(_scope.current())["KEEP_ALIVE"] = not value
             else:
-                setattr(setting, key, value)
+                setattr(_scope.current(), key, value)
 
-        self._redis_key = redis_key or setting.REDIS_KEY
+        self._redis_key = redis_key or _scope.current().REDIS_KEY
         if not self._redis_key:
             raise Exception(
                 """
@@ -109,12 +111,12 @@ class Scheduler(TailThread):
             self._keep_alive = not kwargs.get("auto_stop_when_spider_done")
         else:
             self._keep_alive = (
-                keep_alive if keep_alive is not None else setting.KEEP_ALIVE
+                keep_alive if keep_alive is not None else _scope.current().KEEP_ALIVE
             )
         self._auto_start_requests = (
             auto_start_requests
             if auto_start_requests is not None
-            else setting.SPIDER_AUTO_START_REQUESTS
+            else _scope.current().SPIDER_AUTO_START_REQUESTS
         )
         self._batch_interval = batch_interval
 
@@ -130,15 +132,17 @@ class Scheduler(TailThread):
         )
 
         if thread_count:
-            setting.SPIDER_THREAD_COUNT = thread_count
-        self._thread_count = setting.SPIDER_THREAD_COUNT
+            vars(_scope.current())["SPIDER_THREAD_COUNT"] = thread_count
+        self._thread_count = _scope.current().SPIDER_THREAD_COUNT
 
         self._spider_name = self.name
         self._task_table = task_table
 
-        self._tab_spider_status = setting.TAB_SPIDER_STATUS.format(redis_key=redis_key)
-        self._tab_requests = setting.TAB_REQUESTS.format(redis_key=redis_key)
-        self._tab_failed_requests = setting.TAB_FAILED_REQUESTS.format(
+        self._tab_spider_status = _scope.current().TAB_SPIDER_STATUS.format(
+            redis_key=redis_key
+        )
+        self._tab_requests = _scope.current().TAB_REQUESTS.format(redis_key=redis_key)
+        self._tab_failed_requests = _scope.current().TAB_FAILED_REQUESTS.format(
             redis_key=redis_key
         )
         self._is_notify_end = False  # 是否已经通知结束
@@ -149,10 +153,13 @@ class Scheduler(TailThread):
         self._redisdb = RedisDB()
 
         # Request 缓存设置
-        Request.cached_redis_key = redis_key
-        Request.cached_expire_time = setting.RESPONSE_CACHED_EXPIRE_TIME
+        if _scope.current() is not setting:
+            vars(_scope.current())["_request_cache_key"] = redis_key
+        else:
+            Request.cached_redis_key = redis_key
+            Request.cached_expire_time = setting.RESPONSE_CACHED_EXPIRE_TIME
 
-        delete_keys = delete_keys or setting.DELETE_KEYS
+        delete_keys = delete_keys or _scope.current().DELETE_KEYS
         if delete_keys:
             self.delete_tables(delete_keys)
 
@@ -160,6 +167,7 @@ class Scheduler(TailThread):
         self._last_export_failed_times = 0
         self.wait_lock = wait_lock
 
+        self._metrics_closed = False
         self.init_metrics()
         # 重置丢失的任务
         self.reset_task()
@@ -169,8 +177,11 @@ class Scheduler(TailThread):
     def init_metrics(self) -> None:
         """初始化打点系统。"""
         metrics.init(
-            **setting.METRICS_OTHER_ARGS,
-            default_tags={"project": setting.PROJECT_NAME, "spider": self._spider_name},
+            **_scope.current().METRICS_OTHER_ARGS,
+            default_tags={
+                "project": _scope.current().PROJECT_NAME,
+                "spider": self._spider_name,
+            },
         )
 
     def add_parser(self, parser: Any, **kwargs: Any) -> None:  # noqa: ANN401 实际为 type[BaseParser]，函数内被重新绑定为实例，声明为 type 会被 ty 拒绝
@@ -191,6 +202,7 @@ class Scheduler(TailThread):
                 "类型错误，爬虫需继承feapder.BaseParser或feapder.BatchParser"
             )
 
+    @_scope.isolated
     def run(self) -> None:
         """启动爬虫并每秒检查一次状态，任务做完且非常驻时停止。"""
         if not self.is_reach_next_spider_time():
@@ -308,14 +320,29 @@ class Scheduler(TailThread):
     def _put_item_and_flush(self, item: Item | Callable[[], object]) -> None:
         """写入 item 缓冲，缓存数量达到上限时立即入库。"""
         self._item_buffer.put_item(item)
-        if self._item_buffer.get_items_count() >= setting.ITEM_MAX_CACHED_COUNT:
+        if (
+            self._item_buffer.get_items_count()
+            >= _scope.current().ITEM_MAX_CACHED_COUNT
+        ):
             self._item_buffer.flush()
 
     def _start(self) -> None:
+        ready = False
+        try:
+            if getattr(self, "_metrics_closed", False):
+                self.init_metrics()
+                self._metrics_closed = False
+            self._start_workers()
+            ready = True
+        finally:
+            if not ready:
+                self._stop_all_thread()
+
+    def _start_workers(self) -> None:
         self.spider_begin()
 
         # 将失败的item入库
-        if setting.RETRY_FAILED_ITEMS:
+        if _scope.current().RETRY_FAILED_ITEMS:
             handle_failed_items = HandleFailedItems(
                 redis_key=self._redis_key,
                 task_table=self._task_table,
@@ -327,7 +354,7 @@ class Scheduler(TailThread):
         self.heartbeat_start()
         # 运行状态上报开始
         self._status_reporter = metrics.SpiderStatusReporter(
-            interval=setting.METRICS_RUNTIME_INTERVAL
+            interval=_scope.current().METRICS_RUNTIME_INTERVAL
         )
         self._status_reporter.start()
         # 启动request_buffer
@@ -353,7 +380,7 @@ class Scheduler(TailThread):
             self._parser_controls.append(parser_control)
 
         # 下发任务 因为时间可能比较长，放到最后面
-        if setting.RETRY_FAILED_REQUESTS:
+        if _scope.current().RETRY_FAILED_REQUESTS:
             # 重设失败的任务, 不用加锁，原子性操作
             handle_failed_requests = HandleFailedRequests(self._redis_key)
             handle_failed_requests.reput_failed_requests_to_requests()
@@ -415,7 +442,7 @@ class Scheduler(TailThread):
 
         # 检查失败请求数量，超过阈值则报警
         failed_count = self._redisdb.zget_count(self._tab_failed_requests)
-        if failed_count > setting.WARNING_FAILED_COUNT:
+        if failed_count > _scope.current().WARNING_FAILED_COUNT:
             # 发送报警
             msg = (
                 f"《{self._spider_name}》爬虫当前失败请求数：{failed_count}, "
@@ -435,9 +462,9 @@ class Scheduler(TailThread):
             total_task_count,
         ) = ParserControl.get_task_status_count()
         total_count = success_task_count + failed_task_count
-        if total_count >= setting.WARNING_SUCCESS_RATE_MIN_COUNT:
+        if total_count >= _scope.current().WARNING_SUCCESS_RATE_MIN_COUNT:
             task_success_rate = success_task_count / total_count
-            if task_success_rate < setting.WARNING_SUCCESS_RATE:
+            if task_success_rate < _scope.current().WARNING_SUCCESS_RATE:
                 # 发送报警
                 msg = (
                     f"《{self._spider_name}》爬虫当前请求成功数{success_task_count}, "
@@ -455,7 +482,7 @@ class Scheduler(TailThread):
         current_time = tools.get_current_timestamp()
         if (
             current_time - self._last_check_task_count_time
-            > setting.WARNING_CHECK_TASK_COUNT_INTERVAL
+            > _scope.current().WARNING_CHECK_TASK_COUNT_INTERVAL
         ):
             if (
                 self._last_task_count
@@ -482,7 +509,7 @@ class Scheduler(TailThread):
         # 检查入库失败次数，失败次数为进程内累计值，仅在相对上次告警有新增时报警
         failed_times = self._item_buffer.export_falied_times
         if (
-            failed_times > setting.EXPORT_DATA_MAX_FAILED_TIMES
+            failed_times > _scope.current().EXPORT_DATA_MAX_FAILED_TIMES
             and failed_times > self._last_export_failed_times
         ):
             msg = (
@@ -537,7 +564,22 @@ class Scheduler(TailThread):
         for parser_control in self._parser_controls:
             parser_control.stop()
         self.heartbeat_stop()
+        self._close_metrics()
         self._started.clear()
+
+    def _close_metrics(self) -> None:
+        if getattr(self, "_metrics_closed", False):
+            return
+        self._metrics_closed = True
+        reporter = self._status_reporter
+        self._status_reporter = None
+        try:
+            if reporter:
+                reporter.stop()
+                if reporter.is_alive():
+                    reporter.join()
+        finally:
+            metrics.close()
 
     def send_msg(self, msg: str, level: str = "info", message_prefix: str = "") -> None:
         """发送报警消息。
@@ -588,11 +630,7 @@ class Scheduler(TailThread):
             Request.render_downloader and Request.render_downloader.close_all()
 
             # 先停上报线程并 join，再关闭打点客户端，避免并发访问已关闭客户端
-            if self._status_reporter:
-                self._status_reporter.stop()
-                self._status_reporter.join()
-            # 关闭打点
-            metrics.close()
+            self._close_metrics()
         else:
             metrics.flush()
 
@@ -722,7 +760,7 @@ class Scheduler(TailThread):
             datas = self._redisdb.zrangebyscore_set_score(
                 self._tab_requests,
                 priority_min=current_timestamp,
-                priority_max=current_timestamp + setting.REQUEST_LOST_TIMEOUT,
+                priority_max=current_timestamp + _scope.current().REQUEST_LOST_TIMEOUT,
                 score=300,
                 count=None,
             )

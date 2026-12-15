@@ -18,7 +18,7 @@ from pymongo.collection import Collection
 from pymongo.database import Database
 from pymongo.errors import BulkWriteError, DuplicateKeyError
 
-import feapder.setting as setting
+from feapder import _scope
 from feapder.utils.log import log
 
 
@@ -61,17 +61,17 @@ class MongoDB:
             **kwargs: 透传给 MongoClient 的其他参数。
         """
         if not ip:
-            ip = setting.MONGO_IP
+            ip = _scope.current().MONGO_IP
         if not port:
-            port = setting.MONGO_PORT
+            port = _scope.current().MONGO_PORT
         if not db:
-            db = setting.MONGO_DB
+            db = _scope.current().MONGO_DB
         if not user_name:
-            user_name = setting.MONGO_USER_NAME
+            user_name = _scope.current().MONGO_USER_NAME
         if not user_pass:
-            user_pass = setting.MONGO_USER_PASS
+            user_pass = _scope.current().MONGO_USER_PASS
         if not url:
-            url = setting.MONGO_URL
+            url = _scope.current().MONGO_URL
 
         if url:
             self.client = MongoClient(url, **kwargs)
@@ -105,11 +105,7 @@ class MongoDB:
 
         db_type = url_parsed.scheme.strip()
         if db_type != "mongodb":
-            raise Exception(
-                "url error, expect mongodb://[username:password@]host1[:port1][,"
-                "host2[:port2],...[,hostN[:portN]]][/[database][?options]], but "
-                f"get {url}"
-            )
+            raise ValueError("url error, expect mongodb://")
 
         return cls(url=url, **kwargs)
 

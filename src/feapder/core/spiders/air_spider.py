@@ -45,7 +45,7 @@ class AirSpider(BaseParser, TailThread):  # ty: ignore[incompatible-property-ove
 
         self._memory_db = MemoryDB()
         self._parser_controls = []
-        self._item_buffer = ItemBuffer(redis_key=self.name)
+        self._item_buffer = ItemBuffer(redis_key=self.name, air_spider=True)
         self._request_buffer = AirSpiderRequestBuffer(
             db=self._memory_db, dedup_name=self.name
         )
@@ -96,62 +96,62 @@ class AirSpider(BaseParser, TailThread):  # ty: ignore[incompatible-property-ove
 
     def run(self) -> None:
         """启动各线程下发任务，任务做完或被终止后结束。"""
-        self.start_callback()
-
-        # 运行状态上报开始
-        status_reporter = metrics.SpiderStatusReporter(
-            interval=setting.METRICS_RUNTIME_INTERVAL
-        )
-        status_reporter.start()
-
+        status_reporter = None
         try:
-            for _i in range(self._thread_count):
-                parser_control = AirSpiderParserControl(
-                    memory_db=self._memory_db,
-                    request_buffer=self._request_buffer,
-                    item_buffer=self._item_buffer,
+            try:
+                self.start_callback()
+                status_reporter = metrics.SpiderStatusReporter(
+                    interval=setting.METRICS_RUNTIME_INTERVAL
                 )
-                parser_control.add_parser(self)
-                parser_control.start()
-                self._parser_controls.append(parser_control)
-
-            self._item_buffer.start()
-
-            self.distribute_task()
-
-            while True:
-                try:
-                    if self._stop_spider or self.all_thread_is_done():
-                        # 停止 parser_controls
-                        for parser_control in self._parser_controls:
-                            parser_control.stop()
-
-                        # 关闭item_buffer
-                        self._item_buffer.stop()
-
-                        # 关闭webdirver
-                        if Request.render_downloader:
-                            Request.render_downloader.close_all()
-
-                        if self._stop_spider:
-                            log.info("爬虫被终止")
-                        else:
-                            log.info("无任务，爬虫结束")
-                        break
-
-                except Exception as e:
-                    log.exception(e)
-
-                tools.delay_time(1)  # 1秒钟检查一次爬虫状态
-
+                status_reporter.start()
+                self._run_workers()
+            finally:
+                self._stop_workers(status_reporter)
             self.end_callback()
-            # 为了线程可重复start
-            self._started.clear()
         finally:
-            # 先停上报线程并 join，再关闭打点客户端
+            self._started.clear()
+            metrics.close()
+
+    def _run_workers(self) -> None:
+        for _i in range(self._thread_count):
+            parser_control = AirSpiderParserControl(
+                memory_db=self._memory_db,
+                request_buffer=self._request_buffer,
+                item_buffer=self._item_buffer,
+            )
+            parser_control.add_parser(self)
+            parser_control.start()
+            self._parser_controls.append(parser_control)
+
+        self._item_buffer.start()
+
+        self.distribute_task()
+
+        while True:
+            try:
+                if self._stop_spider or self.all_thread_is_done():
+                    if self._stop_spider:
+                        log.info("爬虫被终止")
+                    else:
+                        log.info("无任务，爬虫结束")
+                    break
+
+            except Exception as e:
+                log.exception(e)
+
+            tools.delay_time(1)  # 1秒钟检查一次爬虫状态
+
+    def _stop_workers(
+        self, status_reporter: metrics.SpiderStatusReporter | None
+    ) -> None:
+        for control in self._parser_controls:
+            control.stop()
+        self._item_buffer.stop()
+        if status_reporter and status_reporter.is_alive():
             status_reporter.stop()
             status_reporter.join()
-            metrics.close()
+        if Request.render_downloader:
+            Request.render_downloader.close_all()
 
     def join(self, timeout: float | None = None) -> None:
         """等待线程结束，线程未启动时直接返回。

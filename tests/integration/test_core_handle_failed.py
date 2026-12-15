@@ -92,3 +92,67 @@ def test_no_failed_items(redis_db):
     HandleFailedItems("core_failed", item_buffer=item_buffer).reput_failed_items_to_db()
 
     assert item_buffer.items == []
+
+
+def test_replay_target_unavailable_preserves_source(redis_db, monkeypatch):
+    from unittest.mock import Mock
+
+    from redis.exceptions import ConnectionError as RedisConnectionError
+
+    raw = str(Request("http://localhost/", retry_times=5, is_abandoned=True).to_dict)
+    redis_db.zadd("it:z_failed_requests", raw, 100)
+    handler = HandleFailedRequests("it")
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            handler._request_buffer._db,
+            "zadd",
+            Mock(side_effect=RedisConnectionError("offline")),
+        )
+        handler.reput_failed_requests_to_requests()
+    assert redis_db.zget("it:z_failed_requests", is_pop=False) == [raw]
+    HandleFailedRequests("it").reput_failed_requests_to_requests()
+    assert redis_db.zget_count("it:z_requests") == 1
+    assert redis_db.zget_count("it:z_failed_requests") == 0
+
+
+def test_partial_replay_is_repeatable(redis_db, monkeypatch):
+    from unittest.mock import Mock
+
+    from feapder import setting
+    from feapder.buffer.item_buffer import ItemBuffer
+
+    monkeypatch.setattr(setting, "ITEM_UPLOAD_BATCH_MAX_SIZE", 1)
+    monkeypatch.setattr(setting, "ITEM_PIPELINES", [])
+    monkeypatch.setattr(setting, "ITEM_FILTER_ENABLE", False)
+    raw = str(
+        {"add": [{"table": "news", "datas": [{"id": 1}, {"id": 2}]}], "update": []}
+    )
+    redis_db.sadd("it:s_failed_items", raw)
+    buffer = ItemBuffer("it")
+    pipeline = Mock()
+    pipeline.save_items.side_effect = [True, False, True, True]
+    buffer._pipelines = [pipeline]
+    handler = HandleFailedItems("it", item_buffer=buffer)
+    handler.reput_failed_items_to_db()
+    assert handler.get_failed_items() == [raw]
+    handler.reput_failed_items_to_db()
+    assert handler.get_failed_items() == []
+    assert pipeline.save_items.call_count == 4
+
+
+def test_concurrent_pop_returns_only_removed_members(redis_db, monkeypatch):
+    table = "race:z_failed_requests"
+    raw = str(Request("http://localhost/first").to_dict)
+    redis_db.zadd(table, raw, 100)
+    handler = HandleFailedRequests("race")
+    original = handler._redisdb.zget
+
+    def competing_reader(*args, **kwargs):
+        records = original(*args, **kwargs)
+        assert HandleFailedRequests("race").get_failed_requests() == [
+            Request("http://localhost/first").to_dict
+        ]
+        return records
+
+    monkeypatch.setattr(handler._redisdb, "zget", competing_reader)
+    assert handler.get_failed_requests() == []

@@ -13,8 +13,9 @@ import warnings
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any, ClassVar
 
-import feapder.setting as setting
 import feapder.utils.tools as tools
+from feapder import _scope
+from feapder.buffer.delivery import Delivery, current_delivery
 from feapder.core.base_parser import TaskParser
 from feapder.core.scheduler import Scheduler
 from feapder.db.mysqldb import MysqlDB
@@ -23,6 +24,7 @@ from feapder.network.item import UpdateItem
 from feapder.network.request import Request
 from feapder.utils.log import log
 from feapder.utils.perfect_dict import PerfectDict
+from feapder.utils.records import parse_record
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -144,11 +146,11 @@ class TaskSpider(TaskParser, Scheduler):  # ty: ignore[incompatible-property-ove
         self._check_task_interval = check_task_interval
         self._task_limit = task_limit  # mysql中一次取的任务数量
         self._related_task_tables = [
-            setting.TAB_REQUESTS.format(redis_key=redis_key)
+            _scope.current().TAB_REQUESTS.format(redis_key=self._redis_key)
         ]  # 自己的task表也需要检查是否有任务
         if related_redis_key:
             self._related_task_tables.append(
-                setting.TAB_REQUESTS.format(redis_key=related_redis_key)
+                _scope.current().TAB_REQUESTS.format(redis_key=related_redis_key)
             )
 
         self._related_batch_record = related_batch_record
@@ -197,28 +199,34 @@ class TaskSpider(TaskParser, Scheduler):  # ty: ignore[incompatible-property-ove
         while True:
             try:
                 # 检查redis中是否有任务 任务小于_min_task_count 则从mysql中取
-                tab_requests = setting.TAB_REQUESTS.format(redis_key=self._redis_key)
+                tab_requests = _scope.current().TAB_REQUESTS.format(
+                    redis_key=self._redis_key
+                )
                 todo_task_count = self._redisdb.zget_count(tab_requests)
                 if todo_task_count >= self._min_task_count:
                     log.info(
                         "redis 中尚有%s条积压任务，暂时不派发新任务", todo_task_count
                     )
                 else:
-                    tasks = self.get_task(todo_task_count)
-                    if not tasks and not todo_task_count:
+                    count = self._dispatch_available(todo_task_count)
+                    if not count and not todo_task_count:
                         if self._all_tasks_done():
                             break
                         continue
-                    if tasks:
-                        self.distribute_task(tasks)
-                        log.info("添加任务到redis成功 共%s条", len(tasks))
-                    else:
-                        log.info("无待做种子 redis中剩余任务 %s", todo_task_count)
 
             except Exception as e:
                 log.exception(e)
 
             time.sleep(self._check_task_interval)
+
+    def _dispatch_available(self, todo_task_count: int) -> int:
+        """种子表中的原文直到派发的所有写入成功后才移除。"""
+        with Delivery(Delivery.commit).producing():
+            tasks = self.get_task(todo_task_count)
+            if not tasks:
+                return 0
+            self.distribute_task(tasks)
+        return len(tasks)
 
     def _all_tasks_done(self) -> bool:
         """任务均已做完时判断爬虫能否结束，需要继续等待时按检查间隔等待。
@@ -340,8 +348,17 @@ class TaskSpider(TaskParser, Scheduler):  # ty: ignore[incompatible-property-ove
         Returns:
             解析后的种子字典。
         """
-        tasks = self._redisdb.zget(self._task_table, count=self._task_limit)
-        return [eval(task) for task in tasks]
+        raw = self._redisdb.zget(self._task_table, count=self._task_limit, is_pop=False)
+        tasks = [parse_record(value) for value in raw]
+        if raw:
+            delivery = current_delivery()
+            if delivery:
+                delivery.after_commit.append(
+                    lambda: self._redisdb.zrem(self._task_table, raw)
+                )
+            else:
+                self._redisdb.zrem(self._task_table, raw)
+        return tasks
 
     def get_todo_task_from_mysql(self) -> list[tuple]:
         """取待做的任务，并将取到的任务状态置为 2（正在做）。
@@ -560,6 +577,7 @@ class DebugTaskSpider(TaskSpider):
         "DELETE_KEYS": True,
     }
 
+    @_scope.isolated
     def __init__(
         self,
         task_id: int | str | None = None,
@@ -577,7 +595,7 @@ class DebugTaskSpider(TaskSpider):
             save_to_db: 数据是否入库，默认否。
             update_task: 是否更新任务，默认否。
             *args: 透传给 TaskSpider 的位置参数。
-            **kwargs: 透传给 TaskSpider 的关键字参数，必须包含 redis_key。
+            **kwargs: 透传给 TaskSpider 的关键字参数，可传入 redis_key。
 
         Raises:
             Exception: task 与 task_id 同时为空。
@@ -592,7 +610,9 @@ class DebugTaskSpider(TaskSpider):
         if not task and not task_id:
             raise Exception("task_id 与 task 不能同时为空")
 
-        kwargs["redis_key"] = kwargs["redis_key"] + "_debug"
+        kwargs["redis_key"] = _scope.debug_key(
+            kwargs.get("redis_key") or self.__custom_setting__.get("REDIS_KEY")
+        )
         self._save_to_db = save_to_db
 
         super().__init__(*args, **kwargs)
@@ -611,6 +631,7 @@ class DebugTaskSpider(TaskSpider):
             custom_setting["ITEM_PIPELINES"] = [CONSOLE_PIPELINE_PATH]
         return custom_setting
 
+    @_scope.isolated
     def start_monitor_task(self) -> None:
         """派发指定的单个任务。
 
@@ -695,6 +716,7 @@ class DebugTaskSpider(TaskSpider):
             return update_item
         return None
 
+    @_scope.isolated
     def run(self) -> None:
         """派发任务并等待全部线程结束后清理 Redis。"""
         self.start_monitor_task()

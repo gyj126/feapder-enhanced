@@ -331,3 +331,30 @@ def test_send_msg_delegates_to_tools(monkeypatch):
     scheduler.send_msg("hello", level="error", message_prefix="p")
 
     send_msg.assert_called_once_with(msg="hello", level="error", message_prefix="p")
+
+
+def test_shutdown_without_spider_end_stops_reporter_once(monkeypatch):
+    fake_metrics = Mock()
+    monkeypatch.setattr(scheduler_module, "metrics", fake_metrics)
+    reporter = Mock()
+    scheduler = make_scheduler(_status_reporter=reporter, _started=Mock())
+    scheduler._stop_all_thread()
+    scheduler._stop_all_thread()
+    reporter.stop.assert_called_once()
+    reporter.join.assert_called_once()
+    fake_metrics.close.assert_called_once()
+
+
+def test_start_failure_releases_reporter(monkeypatch):
+    fake_metrics = Mock()
+    monkeypatch.setattr(scheduler_module, "metrics", fake_metrics)
+    monkeypatch.setattr(setting, "RETRY_FAILED_ITEMS", False)
+    scheduler = make_scheduler(_started=Mock())
+    scheduler.heartbeat_start = Mock()
+    scheduler.spider_begin = Mock()
+    scheduler._request_buffer.start.side_effect = RuntimeError("start")
+    with pytest.raises(RuntimeError, match="start"):
+        scheduler._start()
+    fake_metrics.SpiderStatusReporter.return_value.stop.assert_called_once()
+    fake_metrics.SpiderStatusReporter.return_value.join.assert_called_once()
+    fake_metrics.close.assert_called_once()

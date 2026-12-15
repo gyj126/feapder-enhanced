@@ -14,8 +14,8 @@ import warnings
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple
 
-import feapder.setting as setting
 import feapder.utils.tools as tools
+from feapder import _scope
 from feapder.core.base_parser import BatchParser
 from feapder.core.scheduler import Scheduler
 from feapder.db.mysqldb import MysqlDB
@@ -157,11 +157,11 @@ class BatchSpider(BatchParser, Scheduler):  # ty: ignore[incompatible-property-o
         self._check_task_interval = check_task_interval
         self._task_limit = task_limit  # mysql中一次取的任务数量
         self._related_task_tables = [
-            setting.TAB_REQUESTS.format(redis_key=redis_key)
+            _scope.current().TAB_REQUESTS.format(redis_key=self._redis_key)
         ]  # 自己的task表也需要检查是否有任务
         if related_redis_key:
             self._related_task_tables.append(
-                setting.TAB_REQUESTS.format(redis_key=related_redis_key)
+                _scope.current().TAB_REQUESTS.format(redis_key=related_redis_key)
             )
 
         self._related_batch_record = related_batch_record
@@ -222,29 +222,22 @@ class BatchSpider(BatchParser, Scheduler):  # ty: ignore[incompatible-property-o
 
         批次完成且非常驻时退出循环。
         """
-        if not self._parsers:  # 不是多模版模式， 将自己注入到parsers，自己为模版
-            self._is_more_parsers = False
-            self._parsers.append(self)
-
-        elif len(self._parsers) <= 1:
-            self._is_more_parsers = False
-
-        self.create_batch_record_table()
-
-        # 添加任务
-        for parser in self._parsers:
-            parser.add_task()
-
+        self._prepare_monitor()
         is_first_check = True
+        self._batch_blocked = False
         while True:
             try:
                 # 每轮检查前更新完成数，避免 redis 积压不取任务时 done_count
                 # 长期不更新导致批次超时误报
                 # 首轮时批次记录尚未初始化，跳过
-                if not is_first_check:
+                if not is_first_check and not self._batch_blocked:
                     self.update_task_done_count()
 
-                if self.check_batch(is_first_check):  # 该批次已经做完
+                finished = self.check_batch(is_first_check)
+                if self._batch_blocked:
+                    time.sleep(self._check_task_interval)
+                    continue
+                if finished:  # 该批次已经做完
                     if not self._keep_alive:
                         break
                     is_first_check = True
@@ -261,13 +254,27 @@ class BatchSpider(BatchParser, Scheduler):  # ty: ignore[incompatible-property-o
 
             time.sleep(self._check_task_interval)
 
+    def _prepare_monitor(self) -> None:
+        if not self._parsers:  # 不是多模版模式， 将自己注入到parsers，自己为模版
+            self._is_more_parsers = False
+            self._parsers.append(self)
+
+        elif len(self._parsers) <= 1:
+            self._is_more_parsers = False
+
+        self.create_batch_record_table()
+
+        # 添加任务
+        for parser in self._parsers:
+            parser.add_task()
+
     def _replenish_tasks(self) -> bool:
         """当 redis 中任务少于 min_task_count 时从 mysql 补充任务。
 
         Returns:
             是否跳过本轮的检查间隔，立即开始下一轮检查。
         """
-        tab_requests = setting.TAB_REQUESTS.format(redis_key=self._redis_key)
+        tab_requests = _scope.current().TAB_REQUESTS.format(redis_key=self._redis_key)
         todo_task_count = self._redisdb.zget_count(tab_requests)
         if todo_task_count >= self._min_task_count:
             log.info("redis 中尚有%s条积压任务，暂时不派发新任务", todo_task_count)
@@ -562,7 +569,24 @@ class BatchSpider(BatchParser, Scheduler):  # ty: ignore[incompatible-property-o
             f"update {self._task_table} set {self._task_state} = "
             f"0{self._task_condition_prefix_where}"
         )
-        return self._mysqldb.update(sql)
+        affected = self._mysqldb.update(sql)
+        self._reset_failed = affected is None
+        return affected
+
+    def _initialize_batch(self) -> bool:
+        self._batch_blocked = True
+        self._reset_failed = False
+        if self.init_task() is False or self._reset_failed:
+            reason = "初始化任务表失败"
+        elif not self.record_batch():
+            reason = "写入批次记录失败"
+        else:
+            self.init_batch_property()
+            self._batch_blocked = False
+            return True
+        log.error("批次未派发 %s", reason)
+        self.send_msg(f"《{self._batch_name}》{reason}，暂停派发", level="warning")
+        return False
 
     def check_batch(self, is_first_check: bool = False) -> bool | None:
         """检查批次是否完成，必要时发送进度、超时消息或开始下一批次。
@@ -587,12 +611,10 @@ class BatchSpider(BatchParser, Scheduler):  # ty: ignore[incompatible-property-o
         )  # (('批次时间', 总量, 完成量, 批次是否完成),)
 
         if not batch_info:
-            # 插入batch_date
-            self.record_batch()
-            # 初始化任务表状态 可能有产生任务的代码
-            self.init_task()
-            return False
+            return False if self._initialize_batch() else None
 
+        # 上轮提交结果未知时，以数据库实际可见的批次为准。
+        self._batch_blocked = False
         batch_date, total_count, done_count, is_done = batch_info[0]
         last_batch_date = datetime.datetime.strptime(batch_date, self._date_format)
         elapsed = datetime.datetime.now() - last_batch_date
@@ -674,20 +696,11 @@ class BatchSpider(BatchParser, Scheduler):  # ty: ignore[incompatible-property-o
         if not is_first_check and not self._auto_start_next_batch:
             return True  # 下一批次不开始。因为设置了不自动开始下一批次
 
+        if not self._initialize_batch():
+            return None
         msg = f"《{self._batch_name}》下一批次开始"
         log.info(msg)
         self.send_msg(msg, level="info")
-
-        # 初始化任务表状态，更新失败返回False 其他返回True/None
-        if tools.is_false_like(self.init_task()):
-            return None
-
-        self.init_batch_property()
-        # 有可能插入不成功，但是任务表已经重置了，不过由于当前时间为下一批次的时间，
-        # 检查批次是否结束时不会检查任务表，所以下次执行时仍然会重置
-        if not self.record_batch():
-            # 先不派发任务，因为批次表新批次插入失败了，需要插入成功后再派发任务
-            return True
 
         # 看是否有等待任务的worker，若有则需要等会再下发任务，
         # 防止work批次时间没来得及更新
@@ -1015,6 +1028,7 @@ class DebugBatchSpider(BatchSpider):
         "DELETE_KEYS": True,
     }
 
+    @_scope.isolated
     def __init__(
         self,
         task_id: int | str | None = None,
@@ -1032,7 +1046,7 @@ class DebugBatchSpider(BatchSpider):
             save_to_db: 数据是否入库，默认否。
             update_task: 是否更新任务，默认否。
             *args: 透传给 BatchSpider 的位置参数。
-            **kwargs: 透传给 BatchSpider 的关键字参数，必须包含 redis_key。
+            **kwargs: 透传给 BatchSpider 的关键字参数，可传入 redis_key。
 
         Raises:
             Exception: task 与 task_id 同时为空。
@@ -1047,7 +1061,9 @@ class DebugBatchSpider(BatchSpider):
         if not task and not task_id:
             raise Exception("task_id 与 task 不能同时为null")
 
-        kwargs["redis_key"] = kwargs["redis_key"] + "_debug"
+        kwargs["redis_key"] = _scope.debug_key(
+            kwargs.get("redis_key") or self.__custom_setting__.get("REDIS_KEY")
+        )
         self._save_to_db = save_to_db
 
         super().__init__(*args, **kwargs)
@@ -1066,6 +1082,7 @@ class DebugBatchSpider(BatchSpider):
             custom_setting["ITEM_PIPELINES"] = [CONSOLE_PIPELINE_PATH]
         return custom_setting
 
+    @_scope.isolated
     def start_monitor_task(self) -> None:
         """派发指定的单个任务。
 
@@ -1151,6 +1168,7 @@ class DebugBatchSpider(BatchSpider):
             return update_item
         return None
 
+    @_scope.isolated
     def run(self) -> None:
         """派发任务并等待全部线程结束后清理 Redis。"""
         self.start_monitor_task()
