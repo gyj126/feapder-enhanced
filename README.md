@@ -1,85 +1,142 @@
 # feapder-enhanced
 
-![](https://img.shields.io/badge/python-3.9+-brightgreen)
-[![CI](https://github.com/gyj126/feapder-enhanced/actions/workflows/ci.yml/badge.svg)](https://github.com/gyj126/feapder-enhanced/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/feapder-enhanced)](https://pypi.org/project/feapder-enhanced/)
+[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue)](https://pypi.org/project/feapder-enhanced/)
+[![CI](https://github.com/gyj126/feapder-enhanced/actions/workflows/ci.yml/badge.svg)](https://github.com/gyj126/feapder-enhanced/actions/workflows/ci.yml)
+[![MIT](https://img.shields.io/badge/license-MIT-green)](https://github.com/gyj126/feapder-enhanced/blob/master/LICENSE)
 
-feapder-enhanced 是 [Boris-code/feapder](https://github.com/Boris-code/feapder) 的增强发行版。版本号跟随上游，例如 `1.9.3.1` 基于上游 `1.9.3`。导入名和命令行仍为 `feapder`，因此不能与官方 `feapder` 包同时安装。
+**用熟悉的 `feapder` 写爬虫，按任务追踪文件下载，在写入失败后恢复采集。**
 
-**使用文档请看官方文档 [feapder.com](https://feapder.com)**，用法与官方一致，下文列出的差异除外。
+feapder-enhanced 基于 [Boris-code/feapder](https://github.com/Boris-code/feapder) 1.9.3。保留 `import feapder`、`feapder` 命令行和常用爬虫类，增加 FileSpider、请求级校验、Kafka 管道和 Grafana 看板。可以先在本地跑一个脚本，再按需要接入 Redis、MySQL 和消息队列。
 
-原项目版权归原作者所有，遵循 [MIT 协议](./LICENSE)。
+[快速上手](#快速上手) · [选择爬虫](#选择爬虫) · [升级指南](https://github.com/gyj126/feapder-enhanced/blob/master/docs/migration-1.9.3.md) · [发布记录](https://github.com/gyj126/feapder-enhanced/releases) · [上游文档](https://feapder.com/)
 
-## 安装
+## 快速上手
 
-推荐使用 [uv](https://docs.astral.sh/uv/)。作为项目依赖安装：
+把下面的代码保存为 `books.py`。示例用下载中间件返回一小段 HTML，经过请求级校验，再用 CSS 选择器提取书名。运行时无需访问目标网站，也不用启动数据库。
 
-```shell
-uv add feapder-enhanced
+```python
+import feapder
+
+
+class BookSpider(feapder.AirSpider):
+    def start_requests(self):
+        yield feapder.Request("http://localhost/books", validate=self.has_books)
+
+    def download_midware(self, request):
+        html = "<ul><li>三国演义</li><li>西游记</li></ul>"
+        return request, feapder.Response.from_text(html, url=request.url)
+
+    def has_books(self, request, response):
+        return bool(response.css("li"))
+
+    def parse(self, request, response):
+        for title in response.css("li::text").getall():
+            print(title)
+
+
+if __name__ == "__main__":
+    BookSpider(thread_count=1).start()
 ```
 
-按需选择可选依赖：
+安装 [uv](https://docs.astral.sh/uv/) 后，在脚本所在目录运行一次即可体验。
 
 ```shell
-uv add "feapder-enhanced[render]"  # 浏览器渲染
-uv add "feapder-enhanced[kafka]"   # Kafka 管道
-uv add "feapder-enhanced[all]"     # 全部功能，含基于内存的去重和 MongoDB
+uv run --no-project --with feapder-enhanced python books.py
 ```
 
-只使用命令行工具创建项目时：
+除框架日志外，你会看到两行输出。
+
+```text
+三国演义
+西游记
+```
+
+接入自己的页面时，删除示例中的 `download_midware`，把 URL 换成有权采集的页面地址，按页面结构修改 `has_books` 和 `parse`。同一个爬虫可以为列表页和详情页指定不同的 [`validate` 函数](https://github.com/gyj126/feapder-enhanced/blob/master/docs/request-validate.md)。
+
+## 选择爬虫
+
+| 你正在做什么 | 从哪个类开始 | 适用场景 |
+| --- | --- | --- |
+| 验证解析逻辑、定时跑小脚本 | `AirSpider` | 内存队列，无需 Redis。退出后内存任务不保留 |
+| 多台机器一起采集 | `Spider` | 用 Redis 分发请求，超时后可重新领取 |
+| 按已有记录逐条采集 | `TaskSpider` | 从 MySQL 任务表或 Redis 种子队列派发任务 |
+| 反复抓取同一批商品或文章 | `BatchSpider` | 分批重置任务、记录进度、检查批次完成情况 |
+| 一个任务有多份图片或附件 | [`FileSpider`](https://github.com/gyj126/feapder-enhanced/blob/master/docs/FileSpider.md) | 流式下载，支持先换取签名直链，按输入顺序汇总结果 |
+
+**例如，给每篇公告下载一组附件。** 在 `start_requests` 里为每个附件产出一个请求。FileSpider 会记录成功、失败、跳过和重复数量。即使下载顺序不同，`on_task_all_done` 收到的结果仍对应原始附件顺序。可以在这个钩子中决定是否更新公告状态，或将失败的公告留待补采。
+
+## 安装与创建项目
+
+在已有的 uv 项目中选择一种安装方式。
 
 ```shell
-uv tool install feapder-enhanced
-feapder create -p my_project
-
-# 或者不安装，临时运行
-uvx --from feapder-enhanced feapder create -p my_project
+uv add feapder-enhanced            # 基础爬虫
+uv add "feapder-enhanced[render]"  # Selenium 和 Playwright
+uv add "feapder-enhanced[kafka]"   # Kafka 生产者
+uv add "feapder-enhanced[all]"     # 上述能力、内存去重与 MongoDB 等
 ```
 
-从官方 feapder 迁移时，先移除官方包：
+浏览器渲染还需要相应的浏览器和驱动。用 Playwright 时可执行 `uv run playwright install chromium`。
+
+```shell
+uv run feapder create -p my_project
+```
+
+只想生成项目时，可以直接执行 `uvx --from feapder-enhanced feapder create -p my_project`。需要长期使用 CLI 时可执行 `uv tool install feapder-enhanced`。
+
+**从官方版迁移时，请先在独立环境验证。** 两个发行包共用同一导入路径和命令行，不能在同一环境混装。已将官方版列为项目直接依赖时，可执行以下命令切换。
 
 ```shell
 uv remove feapder
 uv add feapder-enhanced
 ```
 
-备选：`pip install feapder-enhanced`。
-
 ## 与官方 feapder 的差异
 
 ### 新增功能
 
-- **FileSpider 文件下载爬虫**：默认先写同目录临时文件，再核对任务轮次并替换目标文件。旧脚手架如直接写最终路径，请改用父类的 `process_file`。支持两步请求（先调接口换直链再下载）、本地落盘或上传云存储、Redis/MySQL 跨任务文件去重。详见 [docs/FileSpider.md](docs/FileSpider.md)。
-- **Kafka 管道**：`KafkaItem` + `KafkaPipeline`。详见 [docs/kafka-pipeline.md](docs/kafka-pipeline.md)。
-- **InfluxDB 2.x + Grafana 监控**：按项目、爬虫、主机维度打点，含 HTTP 状态码、请求耗时、心跳与内存，附带 [Grafana 看板](monitoring/grafana/README.md)。详见 [docs/monitoring.md](docs/monitoring.md)。
-- **飞书卡片报警**：按报警级别着色，支持按 `user_id` @指定人。
-- **请求级 validate**：`Request(validate=...)` 为单个请求指定响应校验函数。详见 [docs/request-validate.md](docs/request-validate.md)。
-- **完整的类型注解**：全部公开接口带类型注解并附带 `py.typed`（PEP 561），可以直接用 mypy、pyright、ty 检查爬虫代码。
-- **指定配置模块**：通过环境变量 `FEAPDER_SETTINGS_MODULE` 指定用户配置模块（如 `FEAPDER_SETTINGS_MODULE=conf.prod`），便于区分开发、生产等多套配置；未设置时仍读取项目根目录的 `setting.py`。
+| 能力 | 用法与边界 |
+| --- | --- |
+| [文件下载](https://github.com/gyj126/feapder-enhanced/blob/master/docs/FileSpider.md) | 支持任务内去重、Redis 或 MySQL 跨任务缓存。默认写同目录临时文件，核对轮次后原子替换。自定义云存储需自行控制对象版本与发布 |
+| [请求级校验](https://github.com/gyj126/feapder-enhanced/blob/master/docs/request-validate.md) | `Request(url, validate=self.check_detail)` 只对当前请求生效。返回 `False` 进入失败处理，抛出异常按策略重试 |
+| [Kafka](https://github.com/gyj126/feapder-enhanced/blob/master/docs/kafka-pipeline.md) | `KafkaItem` 配合 `KafkaPipeline`，按原始主题名称投递，可指定消息键。生成器支持带点号和连字符的主题 |
+| [监控和报警](https://github.com/gyj126/feapder-enhanced/blob/master/docs/monitoring.md) | 用 InfluxDB 2.x 记录状态码、耗时、心跳和内存。导入 [Grafana 看板](https://github.com/gyj126/feapder-enhanced/blob/master/monitoring/grafana/README.md) 后按项目、爬虫或主机查看。支持飞书分级卡片与指定接收人 |
+| 类型检查 | 随包分发 `py.typed`，可在编辑器中查看参数和回调类型。见[下游调用示例](https://github.com/gyj126/feapder-enhanced/blob/master/tests/compat/consumer.py) |
+| 多环境配置 | 用 `FEAPDER_SETTINGS_MODULE=conf.prod` 选择配置模块，默认读取项目根目录下的 `setting.py` |
+
+### 1.9.3.4 的故障恢复
+
+当一个请求产出的数据分散在多个批次时，某一批成功并不意味着整个请求已完成。框架会跟踪关联数据、同步子请求和后续请求入队的结果，再确认原请求。超时重派后，旧线程不能用旧的领取凭据删除新任务。
+
+- **写库失败**　MySQL 提交异常按失败处理。导出重试按请求计数，超过限制的请求转入失败表。重放时先写目标，再移除源记录。
+- **文件中断**　默认本地下载在校验通过后发布文件。旧版脚手架如直接打开最终路径，请删除对 `process_file` 的覆盖或调用父类实现。
+- **调试隔离**　四种调试爬虫使用独立配置，避免后续普通爬虫继承调试模式的清表策略和 Pipeline。
+
+分布式队列采用**至少一次处理**。例如数据库已提交、客户端却没收到回执时，同一请求可能重跑。请为业务表设置唯一键，使用幂等更新，消息消费者按事件 ID 去重。历史队列可能包含 pickle 字段，只允许可信生产者写入 Redis。
+
+[查看兼容性与故障测试](https://github.com/gyj126/feapder-enhanced/blob/master/docs/reliability-validation.md) · [查看失败重放和回滚步骤](https://github.com/gyj126/feapder-enhanced/blob/master/docs/migration-1.9.3.md)
 
 ### 不兼容变更
 
-| 变更 | 说明 |
+| 影响范围 | 升级时要检查什么 |
 | --- | --- |
-| 旧增强版的位置调用 | 恢复官方顺序，第六个参数是 `filter_repeat`。校验函数改为仅限关键字的 `validate=` |
-| 请求确认与重试 | 分布式请求按至少一次处理，关联数据成功写入后才确认。业务应使用唯一键和幂等更新，详见[失败回调](docs/request-validate.md) |
-| 旧增强版的 Kafka 消息 | 仅提供 `message` 会报错，请改用 `value=`。显式 `value=None` 保留 JSON `null` 语义 |
-| 监控配置 | 改用 InfluxDB 2.x：`INFLUXDB_URL` / `INFLUXDB_TOKEN` / `INFLUXDB_ORG` / `INFLUXDB_BUCKET`，移除 1.x 的 HOST/PORT/USER/PASSWORD/DATABASE 配置及 feaplat 相关内容；依赖由 `influxdb` 改为 `influxdb-client` |
-| 报警等级 | 仅 `INFO / WARNING / ERROR` 三档，`WARNING_LEVEL` 为阈值（默认 `INFO`），旧配置 `DEBUG` 仍为全量发送 |
-| 请求成功率报警 | 阈值由 0.5 调整为 `WARNING_SUCCESS_RATE = 0.8`，且样本数达到 `WARNING_SUCCESS_RATE_MIN_COUNT = 100` 才检查 |
-| BatchSpider 任务重置 | 每批次开始时重置**全部**任务状态（含 -1），`-1` 表示本批次失败、下批次重抓；需要定制重置范围时重写 `init_task` |
-| validate 返回 False | 会回调 `failed_request`（Spider 写入 failed 表），不再静默丢弃 |
-| 默认参数 | TaskSpider/BatchSpider 的 `min_task_count`、`task_limit` 由 10000 调整为 1000；BatchSpider `check_task_interval` 由 5 秒调整为 10 秒 |
-| 用户配置加载 | 项目中的 `setting.py` 存在语法错误、缺失依赖或运行时异常时直接报错，不再静默忽略并退回默认配置 |
-
-### 问题修复
-
-修复了上游 1.9.3 中的若干问题，包括：干净环境缺少 `six`/`packaging` 依赖导致无法导入、Python 3.12 非法转义告警、`Decimal` 写入 MySQL 报错、AirSpider 丢弃 `failed_request` 返回值、流式响应未释放连接、BatchSpider 批次超时误报与建表竞态、报警重复发送、Selenium 浏览器池从不关闭浏览器、AirSpider 未重写 `start_requests` 时崩溃、`mysqldb.auto_retry` 重试耗尽后吞掉异常、空响应体的 `text` 返回 bytes、昂贵账号池非阻塞取用户时死循环、多处裸 `except` 静默吞掉异常等。完整列表见[提交历史](https://github.com/gyj126/feapder-enhanced/commits/master)。
+| 旧增强版的 `Request` 位置调用 | 第六个位置恢复为官方的 `filter_repeat`。校验函数改为仅限关键字的 `validate=`，检查使用 `*args` 的封装 |
+| 旧增强版的 Kafka 消息 | 将 `KafkaItem(message=payload)` 改为 `KafkaItem(value=payload)`。仅传 `message` 会报错。显式 `value=None` 仍发送 JSON `null` |
+| `validate` 返回 `False` | 增强版调用 `failed_request`。Spider 默认写入失败表。AirSpider 不会重复调度已经放弃的原请求，仍可返回新请求 |
+| 批次任务 | 每批重置全部任务，含 `-1`。需排除永久失败任务时重写 `init_task`。自定义钩子返回 `False` 将阻止派发 |
+| 调度默认值 | TaskSpider 和 BatchSpider 的 `min_task_count`、`task_limit` 从 10000 调整为 1000。BatchSpider 的 `check_task_interval` 从 5 秒调整为 10 秒 |
+| 监控配置 | 改用 `influxdb-client`。配置 `INFLUXDB_URL`、`INFLUXDB_TOKEN`、`INFLUXDB_ORG`、`INFLUXDB_BUCKET`，移除 1.x 连接参数及 feaplat 集成 |
+| 报警等级 | 使用 INFO、WARNING、ERROR。`WARNING_LEVEL` 默认 INFO，旧配置 DEBUG 仍全量发送 |
+| 成功率报警 | `WARNING_SUCCESS_RATE` 从 0.5 调整为 0.8，样本数达到 `WARNING_SUCCESS_RATE_MIN_COUNT`（默认 100）才检查 |
+| 配置加载 | 用户配置中的语法错误、依赖缺失或运行时异常会直接报错 |
 
 ### 使用建议
 
-TaskSpider、BatchSpider 的 MySQL 任务表建议为 `state` 字段加索引 `KEY idx_state (state)`：框架会反复查询 `where state=0` 取待做任务、`where state=2` 检查丢失任务。配合 `task_condition` 按业务字段筛选时，建立 `(state, 业务字段...)` 复合索引，并把 `state` 放在最左。
+TaskSpider 和 BatchSpider 会反复查询待做与处理中任务。建议给 MySQL 任务表添加 `KEY idx_state (state)`。若还按业务字段筛选，可结合实际查询计划建立以 `state` 开头的复合索引。
 
 ## 参与贡献
 
-请先阅读[贡献指南](./CONTRIBUTING.md)。
+遇到问题时，欢迎[提交可复现的例子](https://github.com/gyj126/feapder-enhanced/issues/new/choose)，附上 Python 版本、框架版本、预期行为和已脱敏的错误信息。开发与测试流程见[贡献指南](https://github.com/gyj126/feapder-enhanced/blob/master/CONTRIBUTING.md)。
+
+感谢 [Boris-code/feapder](https://github.com/Boris-code/feapder) 及上游贡献者。原项目版权归原作者所有，本项目遵循 [MIT 协议](https://github.com/gyj126/feapder-enhanced/blob/master/LICENSE)。
