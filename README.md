@@ -49,7 +49,7 @@ uv add feapder-enhanced
 
 ### 新增功能
 
-- **FileSpider 文件下载爬虫**：一个任务批量下载多个文件，自动追踪进度；支持两步请求（先调接口换直链再下载）、本地落盘或上传云存储、Redis/MySQL 跨任务文件去重。详见 [docs/FileSpider.md](docs/FileSpider.md)。
+- **FileSpider 文件下载爬虫**：默认先写同目录临时文件，再核对任务轮次并替换目标文件。旧脚手架如直接写最终路径，请改用父类的 `process_file`。支持两步请求（先调接口换直链再下载）、本地落盘或上传云存储、Redis/MySQL 跨任务文件去重。详见 [docs/FileSpider.md](docs/FileSpider.md)。
 - **Kafka 管道**：`KafkaItem` + `KafkaPipeline`。详见 [docs/kafka-pipeline.md](docs/kafka-pipeline.md)。
 - **InfluxDB 2.x + Grafana 监控**：按项目、爬虫、主机维度打点，含 HTTP 状态码、请求耗时、心跳与内存，附带 [Grafana 看板](monitoring/grafana/README.md)。详见 [docs/monitoring.md](docs/monitoring.md)。
 - **飞书卡片报警**：按报警级别着色，支持按 `user_id` @指定人。

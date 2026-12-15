@@ -68,24 +68,8 @@ class ${spider_name}(feapder.FileSpider):
         filename = f"{request.index}_{name_hash}{ext}"
         return os.path.join(self._save_dir, str(request.task.id), filename)
 
-    def process_file(self, request, response):
-        """
-        落地下载内容到 request.file_path；返回 None/True 成功、False 显式失败、抛异常触发重试
-
-        self.file_chunks(response) 是字节流迭代器，下载/压缩/上传可全程流式，
-        响应由框架负责关闭，无需自己写 try/finally。上传云存储示例：
-            self.cos_client.put_object(
-                Bucket=self.bucket, Key=request.file_path, Body=self.file_chunks(response)
-            )
-        """
-        file_path = request.file_path
-        dirname = os.path.dirname(file_path)
-        if dirname:
-            os.makedirs(dirname, exist_ok=True)
-        with open(file_path, "wb") as f:
-            for chunk in self.file_chunks(response):
-                f.write(chunk)
-        return None
+    # 默认继承 FileSpider.process_file 的临时文件校验与原子替换。
+    # 云存储请覆盖 process_file，在独立对象中完成写入并校验版本，详见 docs/FileSpider.md。
 
     def validate(self, request, response):
         """

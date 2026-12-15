@@ -40,6 +40,11 @@ class DummyPipe:
 
 
 class DummyRedis:
+    def lock(self, *args, **kwargs):
+        from contextlib import nullcontext
+
+        return nullcontext()
+
     def __init__(self):
         self.pipe = DummyPipe()
 
@@ -127,7 +132,7 @@ def build_spider(spider_cls=FileSpider, file_dedup=None):
     spider._request_buffer = DummyBuffer()
     spider._item_buffer = DummyBuffer()
     spider._assemble_results = lambda task_id, total: []
-    spider._cleanup_task_redis = lambda task_id: None
+    spider._cleanup_task_redis = lambda task_id, run_id: None
     spider._dispatch_non_download = lambda produced: None
     spider.on_file_downloaded_calls = []
     spider.on_file_downloaded = lambda request: spider.on_file_downloaded_calls.append(

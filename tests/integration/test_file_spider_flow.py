@@ -167,4 +167,84 @@ def test_all_skipped_task_finishes_at_dispatch(redis_db):
 
     assert spider.done_calls == [([None], FileTaskStats(skipped=1, total=1))]
     assert spider._request_buffer.requests == []
+    assert redis_db._redis.exists(PROGRESS_KEY) == 1
+    spider._item_buffer.items[-1]()
     assert redis_db._redis.exists(PROGRESS_KEY, RESULT_KEY, DUP_KEY) == 0
+
+
+def test_stale_cleanup_preserves_new_run(redis_db):
+    spider = FlowSpider(redis_db, [])
+    init_progress(redis_db, 1, run_id="current")
+    redis_db._redis.hset(RESULT_KEY, "0", "complete")
+    redis_db._redis.hset(DUP_KEY, "1", "0")
+    spider._cleanup_task_redis(1, "previous")
+    assert redis_db._redis.exists(PROGRESS_KEY, RESULT_KEY, DUP_KEY) == 3
+    spider._cleanup_task_redis(1, "current")
+    assert redis_db._redis.exists(PROGRESS_KEY, RESULT_KEY, DUP_KEY) == 0
+
+
+def test_redispatch_during_stream_cannot_publish(redis_db, tmp_path):
+    from feapder.core.spiders.file_spider import _SlotPlan
+
+    spider = FlowSpider(redis_db, [])
+    init_progress(redis_db, 1)
+    path = tmp_path / "file"
+    request = Request(task_id=1, index=0, run_id="rid", file_path=str(path))
+
+    class Interrupted:
+        def iter_content(self, chunk_size=None):
+            yield b"before"
+            spider._write_initial_state(1, _SlotPlan("next", 1))
+            path.write_bytes(b"current")
+            yield b"after"
+
+    FileSpider.process_file(spider, request, Interrupted())
+    assert path.read_bytes() == b"current"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_finalization_replays_after_pipeline_failure(redis_db, monkeypatch):
+    from unittest.mock import Mock
+
+    from feapder import setting
+    from feapder.buffer.item_buffer import ItemBuffer
+    from feapder.buffer.request_buffer import RequestBuffer
+    from feapder.core.collector import Collector
+    from feapder.core.parser_control import ParserControl
+    from feapder.core.spiders.file_spider import _SlotPlan
+
+    for key, value in {
+        "ITEM_PIPELINES": [],
+        "ITEM_FILTER_ENABLE": False,
+        "REQUEST_FILTER_ENABLE": False,
+        "SPIDER_SLEEP_TIME": 0,
+        "EXPORT_DATA_MAX_RETRY_TIMES": 1,
+        "ITEM_UPLOAD_BATCH_MAX_SIZE": 1,
+    }.items():
+        monkeypatch.setattr(setting, key, value)
+    spider = FlowSpider(redis_db, [])
+    spider._request_buffer = requests = RequestBuffer(REDIS_KEY)
+    spider._item_buffer = items = ItemBuffer(REDIS_KEY)
+    pipeline = Mock()
+    pipeline.save_items.side_effect = [False, True]
+    items._pipelines = [pipeline]
+    collector = Collector(REDIS_KEY)
+    control = ParserControl(collector, REDIS_KEY, requests, items)
+    control.add_parser(spider)
+    plan = _SlotPlan("current", 1, skipped_count=1, result_mapping={"0": ""})
+    spider._write_initial_state(1, plan)
+    spider._finish_without_download(PerfectDict(id=1), plan)
+    requests.flush()
+    for attempt in (1, 2):
+        collector._Collector__input_data()
+        work = collector.get_request()
+        assert work["request_obj"].callback == "_finalize_files"
+        control.deal_request(work)
+        requests.flush()
+        assert redis_db._redis.exists(PROGRESS_KEY)
+        items.flush()
+        requests.flush()
+        assert redis_db._redis.exists(PROGRESS_KEY) == 2 - attempt
+        assert redis_db.zget_count(REDIS_KEY + ":z_requests") == 2 - attempt
+    assert len(spider.done_calls) == 2
+    assert pipeline.save_items.call_count == 2
