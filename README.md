@@ -63,6 +63,7 @@ uv add feapder-enhanced
 | --- | --- |
 | 旧增强版的位置调用 | 恢复官方顺序，第六个参数是 `filter_repeat`。校验函数改为仅限关键字的 `validate=` |
 | 请求确认与重试 | 分布式请求按至少一次处理，关联数据成功写入后才确认。业务应使用唯一键和幂等更新，详见[失败回调](docs/request-validate.md) |
+| 旧增强版的 Kafka 消息 | 仅提供 `message` 会报错，请改用 `value=`。显式 `value=None` 保留 JSON `null` 语义 |
 | 监控配置 | 改用 InfluxDB 2.x：`INFLUXDB_URL` / `INFLUXDB_TOKEN` / `INFLUXDB_ORG` / `INFLUXDB_BUCKET`，移除 1.x 的 HOST/PORT/USER/PASSWORD/DATABASE 配置及 feaplat 相关内容；依赖由 `influxdb` 改为 `influxdb-client` |
 | 报警等级 | 仅 `INFO / WARNING / ERROR` 三档，`WARNING_LEVEL` 为阈值（默认 `INFO`），旧配置 `DEBUG` 仍为全量发送 |
 | 请求成功率报警 | 阈值由 0.5 调整为 `WARNING_SUCCESS_RATE = 0.8`，且样本数达到 `WARNING_SUCCESS_RATE_MIN_COUNT = 100` 才检查 |

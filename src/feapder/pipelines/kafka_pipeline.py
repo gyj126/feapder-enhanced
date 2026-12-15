@@ -65,6 +65,8 @@ class KafkaPipeline(BasePipeline):
         """
         if not items:
             return True
+        if any("message" in item and "value" not in item for item in items):
+            raise ValueError("旧 Kafka 消息必须将 message 迁移为 value")
 
         self._failed_count = 0
 

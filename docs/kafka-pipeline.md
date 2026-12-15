@@ -35,6 +35,10 @@ ITEM_PIPELINES = [
 uv run feapder create -i spider_data_topic
 ```
 
+生成器保留 `__topic_name__` 的原始拼写。含点号、连字符、大写字母、数字开头、关键字或超长的名称会转换为合法模块名，并附加摘要。请以实际文件名为准。投递时区分大小写，例如 `news` 和 `NEWS` 会分别发送。
+
+旧代码中的 `KafkaItem(message=payload)` 请改用 `KafkaItem(value=payload)`。只给 `message` 将报错，显式传入 `value=None` 仍会序列化为 JSON 的 `null`。
+
 生成的 `spider_data_topic_item.py`：
 
 ```python
