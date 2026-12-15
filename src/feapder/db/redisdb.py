@@ -21,7 +21,7 @@ from redis.exceptions import (
 )
 from redis.sentinel import Sentinel
 
-import feapder.setting as setting
+from feapder import _scope
 from feapder.utils.log import log
 
 # redis-py 中它们是 ConnectionError 的子类，但属于配置错误，重连无法恢复
@@ -119,15 +119,15 @@ class RedisDB:
         """
         # 可能会改setting中的值，所以此处不能直接赋值为默认值，需要后加载赋值
         if ip_ports is None:
-            ip_ports = setting.REDISDB_IP_PORTS
+            ip_ports = _scope.current().REDISDB_IP_PORTS
         if db is None:
-            db = setting.REDISDB_DB
+            db = _scope.current().REDISDB_DB
         if user_pass is None:
-            user_pass = setting.REDISDB_USER_PASS
+            user_pass = _scope.current().REDISDB_USER_PASS
         if service_name is None:
-            service_name = setting.REDISDB_SERVICE_NAME
+            service_name = _scope.current().REDISDB_SERVICE_NAME
         if kwargs is None:
-            kwargs = setting.REDISDB_KWARGS
+            kwargs = _scope.current().REDISDB_KWARGS
 
         self._is_redis_cluster = False
 
@@ -148,11 +148,13 @@ class RedisDB:
             连接信息描述。
         """
         if self._url:
+            if any(char in self._url for char in ("@", "?", "#")):
+                return "<Redisdb url:***>"
             return f"<Redisdb url:{self._url}>"
 
         return (
             f"<Redisdb ip_ports: {self._ip_ports} db:{self._db} user_pass:"
-            f"{self._user_pass}>"
+            f"{'***' if self._user_pass else None}>"
         )
 
     @property
@@ -246,8 +248,9 @@ class RedisDB:
                 )
                 self._is_redis_cluster = False
 
-        except Exception as e:
-            raise e
+        except ValueError as error:
+            error.args = ("无效的 Redis 连接参数",)
+            raise
 
         # 不要写成self._redis.ping() 否则循环调用了
         return self.__redis.ping()
@@ -612,32 +615,23 @@ class RedisDB:
             local set_score = ARGV[3]
             local count = ARGV[4]
 
-            -- 取值
-            local datas = nil
+            local data
             if count then
-                datas = redis.call(
-                    'zrangebyscore', KEYS[1], min_score, max_score,
-                    'withscores', 'limit', 0, count
-                )
+                data=redis.call('zrangebyscore',KEYS[1],min_score,max_score,
+                    'limit',0,count)
             else
-                datas = redis.call(
-                    'zrangebyscore', KEYS[1], min_score, max_score, 'withscores'
-                )
+                data=redis.call('zrangebyscore',KEYS[1],min_score,max_score)
             end
-
-            local real_datas = {} -- 数据
-            --修改优先级
-            for i=1, #datas, 2 do
-               local data = datas[i]
-               local score = datas[i+1]
-
-               table.insert(real_datas, data) -- 添加数据
-
-               redis.call('zincrby', KEYS[1], set_score - score, datas[i])
+            -- 分段展开，避免大量任务超过 Lua 参数栈大小。
+            for start=1,#data,500 do
+                local pairs={}
+                for i=start,math.min(start+499,#data) do
+                    pairs[#pairs+1]=set_score
+                    pairs[#pairs+1]=data[i]
+                end
+                redis.call('zadd',KEYS[1],unpack(pairs))
             end
-
-            return real_datas
-
+            return data
         """
         cmd = self._redis.register_script(lua)
         if count:
@@ -1208,7 +1202,7 @@ class RedisDB:
             except _UNRECOVERABLE_CONNECTION_ERRORS:
                 raise
             except (ConnectionError, TimeoutError) as e:
-                log.error("连接失败 e: %s", e)
+                log.error("连接失败 %s", type(e).__name__)
 
             time.sleep(2)
 
@@ -1240,8 +1234,8 @@ class RedisDB:
             TypeError: 存在尚不支持统计的 key 类型。
         """
         # 诊断工具的可选依赖，不随 feapder 安装，调用前需自行安装
-        from prettytable import PrettyTable  # ty: ignore[import-not-found]
-        from tqdm import tqdm  # ty: ignore[import-not-found]
+        from prettytable import PrettyTable
+        from tqdm import tqdm
 
         status_msg = ""
 

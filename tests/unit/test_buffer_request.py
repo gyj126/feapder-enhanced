@@ -167,7 +167,8 @@ def test_put_failed_request_logs_errors(monkeypatch, redis_db):
     redis_db.zadd.side_effect = RuntimeError("boom")
     buffer = RequestBuffer("spider:key")
 
-    buffer.put_failed_request(Request("http://localhost/a"))
+    with pytest.raises(RuntimeError, match="boom"):
+        buffer.put_failed_request(Request("http://localhost/a"))
     buffer.put_request(Request("http://localhost/a"))
     buffer.flush()
 

@@ -23,14 +23,16 @@ def failed_request(self, request, response, e):
 
 返回值支持：
 
-- `Request`：继续调度该请求
+- 分布式爬虫返回 `Request` 时，默认写入失败表，受 `SAVE_FAILED_REQUEST` 控制。AirSpider 跳过已放弃或耗尽重试次数的原请求，可以返回新请求继续处理。
 - `Item`：进入入库流程
-- `callback`：进入回调执行流程
+- 关联 Item 的回调在数据写入成功后执行。
 - `None`：不追加处理
 
 AirSpider 同样会处理 `failed_request` 的返回值；官方版本中 AirSpider 会丢弃这些返回值。
 
 ## 请求级 validate
+
+请使用关键字 `validate=`。第六个位置参数与官方版一致，表示 `filter_repeat`。
 
 同一个爬虫里，不同请求的响应可能完全不同，比如接口的 JSON 响应和文件的二进制流各有各的校验规则。这时不必在 parser 的 `validate` 里按 `request.callback_name` 分支判断，可以直接在请求上指定校验函数：
 

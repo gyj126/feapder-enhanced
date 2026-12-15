@@ -9,14 +9,16 @@ from __future__ import annotations
 
 import threading
 import time
+from pickle import UnpicklingError
 from queue import Empty, Queue
+from time import time as now
 from typing import TYPE_CHECKING
 
-import feapder.setting as setting
-import feapder.utils.tools as tools
+from feapder import _scope
 from feapder.db.redisdb import RedisDB
 from feapder.network.request import Request
 from feapder.utils.log import log
+from feapder.utils.records import parse_record
 
 if TYPE_CHECKING:
     from typing import TypedDict
@@ -27,6 +29,7 @@ if TYPE_CHECKING:
         request_obj: Request
         # 同步请求不在任务表中，为 None
         request_redis: str | None
+        lease: float
 
 
 class Collector(threading.Thread):
@@ -44,12 +47,14 @@ class Collector(threading.Thread):
         super().__init__()
         self._db = RedisDB()
 
+        self._runtime_settings = _scope.current()
         self._thread_stop = False
 
-        self._todo_requests = Queue(maxsize=setting.COLLECTOR_TASK_COUNT)
-        self._tab_requests = setting.TAB_REQUESTS.format(redis_key=redis_key)
+        self._todo_requests = Queue(maxsize=_scope.current().COLLECTOR_TASK_COUNT)
+        self._tab_requests = _scope.current().TAB_REQUESTS.format(redis_key=redis_key)
         self._is_collector_task = False
 
+    @_scope.isolated
     def run(self) -> None:
         """循环拉取请求，直到调用 stop。"""
         self._thread_stop = False
@@ -68,53 +73,63 @@ class Collector(threading.Thread):
         self._started.clear()
 
     def __input_data(self) -> None:
-        if setting.COLLECTOR_TASK_COUNT / setting.SPIDER_THREAD_COUNT > 1 and (
-            self._todo_requests.qsize() > setting.SPIDER_THREAD_COUNT
-            or self._todo_requests.qsize() >= self._todo_requests.maxsize
+        if (
+            _scope.current().COLLECTOR_TASK_COUNT / _scope.current().SPIDER_THREAD_COUNT
+            > 1
+            and (
+                self._todo_requests.qsize() > _scope.current().SPIDER_THREAD_COUNT
+                or self._todo_requests.qsize() >= self._todo_requests.maxsize
+            )
         ):
             time.sleep(0.1)
             return
 
-        current_timestamp = tools.get_current_timestamp()
+        current_timestamp = now()
+        lease = current_timestamp + _scope.current().REQUEST_LOST_TIMEOUT
 
-        # 取任务，只取当前时间戳以内的任务，同时将任务分数修改为 current_timestamp +
-        # setting.REQUEST_LOST_TIMEOUT
+        # 返回领取时写入的精确分数，后续确认须在 Redis 内部核对此值。
         requests_list = self._db.zrangebyscore_set_score(
             self._tab_requests,
             priority_min="-inf",
             priority_max=current_timestamp,
-            score=current_timestamp + setting.REQUEST_LOST_TIMEOUT,
-            count=setting.COLLECTOR_TASK_COUNT,
+            score=lease,
+            count=_scope.current().COLLECTOR_TASK_COUNT,
         )
 
         if requests_list:
             self._is_collector_task = True
             # 存request
-            self.__put_requests(requests_list)
+            self.__put_requests(requests_list, lease)
         else:
             time.sleep(0.1)
 
-    def __put_requests(self, requests_list: list[str]) -> None:
+    def __put_requests(self, requests_list: list[str], lease: float) -> None:
         for request in requests_list:
             try:
+                record = parse_record(request)
+                record.pop("__feapder_export_retry__", None)
                 request_dict = {
-                    "request_obj": Request.from_dict(eval(request)),
+                    "lease": lease,
+                    "request_obj": Request.from_dict(record),
                     "request_redis": request,
                 }
-            except Exception as e:
-                log.exception(
-                    """
-                error %s
-                request %s
-                """,
-                    e,
-                    request,
+            except (
+                ValueError,
+                TypeError,
+                KeyError,
+                AttributeError,
+                ImportError,
+                EOFError,
+                UnpicklingError,
+            ) as error:
+                log.error(
+                    "队列记录解析失败，原文仍在 %s，错误类型 %s",
+                    self._tab_requests,
+                    type(error).__name__,
                 )
+                continue
 
-                request_dict = None
-
-            if request_dict:
-                self._todo_requests.put(request_dict)
+            self._todo_requests.put(request_dict)
 
     def get_request(self) -> RequestDict | None:
         """从本地队列取出一个请求，最多等待 1 秒。

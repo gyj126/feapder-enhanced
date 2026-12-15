@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import atexit
 import concurrent.futures
 import json
 import os
@@ -80,7 +81,8 @@ class MetricsEmitter:
         self.org = org
         self.tagkv: dict[str, set[str]] = {}
         self.max_timer_seq = max_timer_seq
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
+        self._closed = False
         self.hostname = get_localhost_ip() or socket.gethostname()
         self.last_emit_ts = time.time()  # 上次提交时间
         self.emit_interval = emit_interval  # 提交间隔
@@ -188,19 +190,20 @@ class MetricsEmitter:
             point: 新的数据点。
             force: 是否强制提交缓冲中的全部点。
         """
-        if point:
-            self.pending_points.put(point)
-
-        # 判断是否需要提交点 1、数量 2、间隔 3、强力打点
-        if not (
-            force
-            or self.pending_points.qsize() >= self.max_points
-            or time.time() - self.last_emit_ts > self.emit_interval
-        ):
-            return
-
-        # 需要打点，读取可以打点的值, 确保只有一个线程在做点的压缩
         with self.lock:
+            if self._closed:
+                return
+            if point:
+                self.pending_points.put(point)
+
+            # 判断是否需要提交点 1、数量 2、间隔 3、强力打点
+            if not (
+                force
+                or self.pending_points.qsize() >= self.max_points
+                or time.time() - self.last_emit_ts > self.emit_interval
+            ):
+                return
+
             points = self._get_ready_emit(force=force)
 
             if not points:
@@ -229,15 +232,17 @@ class MetricsEmitter:
 
     def close(self) -> None:
         """提交剩余的点，并关闭 InfluxDB 客户端。"""
-        self.flush()
-        try:
-            self.write_api.close()
-        except Exception as e:
-            log.exception(e)
-        try:
-            self.influxdb.close()
-        except Exception as e:
-            log.exception(e)
+        with self.lock:
+            if self._closed:
+                return
+            try:
+                self.flush()
+            finally:
+                self._closed = True
+                try:
+                    self.write_api.close()
+                finally:
+                    self.influxdb.close()
 
     def make_point(
         self,
@@ -461,15 +466,21 @@ def init(
     except Exception as e:
         log.warning("自动创建 bucket 失败, 将假定 bucket 已存在: %s", e)
 
-    _emitter = MetricsEmitter(
-        influxdb_client,
-        bucket=influxdb_bucket,
-        org=influxdb_org,
-        debug=debug,
-        batch_size=batch_size,
-        emit_interval=emit_interval,
-        **kwargs,
-    )
+    ready = False
+    try:
+        _emitter = MetricsEmitter(
+            influxdb_client,
+            bucket=influxdb_bucket,
+            org=influxdb_org,
+            debug=debug,
+            batch_size=batch_size,
+            emit_interval=emit_interval,
+            **kwargs,
+        )
+        ready = True
+    finally:
+        if not ready:
+            influxdb_client.close()
     _emitter.init_signature = init_signature
     _inited_pid = os.getpid()
     _measurement = measurement
@@ -598,10 +609,14 @@ def close() -> None:
     global _emitter, _inited_pid, _measurement
     if not _emitter:
         return
-    _emitter.close()
+    emitter = _emitter
     _emitter = None
     _inited_pid = None
     _measurement = None
+    emitter.close()
+
+
+atexit.register(close)
 
 
 class SpiderStatusReporter(threading.Thread):

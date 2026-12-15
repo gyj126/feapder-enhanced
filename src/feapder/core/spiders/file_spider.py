@@ -17,8 +17,8 @@ from urllib.parse import unquote, urlparse
 
 from redis.exceptions import NoScriptError
 
-import feapder.setting as setting
 import feapder.utils.tools as tools
+from feapder import _scope
 from feapder.core.parser_control import fetch, validate_response
 from feapder.core.spiders.task_spider import TaskSpider
 from feapder.dedup.file_dedup import FileDedup, MysqlFileDedup, RedisFileDedup
@@ -183,10 +183,14 @@ class FileSpider(TaskSpider):
             **kwargs,
         )
 
-        self._save_dir = save_dir if save_dir is not None else setting.FILE_SAVE_DIR
+        self._save_dir = (
+            save_dir if save_dir is not None else _scope.current().FILE_SAVE_DIR
+        )
 
         if file_dedup == "redis":
-            dedup_table = setting.TAB_FILE_DEDUP.format(redis_key=self._redis_key)
+            dedup_table = _scope.current().TAB_FILE_DEDUP.format(
+                redis_key=self._redis_key
+            )
             self._file_dedup = RedisFileDedup(dedup_table, file_dedup_expire)
         elif file_dedup == "mysql":
             if file_dedup_expire is not None:
@@ -859,13 +863,13 @@ return {0, total, success, fail, skipped, dup}
 
     def _write_initial_state(self, task_id: object, plan: _SlotPlan) -> None:
         """清理旧 key，并通过 pipeline 原子写入任务的初始进度、结果与去重映射。"""
-        progress_key = setting.TAB_FILE_PROGRESS.format(
+        progress_key = _scope.current().TAB_FILE_PROGRESS.format(
             redis_key=self._redis_key, task_id=task_id
         )
-        result_key = setting.TAB_FILE_RESULT.format(
+        result_key = _scope.current().TAB_FILE_RESULT.format(
             redis_key=self._redis_key, task_id=task_id
         )
-        dup_key = setting.TAB_FILE_DUP.format(
+        dup_key = _scope.current().TAB_FILE_DUP.format(
             redis_key=self._redis_key, task_id=task_id
         )
 
@@ -939,7 +943,10 @@ return {0, total, success, fail, skipped, dup}
             self._request_buffer.put_request(produced)
         elif isinstance(produced, Item) or callable(produced):
             self._item_buffer.put_item(produced)
-            if self._item_buffer.get_items_count() >= setting.ITEM_MAX_CACHED_COUNT:
+            if (
+                self._item_buffer.get_items_count()
+                >= _scope.current().ITEM_MAX_CACHED_COUNT
+            ):
                 self._item_buffer.flush()
         else:
             raise TypeError(
@@ -1086,10 +1093,10 @@ return {0, total, success, fail, skipped, dup}
         file_path = request.file_path
         run_id = getattr(request, "run_id", "")
 
-        progress_key = setting.TAB_FILE_PROGRESS.format(
+        progress_key = _scope.current().TAB_FILE_PROGRESS.format(
             redis_key=self._redis_key, task_id=task_id
         )
-        result_key = setting.TAB_FILE_RESULT.format(
+        result_key = _scope.current().TAB_FILE_RESULT.format(
             redis_key=self._redis_key, task_id=task_id
         )
 
@@ -1175,10 +1182,10 @@ return {0, total, success, fail, skipped, dup}
         task_id = request.task_id
         run_id = getattr(request, "run_id", "")
 
-        progress_key = setting.TAB_FILE_PROGRESS.format(
+        progress_key = _scope.current().TAB_FILE_PROGRESS.format(
             redis_key=self._redis_key, task_id=task_id
         )
-        result_key = setting.TAB_FILE_RESULT.format(
+        result_key = _scope.current().TAB_FILE_RESULT.format(
             redis_key=self._redis_key, task_id=task_id
         )
         status, total, success, fail, skipped, dup = self.record_and_check_done(
@@ -1284,7 +1291,7 @@ return {0, total, success, fail, skipped, dup}
         按 0~total-1 顺序组装，重复索引继承首次出现的结果。
         使用 hscan_iter 分批读取，避免超大任务时 hgetall 的内存峰值。
         """
-        result_key = setting.TAB_FILE_RESULT.format(
+        result_key = _scope.current().TAB_FILE_RESULT.format(
             redis_key=self._redis_key, task_id=task_id
         )
         all_data = {}
@@ -1294,7 +1301,7 @@ return {0, total, success, fail, skipped, dup}
             all_data[key] = val
         result = [all_data.get(str(i)) or None for i in range(total)]
 
-        dup_key = setting.TAB_FILE_DUP.format(
+        dup_key = _scope.current().TAB_FILE_DUP.format(
             redis_key=self._redis_key, task_id=task_id
         )
         for dup_idx_raw, src_idx_raw in self._redisdb._redis.hscan_iter(
@@ -1312,13 +1319,13 @@ return {0, total, success, fail, skipped, dup}
 
     def _cleanup_task_redis(self, task_id: int | str) -> None:
         """清理任务相关的 Redis 进度、结果和重复映射 key。"""
-        progress_key = setting.TAB_FILE_PROGRESS.format(
+        progress_key = _scope.current().TAB_FILE_PROGRESS.format(
             redis_key=self._redis_key, task_id=task_id
         )
-        result_key = setting.TAB_FILE_RESULT.format(
+        result_key = _scope.current().TAB_FILE_RESULT.format(
             redis_key=self._redis_key, task_id=task_id
         )
-        dup_key = setting.TAB_FILE_DUP.format(
+        dup_key = _scope.current().TAB_FILE_DUP.format(
             redis_key=self._redis_key, task_id=task_id
         )
         self._redisdb.clear(progress_key)
@@ -1367,6 +1374,7 @@ class DebugFileSpider(FileSpider):
         "DELETE_KEYS": True,
     }
 
+    @_scope.isolated
     def __init__(
         self,
         task_id: int | str | None = None,
@@ -1384,7 +1392,7 @@ class DebugFileSpider(FileSpider):
             save_to_db: 数据是否入库，默认否。
             update_task: 是否更新任务，默认否。
             *args: 透传给 FileSpider 的位置参数。
-            **kwargs: 透传给 FileSpider 的关键字参数，必须包含 redis_key。
+            **kwargs: 透传给 FileSpider 的关键字参数，可传入 redis_key。
 
         Raises:
             Exception: task 与 task_id 同时为空。
@@ -1399,7 +1407,9 @@ class DebugFileSpider(FileSpider):
         if not task and not task_id:
             raise Exception("task_id 与 task 不能同时为空")
 
-        kwargs["redis_key"] = kwargs["redis_key"] + "_debug"
+        kwargs["redis_key"] = _scope.debug_key(
+            kwargs.get("redis_key") or self.__custom_setting__.get("REDIS_KEY")
+        )
         self._save_to_db = save_to_db
 
         super().__init__(*args, **kwargs)
@@ -1418,6 +1428,7 @@ class DebugFileSpider(FileSpider):
             custom_setting["ITEM_PIPELINES"] = [CONSOLE_PIPELINE_PATH]
         return custom_setting
 
+    @_scope.isolated
     def start_monitor_task(self) -> None:
         """派发指定的单个任务。
 
@@ -1494,6 +1505,7 @@ class DebugFileSpider(FileSpider):
             return update_item
         return None
 
+    @_scope.isolated
     def run(self) -> None:
         """派发任务并等待全部线程结束后清理 Redis。"""
         self.start_monitor_task()

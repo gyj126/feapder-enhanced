@@ -22,13 +22,8 @@ def item_buffer(monkeypatch):
     monkeypatch.setattr(setting, "EXPORT_DATA_MAX_RETRY_TIMES", 100)
     log = Mock()
     monkeypatch.setattr("feapder.buffer.item_buffer.log", log)
-    buffer = ItemBuffer.__new__(ItemBuffer)
-    buffer._redis_key = "spider:key"
-    buffer.export_falied_times = 0
-    buffer.export_retry_times = 0
-    buffer._item_tables = {}
-    buffer._item_pipelines = {}
-    buffer._item_update_keys = {}
+    monkeypatch.setattr(setting, "ITEM_PIPELINES", [])
+    buffer = ItemBuffer("spider:key")
     buffer._pipelines = [Mock(save_items=Mock(return_value=False))]
     buffer._task_table = None
     return buffer, log
@@ -39,7 +34,8 @@ def test_export_failure_logs_do_not_dump_items(item_buffer):
     item = Item(title=SECRET)
     item.table_name = "goods"
 
-    buffer._ItemBuffer__add_item_to_db([item], [], [], [], [])
+    buffer.put_item(item)
+    buffer.flush()
 
     errors = [rendered(c) for c in log.error.call_args_list]
     assert any("保存数据失败. table: goods" in e for e in errors)

@@ -50,7 +50,7 @@ def test_debug_spider_does_not_leak_into_later_normal_spider(
     assert debug_cls.__debug_custom_setting__ == debug_setting
 
 
-def test_scheduler_applies_debug_setting_to_global_setting(monkeypatch):
+def test_scheduler_applies_debug_setting_in_isolation(monkeypatch):
     for name in ("RequestBuffer", "ItemBuffer", "Collector", "RedisDB"):
         monkeypatch.setattr(scheduler_module, name, Mock())
     monkeypatch.setattr(Scheduler, "init_metrics", lambda self: None)
@@ -60,11 +60,18 @@ def test_scheduler_applies_debug_setting_to_global_setting(monkeypatch):
     for key in [*DebugSpider.__debug_custom_setting__, "ITEM_PIPELINES"]:
         monkeypatch.setattr(setting, key, getattr(setting, key, None), raising=False)
 
+    from feapder import _scope
+
+    original = setting.ITEM_PIPELINES, setting.SPIDER_THREAD_COUNT
+    observed = []
+    scheduler_module.ItemBuffer.side_effect = lambda *_: observed.append(
+        (_scope.current().ITEM_PIPELINES, _scope.current().SPIDER_THREAD_COUNT)
+    )
     with pytest.warns(Warning, match="debug"):
         DebugSpider(request=Request("https://example.com"), redis_key="rk")
 
-    assert setting.ITEM_PIPELINES == [CONSOLE_PIPELINE_PATH]
-    assert setting.SPIDER_THREAD_COUNT == 1
+    assert observed == [([CONSOLE_PIPELINE_PATH], 1)]
+    assert original == (setting.ITEM_PIPELINES, setting.SPIDER_THREAD_COUNT)
     Scheduler.delete_tables.assert_called_once_with(True)
     assert Scheduler.__custom_setting__ == {}
 
@@ -86,3 +93,44 @@ def test_debug_spider_effective_setting(monkeypatch, debug_cls, parent_cls, kwar
     assert custom_setting["DELETE_KEYS"] is True
     assert custom_setting["OTHER"] == 1
     assert "ITEM_PIPELINES" not in to_db._custom_setting()
+
+
+@pytest.mark.parametrize(("debug_cls", "parent_cls", "kwargs"), DEBUG_CASES)
+def test_debug_uses_configured_redis_namespace(
+    monkeypatch, debug_cls, parent_cls, kwargs
+):
+    monkeypatch.setattr(setting, "REDIS_KEY", "isolated")
+    constructor = Mock(return_value=None)
+    monkeypatch.setattr(parent_cls, "__init__", constructor)
+    with pytest.warns(Warning, match="debug"):
+        debug_cls(**kwargs)
+    assert constructor.call_args.kwargs["redis_key"] == "isolated_debug"
+    assert setting.REDIS_KEY == "isolated"
+
+
+def test_debug_redis_and_mysql_configuration_scoped_to_instance(monkeypatch):
+    from feapder.core.spiders import task_spider
+    from feapder.db import mysqldb, redisdb
+
+    monkeypatch.setattr(setting, "REDISDB_DB", 0)
+    monkeypatch.setattr(setting, "MYSQL_DB", "normal")
+    monkeypatch.setattr(redisdb.RedisDB, "get_connect", Mock(return_value=True))
+    monkeypatch.setattr(mysqldb, "PooledDB", Mock())
+    monkeypatch.setattr(Scheduler, "reset_task", Mock())
+    monkeypatch.setattr(TaskSpider, "reset_task", Mock())
+    monkeypatch.setattr(Scheduler, "delete_tables", Mock())
+    monkeypatch.setattr(Scheduler, "init_metrics", Mock())
+    monkeypatch.setattr(
+        task_spider.DebugTaskSpider,
+        "__custom_setting__",
+        {"REDISDB_DB": 2, "MYSQL_DB": "debug"},
+    )
+    with pytest.warns(Warning, match="debug"):
+        spider = DebugTaskSpider(
+            task_id=1, redis_key="demo", task_table="jobs", task_keys=["id"]
+        )
+    assert spider._redisdb._db == 2
+    assert spider._request_buffer._db._db == 2
+    assert mysqldb.PooledDB.call_args.kwargs["db"] == "debug"
+    assert setting.REDISDB_DB == 0
+    assert setting.MYSQL_DB == "normal"

@@ -15,19 +15,20 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
-import feapder.setting as setting
 import feapder.utils.tools as tools
+from feapder import _scope
+from feapder.buffer.delivery import Delivery, current_delivery
 from feapder.buffer.item_buffer import ItemBuffer
-from feapder.buffer.request_buffer import AirSpiderRequestBuffer
+from feapder.buffer.request_buffer import AirSpiderRequestBuffer, RequestBuffer
 from feapder.core.base_parser import BaseParser
 from feapder.db.memorydb import MemoryDB
 from feapder.network.item import Item
 from feapder.network.request import Request
 from feapder.utils import metrics
 from feapder.utils.log import log
+from feapder.utils.records import parse_record
 
 if TYPE_CHECKING:
-    from feapder.buffer.request_buffer import RequestBuffer
     from feapder.core.collector import Collector
     from feapder.network.response import Response
 
@@ -85,13 +86,13 @@ def fetch(request: Request, parser: BaseParser) -> tuple[Request | None, Respons
         if response is None:
             response = (
                 request_temp.get_response()
-                if not setting.RESPONSE_CACHED_USED
+                if not _scope.current().RESPONSE_CACHED_USED
                 else request_temp.get_response_from_cached(save_cached=False)
             )
     else:
         response = (
             request.get_response()
-            if not setting.RESPONSE_CACHED_USED
+            if not _scope.current().RESPONSE_CACHED_USED
             else request.get_response_from_cached(save_cached=False)
         )
 
@@ -177,8 +178,10 @@ class ParserControl(threading.Thread):
         self._request_buffer = request_buffer
         self._item_buffer = item_buffer
 
+        self._runtime_settings = _scope.current()
         self._thread_stop = False
 
+    @_scope.isolated
     def run(self) -> None:
         """循环处理 Collector 中的请求，直到调用 stop。"""
         self._thread_stop = False
@@ -237,11 +240,20 @@ class ParserControl(threading.Thread):
         Args:
             request: Collector 取出的请求及其在任务表中的原始字符串。
         """
+        lease = request.get("lease")
         request_redis = request["request_redis"]
         request = request["request_obj"]
 
         delete_after_item = False
         parser = self._find_parser(request.parser_name)
+        if request_redis and isinstance(self._request_buffer, RequestBuffer):
+            if parser is None:
+                log.error("未找到解析器 %s，保留任务", request.parser_name)
+                return
+            with self._request_buffer.delivery(request_redis, lease).producing():
+                self._process_request(parser, request, request_redis)
+            self._spider_sleep()
+            return
         if parser is not None:
             delete_after_item = self._process_request(parser, request, request_redis)
 
@@ -269,10 +281,14 @@ class ParserControl(threading.Thread):
         """
         state = _DealState()
         response = None
+        handling_failure = False
         used_download_midware = False
         try:
             self._record_task_start(parser)
             if request.auto_request:
+                used_download_midware = not tools.is_false_like(
+                    request.download_midware
+                )
                 request_temp, response = fetch(request, parser)
                 used_download_midware = request_temp is not None
                 if response is None:
@@ -285,6 +301,7 @@ class ParserControl(threading.Thread):
                 if tools.is_false_like(validate_response(request, parser, response)):
                     self.__class__.incr_task_status_count(failed=1)
                     e = self.abandon_invalid_request(request, response)
+                    handling_failure = True
                     self._put_failed(
                         parser,
                         request,
@@ -300,6 +317,8 @@ class ParserControl(threading.Thread):
             self._dispatch_results(parser, request, results, state)
 
         except Exception as e:
+            if handling_failure:
+                raise
             self._record_exception(parser, request, response, e)
             for exception_request in self._exception_requests(
                 parser, request, response, e
@@ -385,7 +404,7 @@ class ParserControl(threading.Thread):
         if not isinstance(request, Request):
             raise Exception("exception_request 需 yield request") from e
 
-        if request.retry_times + 1 > setting.SPIDER_MAX_RETRY_TIMES or (
+        if request.retry_times + 1 > _scope.current().SPIDER_MAX_RETRY_TIMES or (
             request.is_abandoned
         ):
             self.__class__.incr_task_status_count(failed=1)
@@ -404,7 +423,9 @@ class ParserControl(threading.Thread):
         if used_download_midware:
             # 去掉download_midware 添加的属性 使用原来的requests
             original_request = (
-                Request.from_dict(eval(request_redis)) if request_redis else request
+                Request.from_dict(parse_record(request_redis))
+                if request_redis
+                else request
             )
             if hasattr(request, "error_msg"):
                 original_request.error_msg = request.error_msg
@@ -493,13 +514,13 @@ class ParserControl(threading.Thread):
         exception_type = str(type(e)).replace("<class '", "").replace("'>", "")
         if exception_type.startswith("requests"):
             self.record_download_status(ParserControl.DOWNLOAD_EXCEPTION, parser.name)
-            if request.retry_times % setting.PROXY_MAX_FAILED_TIMES == 0:
+            if request.retry_times % _scope.current().PROXY_MAX_FAILED_TIMES == 0:
                 request.del_proxy()
         else:
             self.record_download_status(ParserControl.PAESERS_EXCEPTION, parser.name)
 
         # 只有debug模式下打印， 超时的异常篇幅太多
-        if setting.LOG_LEVEL == "DEBUG":
+        if _scope.current().LOG_LEVEL == "DEBUG":
             log.exception(e)
 
         log.error(
@@ -514,7 +535,7 @@ class ParserControl(threading.Thread):
             str(e),
             response,
             tools.dumps_json(request.to_dict, indent=28)
-            if setting.LOG_LEVEL == "DEBUG"
+            if _scope.current().LOG_LEVEL == "DEBUG"
             else request,
         )
 
@@ -554,7 +575,7 @@ class ParserControl(threading.Thread):
             tip,
             request.url,
             request.retry_times,
-            setting.SPIDER_MAX_RETRY_TIMES,
+            _scope.current().SPIDER_MAX_RETRY_TIMES,
         )
 
     def _record_success(
@@ -563,33 +584,39 @@ class ParserControl(threading.Thread):
         """记录下载成功，并按配置缓存响应。"""
         self.record_download_status(ParserControl.DOWNLOAD_SUCCESS, parser.name)
         self.__class__.incr_task_status_count(success=1)
-        if setting.RESPONSE_CACHED_ENABLE:
+        if response is not None and _scope.current().RESPONSE_CACHED_ENABLE:
             request.save_cached(
                 response=response,
-                expire_time=setting.RESPONSE_CACHED_EXPIRE_TIME,
+                expire_time=_scope.current().RESPONSE_CACHED_EXPIRE_TIME,
             )
 
     def _release_response(self, request: Request, response: Response | None) -> None:
         """归还渲染用的浏览器并关闭响应。"""
-        if response and getattr(response, "browser", None):
-            request.render_downloader.put_back(response.browser)  # ty: ignore[missing-union-attribute, invalid-argument-type]  response.browser 非空说明经过渲染下载，render_downloader 已初始化
-        self.close_response(response)
+        try:
+            browser = getattr(response, "browser", None)
+            if browser is not None and request.render_downloader is not None:
+                request.render_downloader.put_back(browser)
+        except (OSError, RuntimeError, ValueError, AttributeError) as error:
+            log.warning("归还浏览器失败 %s", type(error).__name__)
+        finally:
+            self.close_response(response)
 
     @staticmethod
     def _spider_sleep() -> None:
         """按 SPIDER_SLEEP_TIME 在请求之间休眠，支持固定秒数或随机区间。"""
-        if not setting.SPIDER_SLEEP_TIME:
+        if not _scope.current().SPIDER_SLEEP_TIME:
             return
         if (
-            isinstance(setting.SPIDER_SLEEP_TIME, (tuple, list))
-            and len(setting.SPIDER_SLEEP_TIME) == 2
+            isinstance(_scope.current().SPIDER_SLEEP_TIME, (tuple, list))
+            and len(_scope.current().SPIDER_SLEEP_TIME) == 2
         ):
             sleep_time = random.randint(
-                int(setting.SPIDER_SLEEP_TIME[0]), int(setting.SPIDER_SLEEP_TIME[1])
+                int(_scope.current().SPIDER_SLEEP_TIME[0]),
+                int(_scope.current().SPIDER_SLEEP_TIME[1]),
             )
             time.sleep(sleep_time)
         else:
-            time.sleep(setting.SPIDER_SLEEP_TIME)
+            time.sleep(_scope.current().SPIDER_SLEEP_TIME)
 
     def record_download_status(self, status: str, spider: str) -> None:
         """记录 html 等文档的下载状态打点。
@@ -685,11 +712,11 @@ class ParserControl(threading.Thread):
         has_item = False
         for result in results:
             if isinstance(result, Request):
-                if setting.SAVE_FAILED_REQUEST:
+                if _scope.current().SAVE_FAILED_REQUEST:
                     if used_download_midware_enable:
                         # 去掉download_midware 添加的属性
                         original_request = (
-                            Request.from_dict(eval(request_redis))
+                            Request.from_dict(parse_record(request_redis))
                             if request_redis
                             else result
                         )
@@ -701,7 +728,10 @@ class ParserControl(threading.Thread):
                         self._request_buffer.put_failed_request(result)
 
             elif callable(result):
-                self._request_buffer.put_request(result)
+                if has_item:
+                    self._item_buffer.put_item(result)
+                else:
+                    self._request_buffer.put_request(result)
 
             elif isinstance(result, Item):
                 self._item_buffer.put_item(result)
@@ -774,6 +804,7 @@ class AirSpiderParserControl(ParserControl):
         self._request_buffer = request_buffer
         self._item_buffer = item_buffer
 
+    @_scope.isolated
     def run(self) -> None:
         """循环处理内存队列中的请求，直到调用 stop。"""
         while not self._thread_stop:
@@ -795,6 +826,8 @@ class AirSpiderParserControl(ParserControl):
         self,
         parser: BaseParser,
         results: Iterable[Request | Item | Callable[[], object] | None],
+        *,
+        original: Request | None = None,
     ) -> None:
         """处理 failed_request 的返回值。
 
@@ -803,6 +836,7 @@ class AirSpiderParserControl(ParserControl):
         Args:
             parser: 请求所属 parser。
             results: failed_request 的返回值。
+            original: 当前已放弃或耗尽重试的请求，不再调度。
 
         Raises:
             Exception: results 不可迭代。
@@ -813,6 +847,8 @@ class AirSpiderParserControl(ParserControl):
 
         for result in results:
             if isinstance(result, Request):
+                if result is original:
+                    continue
                 result.parser_name = result.parser_name or parser.name
                 if result.request_sync:
                     self.deal_request(result)
@@ -834,7 +870,11 @@ class AirSpiderParserControl(ParserControl):
         """
         parser = self._find_parser(request.parser_name)
         if parser is not None:
-            self._process_air_request(parser, request)
+            if isinstance(self._item_buffer, ItemBuffer) and current_delivery() is None:
+                with Delivery(Delivery.commit).producing():
+                    self._process_air_request(parser, request)
+            else:
+                self._process_air_request(parser, request)
         self._spider_sleep()
 
     def _process_air_request(self, parser: BaseParser, request: Request) -> None:
@@ -853,7 +893,7 @@ class AirSpiderParserControl(ParserControl):
                     self.__class__.incr_task_status_count(failed=1)
                     e = self.abandon_invalid_request(request, response)
                     results = parser.failed_request(request, response, e) or []
-                    self.dispatch_failed_results(parser, results)
+                    self.dispatch_failed_results(parser, results, original=request)
                     return
 
             results = self._call_parser(parser, request, response)
@@ -910,12 +950,12 @@ class AirSpiderParserControl(ParserControl):
         if not isinstance(request, Request):
             raise Exception("exception_request 需 yield request") from e
 
-        if request.retry_times + 1 > setting.SPIDER_MAX_RETRY_TIMES or (
+        if request.retry_times + 1 > _scope.current().SPIDER_MAX_RETRY_TIMES or (
             request.is_abandoned
         ):
             self.__class__.incr_task_status_count(failed=1)
             results = parser.failed_request(request, response, e) or []
-            self.dispatch_failed_results(parser, results)
+            self.dispatch_failed_results(parser, results, original=request)
             log.info(
                 """
                                 任务超过最大重试次数，丢弃
@@ -924,7 +964,7 @@ class AirSpiderParserControl(ParserControl):
                                 最大允许重试次数 %s""",
                 request.url,
                 request.retry_times,
-                setting.SPIDER_MAX_RETRY_TIMES,
+                _scope.current().SPIDER_MAX_RETRY_TIMES,
             )
             return
 

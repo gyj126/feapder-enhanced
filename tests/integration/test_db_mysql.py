@@ -179,3 +179,25 @@ def test_connection_pool_helpers(mysql_db):
 )
 def test_unescape_string(value, expected):
     assert MysqlDB.unescape_string(value) == expected
+
+
+def test_commit_reply_lost_can_retry_idempotently(mysql_db, monkeypatch):
+    from unittest.mock import Mock
+
+    mysql_db.execute("DROP TABLE IF EXISTS commit_recovery")
+    mysql_db.execute("CREATE TABLE commit_recovery (id INT PRIMARY KEY)")
+    sql = "INSERT IGNORE INTO commit_recovery VALUES (1)"
+    connection, cursor = mysql_db.get_connection()
+
+    def lost_reply():
+        connection.commit()
+        raise OSError("reply lost")
+
+    proxy = Mock(wraps=connection)
+    proxy.commit.side_effect = lost_reply
+    with monkeypatch.context() as patch:
+        patch.setattr(mysql_db, "get_connection", lambda: (proxy, cursor))
+        assert mysql_db.add(sql) is None
+    assert mysql_db.add(sql) == 0
+    assert mysql_db.find("SELECT COUNT(*) FROM commit_recovery")[0][0] == 1
+    mysql_db.execute("DROP TABLE commit_recovery")

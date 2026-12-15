@@ -12,11 +12,15 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable, Sequence
+from functools import partial
 from queue import Queue
 from typing import Any, ClassVar
 
+from redis.exceptions import RedisError
+
 import feapder.utils.tools as tools
-from feapder import setting
+from feapder import _scope
+from feapder.buffer.delivery import Delivery, current_delivery
 from feapder.db.redisdb import RedisDB
 from feapder.dedup import Dedup
 from feapder.network.item import Item, UpdateItem
@@ -37,11 +41,14 @@ class ItemBuffer(threading.Thread):
     dedup: ClassVar[Dedup | None] = None
     __redis_db: ClassVar[RedisDB | None] = None
 
-    def __init__(self, redis_key: str, task_table: str | None = None) -> None:
+    def __init__(
+        self, redis_key: str, task_table: str | None = None, *, air_spider: bool = False
+    ) -> None:
         """初始化缓冲、加载 pipeline，并在开启 item 去重时创建类级共享的去重器。
 
         Args:
             redis_key: 爬虫的 redis key，用于拼接任务表名与去重器名称。
+            air_spider: 是否仅使用内存队列，导出失败时由本缓冲告警。
             task_table: 任务表名，该表的更新只交给 MysqlPipeline 处理。
 
         Raises:
@@ -50,52 +57,46 @@ class ItemBuffer(threading.Thread):
         if not hasattr(self, "_table_item"):
             super().__init__()
 
+            self._runtime_settings = _scope.current()
             self._thread_stop = False
             self._is_adding_to_db = False
             self._redis_key = redis_key
             self._task_table = task_table
 
-            self._items_queue: Queue[Item | str | Callable[[], object]] = Queue(
-                maxsize=setting.ITEM_MAX_CACHED_COUNT
-            )
+            self._air_spider = air_spider
+            self._flush_lock = threading.RLock()
+            self._legacy_overflow = False
+            self._legacy_failures: dict[str, list[Any]] = {"add": [], "update": []}
+            self._legacy_retries: dict[str, int] = {}
+            self._items_queue: Queue[
+                tuple[Item | str | Callable[[], object], Delivery | None]
+            ] = Queue(maxsize=_scope.current().ITEM_MAX_CACHED_COUNT)
 
-            self._table_request = setting.TAB_REQUESTS.format(redis_key=redis_key)
-            self._table_failed_items = setting.TAB_FAILED_ITEMS.format(
+            self._table_request = _scope.current().TAB_REQUESTS.format(
+                redis_key=redis_key
+            )
+            self._table_failed_items = _scope.current().TAB_FAILED_ITEMS.format(
                 redis_key=redis_key
             )
 
-            self._item_tables: dict[str, str] = {
-                # 'item_name': 'table_name' # 缓存item名与表名对应关系
-            }
-
-            self._item_update_keys: dict[str, list[str] | tuple[str, ...] | None] = {
-                # 'table_name': ['id', 'name'...] # 缓存table_name与__update_key__的关系
-            }
-
-            self._item_pipelines: dict[
-                str, list[BasePipeline] | tuple[BasePipeline, ...] | None
-            ] = {
-                # 缓存 table_name 与 pipelines 的关系，
-                # 如 'table_name': ['pipeline1', 'pipeline2']
-            }
-
             self._pipelines = self.load_pipelines()
 
-            self._have_mysql_pipeline = MYSQL_PIPELINE_PATH in setting.ITEM_PIPELINES
             self._mysql_pipeline: MysqlPipeline | None = None
 
-            if setting.ITEM_FILTER_ENABLE and not self.__class__.dedup:
-                if setting.ITEM_FILTER_SETTING.get(
+            if _scope.current().ITEM_FILTER_ENABLE and not self.__class__.dedup:
+                if _scope.current().ITEM_FILTER_SETTING.get(
                     "filter_type"
-                ) == Dedup.BloomFilter or setting.ITEM_FILTER_SETTING.get("name"):
+                ) == Dedup.BloomFilter or _scope.current().ITEM_FILTER_SETTING.get(
+                    "name"
+                ):
                     self.__class__.dedup = Dedup(
-                        to_md5=False, **setting.ITEM_FILTER_SETTING
+                        to_md5=False, **_scope.current().ITEM_FILTER_SETTING
                     )
                 else:
                     self.__class__.dedup = Dedup(
                         to_md5=False,
                         name=self._redis_key,
-                        **setting.ITEM_FILTER_SETTING,
+                        **_scope.current().ITEM_FILTER_SETTING,
                     )
 
             # 导出重试的次数
@@ -121,7 +122,7 @@ class ItemBuffer(threading.Thread):
             ValueError: 配置的类未继承 BasePipeline。
         """
         pipelines = []
-        for pipeline_path in setting.ITEM_PIPELINES:
+        for pipeline_path in _scope.current().ITEM_PIPELINES:
             pipeline = tools.import_cls(pipeline_path)()
             if not isinstance(pipeline, BasePipeline):
                 raise ValueError(
@@ -132,6 +133,10 @@ class ItemBuffer(threading.Thread):
         return pipelines
 
     @property
+    def _have_mysql_pipeline(self) -> bool:
+        return any(isinstance(p, MysqlPipeline) for p in self._pipelines)
+
+    @property
     def mysql_pipeline(self) -> MysqlPipeline:
         """懒加载的 MysqlPipeline，用于更新任务表。"""
         if not self._mysql_pipeline:
@@ -139,12 +144,13 @@ class ItemBuffer(threading.Thread):
 
         return self._mysql_pipeline
 
+    @_scope.isolated
     def run(self) -> None:
         """循环导出缓冲中的数据，停止后关闭各 pipeline。"""
         self._thread_stop = False
         while not self._thread_stop:
             self.flush()
-            tools.delay_time(setting.ITEM_UPLOAD_INTERVAL)
+            tools.delay_time(_scope.current().ITEM_UPLOAD_INTERVAL)
 
         self.close()
 
@@ -164,56 +170,170 @@ class ItemBuffer(threading.Thread):
             # 入库前的回调
             item.pre_to_db()
 
-        self._items_queue.put(item)
+        delivery = current_delivery()
+        if delivery:
+            if callable(item):
+                delivery.callbacks.append(item)
+                return
+            if isinstance(item, UpdateItem) and item.table_name == self._task_table:
+                delivery.commits.append(partial(self._commit_task, item))
+                return
+            delivery.register()
+        self._items_queue.put((item, delivery))
+
+    def _commit_task(self, item: UpdateItem) -> bool:
+        success = self.__export_to_db(
+            item.table_name,
+            [item.to_dict],
+            is_update=True,
+            update_keys=item.update_key,
+            used_pipelines=item.pipelines,
+        )
+        if not success:
+            self._report_failure()
+        return success
 
     def flush(self) -> None:
         """立即导出缓冲中的全部数据，出错时只记录日志。"""
-        try:
-            items = []
-            update_items = []
-            requests = []
-            callbacks = []
-            items_fingerprints = []
-            data_count = 0
+        with self._flush_lock:
+            self._is_adding_to_db = True
+            try:
+                while not self._items_queue.empty():
+                    self._flush_batch()
+            except Exception as error:
+                log.exception(error)
+            finally:
+                self._is_adding_to_db = False
 
-            while not self._items_queue.empty():
-                data = self._items_queue.get_nowait()
-                data_count += 1
-
-                # data 分类
-                if callable(data):
-                    callbacks.append(data)
-
-                elif isinstance(data, UpdateItem):
-                    update_items.append(data)
-
-                elif isinstance(data, Item):
-                    items.append(data)
-                    if setting.ITEM_FILTER_ENABLE:
-                        items_fingerprints.append(data.fingerprint)
-
-                else:  # request-redis
-                    requests.append(data)
-
-                if data_count >= setting.ITEM_UPLOAD_BATCH_MAX_SIZE:
-                    self.__add_item_to_db(
-                        items, update_items, requests, callbacks, items_fingerprints
-                    )
-
-                    items = []
-                    update_items = []
-                    requests = []
-                    callbacks = []
-                    items_fingerprints = []
-                    data_count = 0
-
-            if data_count:
-                self.__add_item_to_db(
-                    items, update_items, requests, callbacks, items_fingerprints
+    def _flush_batch(self) -> None:
+        groups: dict[tuple, list[tuple[Item, Delivery | None]]] = {}
+        requests = []
+        callbacks = []
+        for _ in range(
+            min(
+                self._items_queue.qsize(),
+                max(1, _scope.current().ITEM_UPLOAD_BATCH_MAX_SIZE),
+            )
+        ):
+            item, delivery = self._items_queue.get_nowait()
+            if isinstance(item, Item):
+                keys = (
+                    tuple(item.update_key or ())
+                    if isinstance(item, UpdateItem)
+                    else None
                 )
+                route = (
+                    item.table_name,
+                    keys,
+                    tuple(map(id, item.pipelines or self._pipelines)),
+                )
+                groups.setdefault(route, []).append((item, delivery))
+            elif callable(item):
+                callbacks.append(item)
+            else:
+                requests.append(item)
+        for group in groups.values():
+            self._write_group(group)
+        if requests or callbacks:
+            self._finish_legacy(requests, callbacks)
 
-        except Exception as e:
-            log.exception(e)
+    def _write_group(self, group: list[tuple[Item, Delivery | None]]) -> None:
+        items = [item for item, _ in group]
+        first = items[0]
+        update = isinstance(first, UpdateItem)
+        fingerprints: list[str | None] = []
+        if _scope.current().ITEM_FILTER_ENABLE and not update:
+            items, fingerprints = self.__dedup_items(
+                items, [item.fingerprint for item in items]
+            )
+        datas = [item.to_dict for item in items]
+        keys = first.update_key if isinstance(first, UpdateItem) else None
+        success = False
+        try:
+            success = not datas or self.__export_to_db(
+                first.table_name,
+                datas,
+                is_update=update,
+                update_keys=keys,
+                used_pipelines=first.pipelines,
+            )
+        except (RedisError, RuntimeError, OSError, TypeError, ValueError) as error:
+            log.exception(error)
+        finally:
+            if not success:
+                self._report_failure()
+                if not self._air_spider and any(owner is None for _, owner in group):
+                    record = {"table": first.table_name, "datas": datas}
+                    if update:
+                        record["update_keys"] = keys
+                    # 手工投递没有请求上下文。多批失败时改为重放原始请求，避免截断明细。
+                    key = "update" if update else "add"
+                    if self._legacy_failures[key]:
+                        self._legacy_overflow = True
+                    self._legacy_failures[key] = [record]
+            elif fingerprints and self.dedup:
+                self.dedup.add(fingerprints, skip_check=True)
+            for _, owner in group:
+                if owner:
+                    owner.complete(success=success)
+
+    def _report_failure(self) -> None:
+        self.export_falied_times += 1
+        log.error("入库不成功，保留原任务，跳过依赖回调")
+        if self.export_falied_times > _scope.current().EXPORT_DATA_MAX_FAILED_TIMES:
+            self._warn_export_failed()
+
+    def _finish_legacy(
+        self, requests: list[str], callbacks: list[Callable[[], object]]
+    ) -> None:
+        """兼容直接向缓冲传入原始字符串的调用方，跨批保留失败状态。"""
+        if any(self._legacy_failures.values()):
+            if requests:
+                self._retry_legacy(requests)
+                self._legacy_failures = {"add": [], "update": []}
+                self._legacy_overflow = False
+            return
+        ok = True
+        for callback in callbacks:
+            try:
+                callback()
+            except (RedisError, OSError, RuntimeError, ValueError, TypeError) as error:
+                log.exception(error)
+                ok = False
+        if requests and ok:
+            self.redis_db.zrem(self._table_request, requests)
+            for raw in requests:
+                self._legacy_retries.pop(raw, None)
+
+    def _retry_legacy(self, requests: list[str]) -> None:
+        pending = []
+        exhausted = []
+        for raw in set(requests):
+            count = self._legacy_retries.get(raw, 0)
+            if count > _scope.current().EXPORT_DATA_MAX_RETRY_TIMES:
+                exhausted.append(raw)
+                self._legacy_retries.pop(raw, None)
+            else:
+                pending.append(raw)
+                self._legacy_retries[raw] = count + 1
+        if exhausted:
+            if self._legacy_overflow:
+                failed = _scope.current().TAB_FAILED_REQUESTS.format(
+                    redis_key=self._redis_key
+                )
+                self.redis_db.zadd(failed, exhausted, 300)
+            else:
+                self.redis_db.sadd(
+                    self._table_failed_items,
+                    {**self._legacy_failures, "requests": exhausted},
+                )
+            self.redis_db.zrem(self._table_request, exhausted)
+        if pending:
+            existing = self.redis_db.zexists(self._table_request, pending)
+            active = [raw for raw, exists in zip(pending, existing) if exists]
+            if active:
+                self.redis_db.zadd(self._table_request, active, 300)
+        self.export_retry_times = max(self._legacy_retries.values(), default=0)
 
     def get_items_count(self) -> int:
         """返回缓冲中待导出的数据数量。"""
@@ -271,47 +391,6 @@ class ItemBuffer(threading.Thread):
 
         return dedup_items, dedup_items_fingerprints
 
-    def __pick_items(
-        self, items: list[Item] | list[UpdateItem], is_update_item: bool = False
-    ) -> dict[str, list[dict[str, Any]]]:
-        """按表名拆分数据，拆分后原 items 为空。
-
-        同时缓存 item 名与表名、表名与 pipelines、表名与更新字段的对应关系。
-
-        Args:
-            items: 待拆分的数据。
-            is_update_item: 是否为 UpdateItem。
-
-        Returns:
-            表名与数据的字典。
-        """
-        datas_dict = {
-            # 'table_name': [{}, {}]
-        }
-
-        while items:
-            item = items.pop(0)
-            # 取item下划线格式的名
-            # 下划线类的名先从dict中取，没有则现取，然后存入dict。加快下次取的速度
-            item_name = item.item_name
-            table_name = self._item_tables.get(item_name)
-            if not table_name:
-                table_name = item.table_name
-                self._item_tables[item_name] = table_name
-                self._item_pipelines[table_name] = item.pipelines
-
-            if is_update_item and table_name not in self._item_update_keys:
-                if not isinstance(item, UpdateItem):
-                    raise TypeError("更新数据必须是 UpdateItem")
-                self._item_update_keys[table_name] = item.update_key
-
-            if table_name not in datas_dict:
-                datas_dict[table_name] = []
-
-            datas_dict[table_name].append(item.to_dict)
-
-        return datas_dict
-
     def __export_to_db(
         self,
         table: str,
@@ -343,9 +422,13 @@ class ItemBuffer(threading.Thread):
 
         # 若是任务表, 且上面的pipeline里没mysql，则需调用mysql更新任务
         if (
-            not self._have_mysql_pipeline
-            and is_update
+            is_update
             and table == self._task_table
+            and not (
+                self._have_mysql_pipeline
+                if not used_pipelines
+                else any(isinstance(p, MysqlPipeline) for p in used_pipelines)
+            )
             and not self.mysql_pipeline.update_items(
                 table, datas, update_keys=update_keys
             )
@@ -360,159 +443,6 @@ class ItemBuffer(threading.Thread):
         self.metric_datas(table=table, datas=datas)
         return True
 
-    def __add_item_to_db(
-        self,
-        items: list[Item],
-        update_items: list[UpdateItem],
-        requests: list[str],
-        callbacks: list[Callable[[], object]],
-        items_fingerprints: list[str | None],
-    ) -> None:
-        self._is_adding_to_db = True
-
-        if setting.ITEM_FILTER_ENABLE:
-            items, items_fingerprints = self.__dedup_items(items, items_fingerprints)
-
-        items_dict = self.__pick_items(items)
-        update_items_dict = self.__pick_items(update_items, is_update_item=True)
-        failed_items = self._export_items(items_dict, update_items_dict)
-
-        if failed_items["add"] or failed_items["update"]:
-            failed_items["requests"] = requests
-            self._handle_export_failure(failed_items, callbacks, requests)
-        else:
-            self._finish_export(callbacks, requests, items_fingerprints)
-
-        self._is_adding_to_db = False
-
-    def _export_items(
-        self,
-        items_dict: dict[str, list[dict[str, Any]]],
-        update_items_dict: dict[str, list[dict[str, Any]]],
-    ) -> dict[str, list[Any]]:
-        """按表批量入库与更新，导出后两个字典均被清空。
-
-        Args:
-            items_dict: 表名与待入库数据。
-            update_items_dict: 表名与待更新数据。
-
-        Returns:
-            导出失败的数据，键为 add、update、requests，requests 由调用方填充。
-        """
-        failed_items: dict[str, list[Any]] = {"add": [], "update": [], "requests": []}
-        while items_dict:
-            table, datas = items_dict.popitem()
-            used_pipelines = self._item_pipelines.get(table)
-
-            log.debug(
-                "item批量入库 表名: %s datas: %s",
-                table,
-                tools.dumps_json(datas, indent=None),
-            )
-
-            if not self.__export_to_db(table, datas, used_pipelines=used_pipelines):
-                failed_items["add"].append({"table": table, "datas": datas})
-
-        # 执行批量update
-        while update_items_dict:
-            table, datas = update_items_dict.popitem()
-            used_pipelines = self._item_pipelines.get(table)
-
-            log.debug(
-                "item批量更新 表名: %s datas: %s",
-                table,
-                tools.dumps_json(datas, indent=None),
-            )
-
-            update_keys = self._item_update_keys.get(table)
-            if not self.__export_to_db(
-                table,
-                datas,
-                is_update=True,
-                update_keys=update_keys,
-                used_pipelines=used_pipelines,
-            ):
-                failed_items["update"].append(
-                    {"table": table, "datas": datas, "update_keys": update_keys}
-                )
-
-        return failed_items
-
-    def _finish_export(
-        self,
-        callbacks: list[Callable[[], object]],
-        requests: list[str],
-        items_fingerprints: list[str | None],
-    ) -> None:
-        """导出成功后执行回调、删除已完成的 request 并写入去重库。"""
-        while callbacks:
-            try:
-                callback = callbacks.pop(0)
-                callback()
-            except Exception as e:
-                log.exception(e)
-
-        if requests:
-            self.redis_db.zrem(self._table_request, requests)
-
-        if setting.ITEM_FILTER_ENABLE and items_fingerprints:
-            self.__class__.dedup.add(items_fingerprints, skip_check=True)
-
-    def _handle_export_failure(
-        self,
-        failed_items: dict[str, list[Any]],
-        callbacks: list[Callable[[], object]],
-        requests: list[str],
-    ) -> None:
-        """导出失败时安排重试，超过重试次数则放弃并记录失败数据。"""
-        if self.export_retry_times > setting.EXPORT_DATA_MAX_RETRY_TIMES:
-            self._give_up_export(failed_items, requests)
-        else:
-            self._schedule_export_retry(callbacks, requests)
-
-        if self.export_falied_times > setting.EXPORT_DATA_MAX_FAILED_TIMES:
-            self._warn_export_failed()
-
-    def _give_up_export(
-        self, failed_items: dict[str, list[Any]], requests: list[str]
-    ) -> None:
-        """不再重试：分布式爬虫把失败数据记录到 Redis 并删除对应 request。"""
-        if self._redis_key != "air_spider":
-            self.redis_db.sadd(self._table_failed_items, failed_items)
-            if requests:
-                self.redis_db.zrem(self._table_request, requests)
-            log.error(
-                "入库超过最大重试次数，不再重试，数据记录到redis %s",
-                self._table_failed_items,
-            )
-        self.export_retry_times = 0
-
-    def _schedule_export_retry(
-        self, callbacks: list[Callable[[], object]], requests: list[str]
-    ) -> None:
-        """保留回调与 request 等待重试，并累计失败次数。"""
-        tip = ["入库不成功"]
-        if callbacks:
-            tip.append("不执行回调")
-        if requests:
-            tip.append("不删除任务")
-            exists = self.redis_db.zexists(self._table_request, requests)
-            for exist, _request in zip(exists, requests):
-                if exist:
-                    self.redis_db.zadd(self._table_request, requests, 300)
-
-        if setting.ITEM_FILTER_ENABLE:
-            tip.append("数据不入去重库")
-
-        if self._redis_key != "air_spider":
-            tip.append("将自动重试")
-
-        log.error("，".join(tip))
-
-        self.export_falied_times += 1
-        if self._redis_key != "air_spider":
-            self.export_retry_times += 1
-
     def _warn_export_failed(self) -> None:
         """失败次数超限时记录错误；AirSpider 没有 Scheduler，在此直接告警。"""
         msg = (
@@ -521,7 +451,7 @@ class ItemBuffer(threading.Thread):
         )
         log.error(msg)
         # 分布式爬虫由 Scheduler.check_task_status 统一告警
-        if self._redis_key == "air_spider":
+        if self._air_spider:
             tools.send_msg(
                 msg=msg,
                 level="warning",
