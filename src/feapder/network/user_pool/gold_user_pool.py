@@ -17,6 +17,7 @@ from feapder.db.redisdb import RedisDB
 from feapder.network.user_pool.base_user_pool import GoldUser, UserPoolInterface
 from feapder.utils import metrics
 from feapder.utils.log import log
+from feapder.utils.records import parse_record
 from feapder.utils.redis_lock import RedisLock
 from feapder.utils.tools import send_msg
 
@@ -135,7 +136,7 @@ class GoldUserPool(UserPoolInterface):
         """
         user_str = self._redisdb.hget(self._tab_user_pool, user_id)
         if user_str:
-            return GoldUser(**eval(user_str))
+            return GoldUser(**parse_record(user_str))
         return None
 
     def get_user(
@@ -157,17 +158,25 @@ class GoldUserPool(UserPoolInterface):
         Returns:
             用户；不等待且没有可用用户或用户不在工作时间时返回 None。
         """
+        if not block:
+            candidates = (
+                [username] if username else self._redisdb.hkeys(self._tab_user_pool)
+            )
+            if not username:
+                random.shuffle(candidates)
+            return self._available_user(
+                candidates, used_for_spider_name, not_limit_use_interval
+            )
+
         while True:
             try:
                 user_str = self._fetch_user_str(username)
                 if not user_str:
-                    if not block:
-                        return None
                     self._keep_alive = False
                     self.run(username)
                     continue
 
-                user = GoldUser(**eval(user_str))
+                user = GoldUser(**parse_record(user_str))
                 if self._is_exclusive_to_other(user, used_for_spider_name):
                     time.sleep(1)
                     continue
@@ -182,13 +191,32 @@ class GoldUserPool(UserPoolInterface):
 
                 if not user.is_at_work_time():
                     log.info("用户 %s 不在工作时间 sleep 60s", user.username)
-                    if not block:
-                        return None
                     time.sleep(60)
 
             except Exception as e:
                 log.exception(e)
                 time.sleep(1)
+
+    def _available_user(
+        self, candidates: list[str], spider: str | None, ignore_interval: bool
+    ) -> GoldUser | None:
+        for candidate in candidates:
+            raw = self._fetch_user_str(candidate)
+            if not raw:
+                continue
+            user = GoldUser(**parse_record(raw))
+            if (
+                self._is_exclusive_to_other(user, spider)
+                or user.is_overwork()
+                or not user.is_at_work_time()
+            ):
+                continue
+            if not user.cookies or (not ignore_interval and not user.is_time_to_use()):
+                continue
+            user.set_used_for_spider_name(spider)
+            self.record_user_status(user.user_id, GoldUserStatus.USED)
+            return user
+        return None
 
     def _fetch_user_str(self, username: str | None) -> str | None:
         """从 redis 取指定用户或随机一个用户的序列化信息，没有时返回 None。"""
