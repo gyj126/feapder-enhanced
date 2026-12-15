@@ -16,6 +16,7 @@ from feapder import setting
 from feapder.db.redisdb import RedisDB
 from feapder.network.user_pool.base_user_pool import GuestUser, UserPoolInterface
 from feapder.utils.log import log
+from feapder.utils.records import parse_record
 from feapder.utils.webdriver import WebDriver
 
 
@@ -140,7 +141,7 @@ class GuestUserPool(UserPoolInterface):
                     self.run()
                     continue
 
-                return user_str and GuestUser(**eval(user_str))
+                return user_str and GuestUser(**parse_record(user_str))
             except Exception as e:
                 log.exception(e)
                 tools.delay_time(1)

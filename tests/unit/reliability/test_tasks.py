@@ -43,6 +43,25 @@ def test_batch_reset_outcome(affected, expected):
     assert spider.record_batch.call_count == expected
 
 
+def test_nonblocking_exhausted_account(monkeypatch):
+    from feapder.network.user_pool import gold_user_pool as gold
+
+    pool = gold.GoldUserPool.__new__(gold.GoldUserPool)
+    user = Mock()
+    user.is_overwork.return_value = True
+    user.is_at_work_time.return_value = True
+    user.get_used_for_spider_name.return_value = None
+    monkeypatch.setattr(gold, "GoldUser", Mock(return_value=user))
+
+    def read(username):
+        if pool._fetch_user_str.call_count > 2:
+            pytest.fail("指定账号已达限额，非阻塞调用仍在反复查询")
+        return "{}"
+
+    pool._fetch_user_str = Mock(side_effect=read)
+    assert pool.get_user(block=False, username="xxx") is None
+
+
 @pytest.mark.parametrize(
     ("reset", "written", "expected"),
     [(False, 1, False), (None, 1, True), (0, 1, True), (1, 0, False)],
@@ -60,6 +79,30 @@ def test_first_batch_requires_successful_initialization(reset, written, expected
     assert (spider.check_batch() is False) == expected
     assert spider.record_batch.called == (reset is not False)
     assert spider._batch_blocked != expected
+
+
+@pytest.mark.parametrize(
+    "state", ["empty", "overwork", "outside", "exclusive", "interval", "logged_out"]
+)
+def test_nonblocking_checks_one_round(monkeypatch, state):
+    from feapder.network.user_pool import gold_user_pool as gold
+
+    pool = gold.GoldUserPool.__new__(gold.GoldUserPool)
+    pool._tab_user_pool = "demo"
+    pool._redisdb = Mock()
+    pool._redisdb.hkeys.return_value = [] if state == "empty" else ["first", "second"]
+    pool._users_id = []
+    pool._redisdb.hget.side_effect = ["{}", "{}", AssertionError("extra read")]
+    pool.run = Mock(side_effect=AssertionError("login"))
+    user = Mock(cookies=state != "logged_out")
+    user.is_overwork.return_value = state == "overwork"
+    user.is_at_work_time.return_value = state != "outside"
+    user.is_time_to_use.return_value = state != "interval"
+    pool._is_exclusive_to_other = Mock(return_value=state == "exclusive")
+    monkeypatch.setattr(gold, "GoldUser", Mock(return_value=user))
+    monkeypatch.setattr(gold.time, "sleep", lambda *_: pytest.fail("sleep"))
+    assert pool.get_user(block=False) is None
+    assert pool._redisdb.hget.call_count == (0 if state == "empty" else 2)
 
 
 def test_invalid_seed_stays_in_redis():
