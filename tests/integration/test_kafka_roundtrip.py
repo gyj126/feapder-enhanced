@@ -47,3 +47,43 @@ def test_save_items_then_consume():
     pipeline.close()
 
     assert consume(topic, 2) == [(b"k1", {"id": 1, "title": "标题"}), (None, {"id": 2})]
+
+
+def test_case_sensitive_topics_with_lost_ack(redis_db, monkeypatch):
+    from unittest.mock import Mock
+
+    from feapder import KafkaItem, Request
+    from feapder.buffer.item_buffer import ItemBuffer
+    from feapder.buffer.request_buffer import RequestBuffer
+
+    monkeypatch.setattr(setting, "ITEM_PIPELINES", [])
+    monkeypatch.setattr(setting, "ITEM_FILTER_ENABLE", False)
+    monkeypatch.setattr(setting, "EXPORT_DATA_MAX_RETRY_TIMES", 0)
+    suffix = uuid.uuid4().hex
+    topics = ["news" + suffix, "NEWS" + suffix]
+    sender = KafkaPipeline()
+    proxy = Mock(wraps=sender.producer)
+    queue = RequestBuffer("it")
+    buffer = ItemBuffer("it")
+    pipeline = KafkaPipeline()
+    pipeline._producer = proxy
+    buffer._pipelines = [pipeline]
+
+    def lost_reply(*args, **kwargs):
+        assert sender.producer.flush(*args, **kwargs) == 0
+        return 1
+
+    proxy.flush.side_effect = lost_reply
+    raw = str(Request("http://localhost/").to_dict)
+    redis_db.zadd("it:z_requests", raw, 999)
+    with queue.delivery(raw, 999).producing():
+        for topic in topics:
+            item = KafkaItem(value={"topic": topic}, key="stable")
+            item.topic_name = topic
+            buffer.put_item(item)
+    buffer.flush()
+    queue.flush()
+    assert redis_db.zget("it:z_failed_requests", is_pop=False) == [raw]
+    sender.close()
+    for topic in topics:
+        assert consume(topic, 1) == [(b"stable", {"topic": topic})]

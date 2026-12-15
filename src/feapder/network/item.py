@@ -292,6 +292,8 @@ class KafkaItem(Item):
         Args:
             **kwargs: 字段名与字段值。
         """
+        if "message" in kwargs and "value" not in kwargs:
+            raise ValueError("KafkaItem 请将旧的 message 字段迁移为 value")
         super().__init__(**kwargs)
         self.__dict__.setdefault("value", None)
         self.__dict__.setdefault("key", None)
