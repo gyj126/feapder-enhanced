@@ -10,7 +10,7 @@ parser 的 `validate(request, response)` 返回值含义：
 | `False` | 丢弃请求，并回调 `failed_request`（`request.is_abandoned=True`） |
 | 抛出异常 | 触发重试 |
 
-与官方 feapder 不同：官方版本中返回 `False` 会静默丢弃请求；增强版会回调 `failed_request`，Spider 会把该请求写入 failed 表。
+与官方 feapder 不同：官方版本中返回 `False` 会静默丢弃请求；增强版会回调 `failed_request`，Spider 默认会把该请求写入 failed 表。
 
 ## failed_request
 
