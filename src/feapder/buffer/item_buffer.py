@@ -240,6 +240,7 @@ class ItemBuffer(threading.Thread):
 
     def _flush_batch(self) -> None:
         groups: dict[tuple, list[tuple[Item, Delivery | None]]] = {}
+        default_route = tuple(map(id, self._pipelines))
         requests = []
         callbacks = []
         for _ in range(
@@ -255,10 +256,11 @@ class ItemBuffer(threading.Thread):
                     if isinstance(item, UpdateItem)
                     else None
                 )
+                pipelines = item.pipelines
                 route = (
                     item.table_name,
                     keys,
-                    tuple(map(id, item.pipelines or self._pipelines)),
+                    tuple(map(id, pipelines)) if pipelines else default_route,
                 )
                 groups.setdefault(route, []).append((item, delivery))
             elif callable(item):
@@ -490,23 +492,21 @@ class ItemBuffer(threading.Thread):
         is_exists = dedup.get(items_fingerprints)
         is_exists = is_exists if isinstance(is_exists, list) else [is_exists]
 
+        items_count = len(items)
+        if not items_count == len(items_fingerprints) == len(is_exists):
+            raise ValueError("去重结果、指纹与待入库数据数量不一致")
+
         dedup_items = []
         dedup_items_fingerprints = []
-        items_count = dedup_items_count = dup_items_count = 0
-
-        while is_exists:
-            item = items.pop(0)
-            items_fingerprint = items_fingerprints.pop(0)
-            is_exist = is_exists.pop(0)
-
-            items_count += 1
-
-            if not is_exist:
+        for item, fingerprint, exists in zip(items, items_fingerprints, is_exists):
+            if not exists:
                 dedup_items.append(item)
-                dedup_items_fingerprints.append(items_fingerprint)
-                dedup_items_count += 1
-            else:
-                dup_items_count += 1
+                dedup_items_fingerprints.append(fingerprint)
+
+        items.clear()
+        items_fingerprints.clear()
+        dedup_items_count = len(dedup_items)
+        dup_items_count = items_count - dedup_items_count
 
         log.info(
             "待入库数据 %s 条， 重复 %s 条，实际待入库数据 %s 条",
