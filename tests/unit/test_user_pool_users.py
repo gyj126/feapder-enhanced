@@ -73,6 +73,25 @@ def test_guest_user_str_contains_class_name_and_json() -> None:
     assert repr(user) == str(user)
 
 
+@pytest.mark.parametrize(
+    ("user_cls", "login"),
+    [
+        (GuestUser, {}),
+        (NormalUser, {"username": "xxx", "password": "xxx"}),
+        (GoldUser, {"username": "xxx", "password": "xxx", "max_use_times": 10}),
+    ],
+)
+def test_user_log_output_excludes_credentials(
+    user_cls: type[GuestUser], login: dict
+) -> None:
+    fields = {"cookies": {"session": "xxx"}, "custom_token": "xxx", **login}
+    user = user_cls(**fields)
+
+    assert "xxx" not in str(user)
+    assert "xxx" not in repr(user)
+    assert user.to_dict().items() >= fields.items()
+
+
 def test_guest_user_round_trip_via_to_dict() -> None:
     user = GuestUser(user_agent="ua", cookies={"a": "1"})
 

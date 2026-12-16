@@ -104,6 +104,7 @@ uv add feapder-enhanced
 | [监控和报警](https://github.com/gyj126/feapder-enhanced/blob/master/docs/monitoring.md) | 用 InfluxDB 2.x 记录状态码、耗时、心跳和内存。导入 [Grafana 看板](https://github.com/gyj126/feapder-enhanced/blob/master/monitoring/grafana/README.md) 后按项目、爬虫或主机查看。支持飞书分级卡片与指定接收人 |
 | 类型检查 | 随包分发 `py.typed`，可在编辑器中查看参数和回调类型。见[下游调用示例](https://github.com/gyj126/feapder-enhanced/blob/master/tests/compat/consumer.py) |
 | 多环境配置 | 用 `FEAPDER_SETTINGS_MODULE=conf.prod` 选择配置模块，默认读取项目根目录下的 `setting.py` |
+| 用户池日志 | 用户对象的字符串表示只显示类型和用户标识。登录名兼作标识时显示摘要。`to_dict()` 仍包含登录资料，请勿将它写入日志 |
 
 ### TaskSpider 批量提交任务状态
 

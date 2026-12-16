@@ -190,7 +190,7 @@ class GoldUserPool(UserPoolInterface):
                     continue
 
                 if not user.is_at_work_time():
-                    log.info("用户 %s 不在工作时间 sleep 60s", user.username)
+                    log.info("用户 %s 不在工作时间 sleep 60s", user)
                     time.sleep(60)
 
             except Exception as e:
@@ -240,7 +240,7 @@ class GoldUserPool(UserPoolInterface):
 
         log.info(
             "用户%s 被 %s 爬虫独占，需等待 %s 秒后才可使用",
-            user.username,
+            user,
             owner,
             user.exclusive_time - wait_time,
         )
@@ -258,18 +258,18 @@ class GoldUserPool(UserPoolInterface):
         未登录的用户会先触发登录；使用间隔过短时等待 1 秒。
         """
         if not user.cookies:
-            log.debug("用户 %s 未登录，尝试登录", user.username)
+            log.debug("用户 %s 未登录，尝试登录", user)
             self._keep_alive = False
             self.run(username)
             return None
 
         if not_limit_use_interval or user.is_time_to_use():
             user.set_used_for_spider_name(used_for_spider_name)
-            log.debug("使用用户 %s", user.username)
+            log.debug("使用用户 %s", user)
             self.record_user_status(user.user_id, GoldUserStatus.USED)
             return user
 
-        log.debug("%s 用户使用间隔过短 查看下一个用户", user.username)
+        log.debug("%s 用户使用间隔过短 查看下一个用户", user)
         time.sleep(1)
         return None
 
@@ -363,21 +363,21 @@ class GoldUserPool(UserPoolInterface):
             if not user.is_time_to_login():
                 log.info(
                     "账号%s与上次登录时间间隔过短，暂不登录: 将在%s登录使用",
-                    user.username,
+                    user,
                     user.next_login_time(),
                 )
                 return False
 
             user = self.login(user)
             if not user.cookies:
-                log.info("登录失败 %s", user.username)
+                log.info("登录失败 %s", user)
                 self.record_user_status(user.user_id, GoldUserStatus.LOGIN_FALIED)
                 return False
 
             user.set_login_time()
             self.add_user(user)
             self.record_user_status(user.user_id, GoldUserStatus.LOGIN_SUCCESS)
-            log.debug("登录成功 %s", user.username)
+            log.debug("登录成功 %s", user)
             return True
         except NotImplementedError:
             log.error(
@@ -386,13 +386,11 @@ class GoldUserPool(UserPoolInterface):
             )
             os._exit(0)
         except Exception as e:
-            log.exception(e)
-            msg = f"{user.username} 账号登陆失败 exception: {e!s}"
-            log.info(msg)
+            log.error("%s 账号登录失败 %s", user, type(e).__name__)
             self.record_user_status(user.user_id, GoldUserStatus.LOGIN_FALIED)
 
             send_msg(
-                msg=msg,
+                msg=f"{user.username} 账号登陆失败 exception: {e!s}",
                 level="warning",
                 message_prefix=f"{user.username} 账号登陆失败",
             )
