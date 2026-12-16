@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable, Sequence
-from functools import partial
+from dataclasses import dataclass
+from itertools import groupby
 from queue import Queue
 from typing import Any, ClassVar
 
@@ -21,6 +22,7 @@ from redis.exceptions import RedisError
 import feapder.utils.tools as tools
 from feapder import _scope
 from feapder.buffer.delivery import Delivery, current_delivery
+from feapder.buffer.request_buffer import _Lease
 from feapder.db.redisdb import RedisDB
 from feapder.dedup import Dedup
 from feapder.network.item import Item, UpdateItem
@@ -30,6 +32,37 @@ from feapder.utils import metrics
 from feapder.utils.log import log
 
 MYSQL_PIPELINE_PATH = "feapder.pipelines.mysql_pipeline.MysqlPipeline"
+
+
+@dataclass(frozen=True)
+class _TaskWrite:
+    """保留单请求提交入口，仅在依赖全部完成时尝试合并。"""
+
+    buffer: ItemBuffer
+    item: UpdateItem
+
+    def __call__(self) -> bool:
+        return self.buffer._commit_task(self.item)
+
+
+@dataclass(frozen=True)
+class _ReadyTask:
+    owner: Delivery
+    lease: _Lease
+    item: UpdateItem
+    pipeline: MysqlPipeline
+    data: dict[str, Any]
+
+    @property
+    def route(self) -> tuple:
+        """仅合并同一目标、相同列集和更新语义的相邻提交。"""
+        return (
+            id(self.lease.queue),
+            id(self.pipeline),
+            self.item.table_name,
+            tuple(self.item.update_key or ()),
+            tuple(self.data),
+        )
 
 
 class ItemBuffer(threading.Thread):
@@ -176,7 +209,7 @@ class ItemBuffer(threading.Thread):
                 delivery.callbacks.append(item)
                 return
             if isinstance(item, UpdateItem) and item.table_name == self._task_table:
-                delivery.commits.append(partial(self._commit_task, item))
+                delivery.commits.append(_TaskWrite(self, item))
                 return
             delivery.register()
         self._items_queue.put((item, delivery))
@@ -207,6 +240,7 @@ class ItemBuffer(threading.Thread):
 
     def _flush_batch(self) -> None:
         groups: dict[tuple, list[tuple[Item, Delivery | None]]] = {}
+        default_route = tuple(map(id, self._pipelines))
         requests = []
         callbacks = []
         for _ in range(
@@ -222,10 +256,11 @@ class ItemBuffer(threading.Thread):
                     if isinstance(item, UpdateItem)
                     else None
                 )
+                pipelines = item.pipelines
                 route = (
                     item.table_name,
                     keys,
-                    tuple(map(id, item.pipelines or self._pipelines)),
+                    tuple(map(id, pipelines)) if pipelines else default_route,
                 )
                 groups.setdefault(route, []).append((item, delivery))
             elif callable(item):
@@ -273,9 +308,102 @@ class ItemBuffer(threading.Thread):
                     self._legacy_failures[key] = [record]
             elif fingerprints and self.dedup:
                 self.dedup.add(fingerprints, skip_check=True)
+            self._finish_group(group, success=success)
+
+    def _task_candidate(self, owner: Delivery) -> _ReadyTask | None:
+        write = owner._single_write
+        lease = owner._finish
+        if (
+            not isinstance(write, _TaskWrite)
+            or write.buffer is not self
+            or type(write.item) is not UpdateItem
+            or write.item.table_name != self._task_table
+            or not isinstance(lease, _Lease)
+            or "__feapder_export_retry__" in lease.raw
+            or _scope.current().EXPORT_DATA_MAX_RETRY_TIMES <= 0
+        ):
+            return None
+        item = write.item
+        pipelines = [
+            p for p in item.pipelines or self._pipelines if isinstance(p, MysqlPipeline)
+        ]
+        if not pipelines:
+            pipelines = [self.mysql_pipeline]
+        if len(pipelines) != 1 or type(pipelines[0]) is not MysqlPipeline:
+            return None
+        data = item.to_dict
+        if not isinstance(data.get("id"), (int, str)):
+            return None
+        return _ReadyTask(owner, lease, item, pipelines[0], data)
+
+    def _finish_group(
+        self, group: list[tuple[Item, Delivery | None]], *, success: bool
+    ) -> None:
+        if (
+            not success
+            or not self._task_table
+            or len(group) == 1
+            or current_delivery() is not None
+        ):
             for _, owner in group:
                 if owner:
                     owner.complete(success=success)
+            return
+        # 只有使未完成计数归零的线程可以安排提交。回调或特殊作用域是顺序边界。
+        pending: list[_ReadyTask] = []
+        for _, owner in group:
+            if owner is None or not owner._arrive(success=True):
+                continue
+            task = self._task_candidate(owner)
+            if task is None:
+                self._flush_tasks(pending)
+                pending.clear()
+                owner._finish(owner)
+            else:
+                pending.append(task)
+        self._flush_tasks(pending)
+
+    def _flush_tasks(self, tasks: list[_ReadyTask]) -> None:
+        if not tasks:
+            return
+        ids = {str(t.data["id"]) for t in tasks}
+        if len(ids) != len(tasks):
+            for task in tasks:
+                task.lease(task.owner)
+            return
+        for _, rows in groupby(tasks, key=lambda t: t.route):
+            batch = list(rows)
+            for i in range(0, len(batch), 1000):
+                self._write_tasks(batch[i : i + 1000])
+
+    def _write_tasks(self, tasks: list[_ReadyTask]) -> None:
+        if len(tasks) == 1:
+            tasks[0].lease(tasks[0].owner)
+            return
+        queue = tasks[0].lease.queue
+        active = queue._check_leases([task.lease for task in tasks])
+        current = [t for t, valid in zip(tasks, active) if valid == 1]
+        if not current:
+            return
+        first = current[0]
+        success = False
+        try:
+            success = self.__export_to_db(
+                first.item.table_name,
+                [t.data for t in current],
+                is_update=True,
+                update_keys=first.item.update_key,
+                used_pipelines=(first.pipeline,),
+            )
+        finally:
+            if success:
+                # 最终删除仍由 RequestBuffer 的 Lua 脚本逐成员校验，避免误删新轮次。
+                queue._acks.extend((t.lease.raw, t.lease.score) for t in current)
+            else:
+                self._report_failure()
+                for task in current:
+                    task.owner.failed = True
+                    task.lease(task.owner)
 
     def _report_failure(self) -> None:
         self.export_falied_times += 1
@@ -364,23 +492,21 @@ class ItemBuffer(threading.Thread):
         is_exists = dedup.get(items_fingerprints)
         is_exists = is_exists if isinstance(is_exists, list) else [is_exists]
 
+        items_count = len(items)
+        if not items_count == len(items_fingerprints) == len(is_exists):
+            raise ValueError("去重结果、指纹与待入库数据数量不一致")
+
         dedup_items = []
         dedup_items_fingerprints = []
-        items_count = dedup_items_count = dup_items_count = 0
-
-        while is_exists:
-            item = items.pop(0)
-            items_fingerprint = items_fingerprints.pop(0)
-            is_exist = is_exists.pop(0)
-
-            items_count += 1
-
-            if not is_exist:
+        for item, fingerprint, exists in zip(items, items_fingerprints, is_exists):
+            if not exists:
                 dedup_items.append(item)
-                dedup_items_fingerprints.append(items_fingerprint)
-                dedup_items_count += 1
-            else:
-                dup_items_count += 1
+                dedup_items_fingerprints.append(fingerprint)
+
+        items.clear()
+        items_fingerprints.clear()
+        dedup_items_count = len(dedup_items)
+        dup_items_count = items_count - dedup_items_count
 
         log.info(
             "待入库数据 %s 条， 重复 %s 条，实际待入库数据 %s 条",

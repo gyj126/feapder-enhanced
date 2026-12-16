@@ -438,6 +438,9 @@ def test_all_slots_skipped_fires_done_immediately():
     pipe_ops = []
 
     class FakePipe:
+        def hset(self, key, *, mapping):
+            pipe_ops.extend(("hset", key, k, v) for k, v in mapping.items())
+
         def __getattr__(self, name):
             return lambda *args: pipe_ops.append((name, *args))
 

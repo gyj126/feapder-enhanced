@@ -240,3 +240,22 @@ def test_read_during_replay_cannot_replace_acknowledgement():
     handler._request_buffer.get_requests_count.return_value = 0
     handler.reput_failed_requests_to_requests()
     handler._redisdb.zrem.assert_called_once_with("demo", [first])
+
+
+def test_batch_error_rolls_back_without_implicit_replay():
+    db = MysqlDB.__new__(MysqlDB)
+    conn, cursor = Mock(), Mock()
+    db.get_connection = Mock(return_value=(conn, cursor))
+    events = []
+    conn.begin.side_effect = lambda: events.append("begin")
+    conn.rollback.side_effect = lambda: events.append("rollback")
+
+    def reject(sql, rows):
+        events.append("write")
+        raise RuntimeError("bad row")
+
+    cursor.executemany.side_effect = reject
+    assert db.add_batch("INSERT INTO jobs VALUES (%s)", [[1], [2]]) is None
+    assert events == ["begin", "write", "rollback"]
+    conn.commit.assert_not_called()
+    conn.close.assert_called_once()

@@ -33,8 +33,8 @@ class DummyPipe:
         self.operations.append(("delete", key))
         return self
 
-    def hset(self, key, field, value):
-        self.operations.append(("hset", key, field, value))
+    def hset(self, key, *, mapping):
+        self.operations.extend(("hset", key, k, v) for k, v in mapping.items())
         return self
 
     def expire(self, key, ttl):
