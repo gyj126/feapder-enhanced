@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 from urllib.parse import unquote, urlparse
 
+from redis.cluster import RedisCluster
 from redis.exceptions import NoScriptError
 
 import feapder.utils.tools as tools
@@ -36,6 +37,8 @@ from feapder.utils.perfect_dict import PerfectDict
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from typing import Union
+
+    from redis.typing import FieldT
 
     from feapder.core.base_parser import TaskParser
     from feapder.network.response import Response
@@ -455,9 +458,21 @@ class FileSpider(TaskSpider):
         with client.lock(
             progress + ":publish", timeout=60, blocking_timeout=15
         ) as lock:
-            if not lock.owned():
-                raise RuntimeError("文件发布锁已过期")
-            if client.hget(progress, "run_id") == request.run_id:
+            if isinstance(client, RedisCluster):
+                # 旧 key 可能不在同一槽，保留原有检查方式。
+                if not lock.owned():
+                    raise RuntimeError("文件发布锁已过期")
+                run_id = client.hget(progress, "run_id")
+            else:
+                # 同一时刻检查发布令牌与派发轮次，锁失效时禁止替换。
+                script = """
+                if redis.call('get', KEYS[1]) ~= ARGV[1] then return -1 end
+                return redis.call('hget', KEYS[2], 'run_id')
+                """
+                run_id = client.eval(script, 2, lock.name, progress, lock.local.token)
+                if run_id == -1:
+                    raise RuntimeError("文件发布锁已过期")
+            if run_id == request.run_id:
                 os.replace(staged, target)
 
     def validate(self, request: Request, response: Response | None) -> bool | None:
@@ -631,8 +646,9 @@ return {0, total, success, fail, skipped, dup}
             (status, total, success, fail, skipped, dup)。status 为 -1 表示 key
             不存在或 run_id 不匹配（过期回调），0 表示未完成，1 表示首次完成。
         """
+        client = self._redisdb._redis
         try:
-            result = self._redisdb._redis.evalsha(
+            result = client.evalsha(
                 self._lua_record_and_check_sha,
                 2,
                 progress_key,
@@ -643,10 +659,10 @@ return {0, total, success, fail, skipped, dup}
                 run_id,
             )
         except NoScriptError:
-            self._lua_record_and_check_sha = self._redisdb._redis.script_load(
+            self._lua_record_and_check_sha = client.script_load(
                 self._LUA_RECORD_AND_CHECK
             )
-            result = self._redisdb._redis.evalsha(
+            result = client.evalsha(
                 self._lua_record_and_check_sha,
                 2,
                 progress_key,
@@ -914,11 +930,12 @@ return {0, total, success, fail, skipped, dup}
             redis_key=self._redis_key, task_id=task_id
         )
 
-        pipe = self._redisdb._redis.pipeline()
+        client = self._redisdb._redis
+        pipe = client.pipeline()
         pipe.delete(progress_key)
         pipe.delete(result_key)
         pipe.delete(dup_key)
-        progress_fields = {
+        progress_fields: dict[FieldT, str | int] = {
             "total": plan.total,
             "success": plan.cached_count,
             "fail": 0,
@@ -926,19 +943,17 @@ return {0, total, success, fail, skipped, dup}
             "dup": plan.dup_count,
             "run_id": plan.run_id,
         }
-        for field_name, value in progress_fields.items():
-            pipe.hset(progress_key, field_name, value)
+        pipe.hset(progress_key, mapping=progress_fields)
         pipe.expire(progress_key, 86400)
-        for field_name, value in plan.result_mapping.items():
-            pipe.hset(result_key, field_name, value)
+        if plan.result_mapping:
+            pipe.hset(result_key, mapping={**plan.result_mapping})
         pipe.expire(result_key, 86400)
         if plan.dup_to_source:
-            for dup_idx, src_idx in plan.dup_to_source.items():
-                pipe.hset(dup_key, str(dup_idx), str(src_idx))
+            pipe.hset(
+                dup_key, mapping={str(k): str(v) for k, v in plan.dup_to_source.items()}
+            )
             pipe.expire(dup_key, 86400)
-        with self._redisdb._redis.lock(
-            progress_key + ":publish", timeout=60, blocking_timeout=15
-        ):
+        with client.lock(progress_key + ":publish", timeout=60, blocking_timeout=15):
             pipe.execute()
 
     def _finish_without_download(self, task: PerfectDict, plan: _SlotPlan) -> None:
@@ -1011,6 +1026,8 @@ return {0, total, success, fail, skipped, dup}
     ) -> Iterator[_TaskOutput]:
         status, total, success, fail, skipped, dup = counts
         if current_delivery():
+            if status == 0 and success + fail + skipped + dup < total:
+                return
             # 记录最后一个槽位与提交收尾请求之间崩溃，原槽位重放仍可继续。
             progress = _scope.current().TAB_FILE_PROGRESS.format(
                 redis_key=self._redis_key, task_id=request.task_id

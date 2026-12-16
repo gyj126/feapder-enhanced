@@ -248,3 +248,27 @@ def test_finalization_replays_after_pipeline_failure(redis_db, monkeypatch):
         assert redis_db.zget_count(REDIS_KEY + ":z_requests") == 2 - attempt
     assert len(spider.done_calls) == 2
     assert pipeline.save_items.call_count == 2
+
+
+def test_lost_publish_token_cannot_replace_file(redis_db, tmp_path, monkeypatch):
+    from redis.exceptions import LockNotOwnedError
+
+    spider = FlowSpider(redis_db, [])
+    init_progress(redis_db, 1)
+    path = tmp_path / "file"
+    path.write_bytes(b"current")
+    request = Request(task_id=1, index=0, run_id="rid", file_path=str(path))
+    client = redis_db.get_redis_obj()
+    evaluate = client.eval
+
+    def after_takeover(script, numkeys, *keys_and_args):
+        if numkeys == 2 and keys_and_args[0] == PROGRESS_KEY + ":publish":
+            client.set(keys_and_args[0], "next-owner", ex=60)
+        return evaluate(script, numkeys, *keys_and_args)
+
+    monkeypatch.setattr(client, "eval", after_takeover)
+    with pytest.raises((LockNotOwnedError, RuntimeError)):
+        FileSpider.process_file(spider, request, FakeResponse())
+    assert client.get(PROGRESS_KEY + ":publish") == "next-owner"
+    assert path.read_bytes() == b"current"
+    assert list(tmp_path.iterdir()) == [path]
