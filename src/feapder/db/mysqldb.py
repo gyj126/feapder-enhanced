@@ -438,6 +438,9 @@ class MysqlDB:
         try:
             conn, cursor = self.get_connection()
             if batch is not None:
+                # 多行写入中途出错时，禁止 DBUtils 换连接重放并等待原连接已持有的行锁。
+                if len(batch) > 1:
+                    conn.begin()
                 affected = cursor.executemany(sql, batch)
             elif params is not None:
                 affected = cursor.execute(sql, params)

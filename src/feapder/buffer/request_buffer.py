@@ -11,8 +11,7 @@ from __future__ import annotations
 import collections
 import threading
 from collections.abc import Callable
-from functools import partial
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, NamedTuple
 
 from redis.exceptions import RedisError
 
@@ -29,6 +28,32 @@ if TYPE_CHECKING:
     from feapder.network.request import Request
 
 MAX_URL_COUNT = 1000  # 缓存中最大request数
+
+
+_MATCH_LEASES = """
+local members={}
+for i=1,#ARGV,2 do members[#members+1]=ARGV[i] end
+local scores=redis.pcall('zmscore',KEYS[1],unpack(members))
+local active={}
+for i,member in ipairs(members) do
+    local score=scores[i]
+    if scores.err then
+        score=redis.call('zscore',KEYS[1],member)
+    end
+    active[i]=tonumber(score)==tonumber(ARGV[2*i]) and 1 or 0
+end
+"""
+
+
+class _Lease(NamedTuple):
+    """原始成员和精确的领取分数必须配对使用。"""
+
+    queue: RequestBuffer
+    raw: str
+    score: float
+
+    def __call__(self, owner: Delivery) -> None:
+        self.queue._settle(self.raw, self.score, owner)
 
 
 class AirSpiderRequestBuffer:
@@ -190,7 +215,22 @@ class RequestBuffer(AirSpiderRequestBuffer, threading.Thread):
 
     def delivery(self, raw: str, lease: float | None) -> Delivery:
         """绑定原始任务及领取分数，重试时不改变业务请求字段。"""
-        return Delivery(partial(self._settle, raw, lease))
+        if lease is None:
+            return Delivery(lambda owner: self._settle(raw, None, owner))
+        return Delivery(_Lease(self, raw, lease))
+
+    def _check_leases(self, leases: list[_Lease]) -> list[int]:
+        """一次往返核对成员，旧 Redis 在脚本内逐个查分数。"""
+        script = _MATCH_LEASES + "return active"
+        result = self._db.get_redis_obj().eval(
+            script,
+            1,
+            self._table_request,
+            *(arg for lease in leases for arg in (lease.raw, lease.score)),
+        )
+        if not isinstance(result, list) or len(result) != len(leases):
+            raise RuntimeError("领取凭据校验结果不完整")
+        return result
 
     def _settle(self, raw: str, lease: float | None, delivery: Delivery) -> None:
         needs_check = delivery.failed or delivery.commits or delivery.callbacks
@@ -232,22 +272,18 @@ class RequestBuffer(AirSpiderRequestBuffer, threading.Thread):
         )
 
     def _acknowledge(self) -> None:
-        script = """
-        local members={}
-        for i=1,#ARGV,2 do members[#members+1]=ARGV[i] end
-        local scores=redis.pcall('zmscore',KEYS[1],unpack(members))
+        script = (
+            _MATCH_LEASES
+            + """
         local done={}
         for i,member in ipairs(members) do
-            local score=scores[i]
-            if scores.err then
-                score=redis.call('zscore',KEYS[1],member)
-            end
-            if tonumber(score)==tonumber(ARGV[2*i]) then
+            if active[i]==1 then
                 done[#done+1]=member
             end
         end
         if #done>0 then redis.call('zrem',KEYS[1],unpack(done)) end
         """
+        )
         while self._acks:
             batch = [
                 self._acks.popleft() for _ in range(min(MAX_URL_COUNT, len(self._acks)))

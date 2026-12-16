@@ -8,6 +8,10 @@ from contextvars import ContextVar
 from threading import Lock
 
 
+def _default_scope() -> AbstractContextManager[bool]:
+    return nullcontext(True)
+
+
 class Delivery:
     """每次领取独享一个计数器，解析结束和所有异步写入都完成后才能确认。"""
 
@@ -17,9 +21,7 @@ class Delivery:
         self._pending = 1
         self._finish = finish
         self.failed = False
-        self.commit_scope: Callable[[], AbstractContextManager[bool]] = lambda: (
-            nullcontext(True)
-        )
+        self.commit_scope: Callable[[], AbstractContextManager[bool]] = _default_scope
         self.commits: list[Callable[[], bool]] = []
         self.after_commit: list[Callable[[], object]] = []
         self.callbacks: list[Callable[[], object]] = []
@@ -31,16 +33,30 @@ class Delivery:
 
     def complete(self, *, success: bool = True) -> None:
         """记录写入结果，最后一个完成者在锁外安排确认。"""
+        if self._arrive(success=success):
+            token = _current.set(None)
+            try:
+                self._finish(self)
+            finally:
+                _current.reset(token)
+
+    def _arrive(self, *, success: bool) -> bool:
         with self._lock:
             self.failed |= not success
             self._pending -= 1
-            if self._pending:
-                return
-        token = _current.set(None)
-        try:
-            self._finish(self)
-        finally:
-            _current.reset(token)
+            return self._pending == 0
+
+    @property
+    def _single_write(self) -> Callable[[], bool] | None:
+        if (
+            self.failed
+            or self.commit_scope is not _default_scope
+            or self.callbacks
+            or self.after_commit
+            or len(self.commits) != 1
+        ):
+            return None
+        return self.commits[0]
 
     def commit(self) -> None:
         """先提交依赖数据的任务状态，再执行清理。失去所属轮次时跳过副作用。"""
