@@ -164,6 +164,8 @@ def parse(self, request, response):
 
 TaskSpider 和 BatchSpider 会反复查询待做与处理中任务。建议给 MySQL 任务表添加 `KEY idx_state (state)`。若还按业务字段筛选，可结合实际查询计划建立以 `state` 开头的复合索引。
 
+`RedisLock` 只续期或释放自己取得的锁。锁过期后，旧持有者退出不会删除新锁。失去锁不会中断正在运行的业务代码，涉及外部写入时仍需保证幂等。
+
 ## 参与贡献
 
 遇到问题时，欢迎[提交可复现的例子](https://github.com/gyj126/feapder-enhanced/issues/new/choose)，附上 Python 版本、框架版本、预期行为和已脱敏的错误信息。开发与测试流程见[贡献指南](https://github.com/gyj126/feapder-enhanced/blob/master/CONTRIBUTING.md)。
