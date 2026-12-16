@@ -281,6 +281,7 @@ def test_task_queries_use_condition_order_and_limit():
         _task_condition_prefix_and=" and type = 1", _task_order_by=" order by id"
     )
     spider._mysqldb.find.return_value = [(1, "a"), (2, "b")]
+    spider._mysqldb.update.return_value = 2
 
     assert spider.get_todo_task_from_mysql() == [(1, "a"), (2, "b")]
     spider.get_doing_task_from_mysql()
@@ -292,7 +293,7 @@ def test_task_queries_use_condition_order_and_limit():
     )
     assert doing_sql == todo_sql.replace("state = 0", "state = 2")
     assert [c.args[0] for c in spider._mysqldb.update.call_args_list] == [
-        "update task set state = 2 where id in (1, 2)",
+        "update task set state = 2 where id in (1, 2) and state = 0",
         "update task set state = 0 where state = 2 and type = 1",
     ]
 

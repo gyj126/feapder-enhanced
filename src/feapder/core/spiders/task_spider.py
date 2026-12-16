@@ -34,6 +34,18 @@ if TYPE_CHECKING:
 CONSOLE_PIPELINE_PATH = "feapder.pipelines.console_pipeline.ConsolePipeline"
 
 
+class _InvalidTaskBatchError(ValueError):
+    """整批输入都无法派发，需要修正任务或解析配置。"""
+
+
+class _RedisSeeds(list[dict]):
+    """保留原始成员与行号的对应关系，派发失败的行不参与批量确认。"""
+
+    def __init__(self, raw: list[str]) -> None:
+        super().__init__(parse_record(value) for value in raw)
+        self.pending = dict(enumerate(raw))
+
+
 class TaskSpider(TaskParser, Scheduler):  # ty: ignore[incompatible-property-override] BaseParser.name 是公开的 parser 名，有意覆盖 Thread.name
     """任务爬虫，从 mysql 任务表或 redis 种子表取任务并下发。"""
 
@@ -185,12 +197,9 @@ class TaskSpider(TaskParser, Scheduler):  # ty: ignore[incompatible-property-ove
         任务均已做完、没有其他存活的爬虫且相关联的爬虫已结束时退出循环；常驻
         爬虫则一直等待新任务。
         """
-        if not self._parsers:  # 不是多模版模式， 将自己注入到parsers，自己为模版
-            self._is_more_parsers = False
+        if not self._parsers:
             self._parsers.append(self)
-
-        elif len(self._parsers) <= 1:
-            self._is_more_parsers = False
+        self._is_more_parsers = len(self._parsers) > 1
 
         # 添加任务
         for parser in self._parsers:
@@ -214,6 +223,10 @@ class TaskSpider(TaskParser, Scheduler):  # ty: ignore[incompatible-property-ove
                             break
                         continue
 
+            except _InvalidTaskBatchError:
+                if not self._keep_alive:
+                    raise
+                log.exception("本批任务无法派发，保留原任务等待修正")
             except Exception as e:
                 log.exception(e)
 
@@ -349,15 +362,19 @@ class TaskSpider(TaskParser, Scheduler):  # ty: ignore[incompatible-property-ove
             解析后的种子字典。
         """
         raw = self._redisdb.zget(self._task_table, count=self._task_limit, is_pop=False)
-        tasks = [parse_record(value) for value in raw]
-        if raw:
-            delivery = current_delivery()
-            if delivery:
-                delivery.after_commit.append(
-                    lambda: self._redisdb.zrem(self._task_table, raw)
-                )
-            else:
-                self._redisdb.zrem(self._task_table, raw)
+        tasks = _RedisSeeds(raw)
+        if not raw:
+            return []
+        delivery = current_delivery()
+        if not delivery:
+            self._redisdb.zrem(self._task_table, raw)
+            return list(tasks)
+
+        def acknowledge() -> None:
+            if tasks.pending:
+                self._redisdb.zrem(self._task_table, list(tasks.pending.values()))
+
+        delivery.after_commit.append(acknowledge)
         return tasks
 
     def get_todo_task_from_mysql(self) -> list[tuple]:
@@ -365,6 +382,9 @@ class TaskSpider(TaskParser, Scheduler):  # ty: ignore[incompatible-property-ove
 
         Returns:
             任务行，字段顺序与 task_keys 一致。
+
+        Raises:
+            RuntimeError: 领取失败或实际领取数量与查询不符。
         """
         # TODO 分批取数据 每批最大取 1000000个，防止内存占用过大
         # 查询任务
@@ -376,18 +396,7 @@ class TaskSpider(TaskParser, Scheduler):  # ty: ignore[incompatible-property-ove
         )
         tasks = self._mysql().find(sql)
 
-        if tasks:
-            # 更新任务状态
-            for i in range(0, len(tasks), 10000):  # 10000 一批量更新
-                task_ids = str(
-                    tuple([task[0] for task in tasks[i : i + 10000]])
-                ).replace(",)", ")")
-                sql = (
-                    f"update {self._task_table} set {self._task_state} = 2 where id in "
-                    f"{task_ids}"
-                )
-                self._mysql().update(sql)
-
+        self._claim_tasks(tasks, self._task_key_names())
         return tasks
 
     def get_doing_task_from_mysql(self) -> list[tuple]:

@@ -27,7 +27,11 @@ from feapder import _scope
 from feapder.buffer.delivery import current_delivery
 from feapder.buffer.request_buffer import RequestBuffer
 from feapder.core.parser_control import fetch, validate_response
-from feapder.core.spiders.task_spider import TaskSpider
+from feapder.core.spiders.task_spider import (
+    TaskSpider,
+    _InvalidTaskBatchError,
+    _RedisSeeds,
+)
 from feapder.dedup.file_dedup import FileDedup, MysqlFileDedup, RedisFileDedup
 from feapder.network.item import Item, UpdateItem
 from feapder.network.request import Request
@@ -685,21 +689,53 @@ return {0, total, success, fail, skipped, dup}
 
         Args:
             tasks: 从任务表取出的任务，元组（按 task_keys 顺序）或字典。
-        """
-        for task in tasks:
-            if self._is_more_parsers:
-                parser = self._match_parser(task)
-                if parser is None:
-                    continue
-                task = self._wrap_task(task)
-                self._dispatch_one_task(parser, task)
-            else:
-                task = self._wrap_task(task)
-                for parser in self._parsers:
-                    self._dispatch_one_task(parser, task)
 
-        self._request_buffer.flush()
-        self._item_buffer.flush()
+        Raises:
+            ValueError: 监控派发时一整批都因输入或配置错误而无法派发。
+        """
+        dispatched = False
+        last_error = None
+        try:
+            for index, row in enumerate(tasks):
+                task = self._wrap_task(row)
+                try:
+                    self._dispatch_file_task(row, task)
+                    dispatched = True
+                except (
+                    ValueError,
+                    TypeError,
+                    KeyError,
+                    AttributeError,
+                    RuntimeError,
+                ) as error:
+                    if current_delivery() is None:
+                        raise
+                    if isinstance(tasks, _RedisSeeds):
+                        del tasks.pending[index]
+                    if not isinstance(last_error, RuntimeError):
+                        last_error = error
+                    log.exception("文件任务 %s 无法派发，保留原任务", task.get("id"))
+        finally:
+            self._request_buffer.flush()
+            self._item_buffer.flush()
+        if dispatched or last_error is None:
+            return
+        if isinstance(last_error, RuntimeError):
+            # 运行时故障可能是暂时的，交回监控循环按检查间隔重试。
+            raise last_error
+        raise _InvalidTaskBatchError(
+            "本批文件任务均无法派发，请检查输入和配置"
+        ) from last_error
+
+    def _dispatch_file_task(self, row: tuple | dict, task: PerfectDict) -> None:
+        if self._is_more_parsers:
+            parser = self._match_parser(row)
+            if parser is None:
+                raise ValueError("未匹配到文件任务的解析器")
+            self._dispatch_one_task(parser, task)
+            return
+        for parser in self._parsers:
+            self._dispatch_one_task(parser, task)
 
     def _wrap_task(self, task: tuple | dict) -> PerfectDict:
         """将 tuple/dict 任务统一包装为 PerfectDict。"""
@@ -713,7 +749,9 @@ return {0, total, success, fail, skipped, dup}
     def _match_parser(self, task: tuple | dict) -> TaskParser | None:
         """多模板模式下根据 task 中的 parser_name 匹配对应的 parser。"""
         for parser in self._parsers:
-            if parser.name in task:
+            if parser.name in task or (
+                isinstance(task, dict) and task.get("parser_name") == parser.name
+            ):
                 return parser
         return None
 
@@ -721,14 +759,10 @@ return {0, total, success, fail, skipped, dup}
         """处理单个任务：物化 start_requests 产出 → 富化槽位请求 → 写 Redis → 下发。
 
         Raises:
-            Exception: start_requests 返回值不可迭代。
+            TypeError: start_requests 返回值不可迭代。
             ValueError: 去重键解析失败，或启用 file_dedup 时接口模式槽位未提供去重键。
         """
-        outputs = self._collect_start_requests(parser, task)
-        if outputs is None:
-            return
-
-        slot_requests, non_slot_items = outputs
+        slot_requests, non_slot_items = self._collect_start_requests(parser, task)
         if not slot_requests:
             log.warning("任务%s start_requests未产出任何文件请求", task.id)
             self._fire_empty_task_done(task, non_slot_items)
@@ -762,23 +796,18 @@ return {0, total, success, fail, skipped, dup}
     @staticmethod
     def _collect_start_requests(
         parser: TaskParser, task: PerfectDict
-    ) -> tuple[list[Request], list[_TaskOutput]] | None:
+    ) -> tuple[list[Request], list[_TaskOutput]]:
         """调用 start_requests，把产出拆分为文件请求与其他产出。
 
         Returns:
-            (文件请求, 其他产出)；start_requests 抛出异常时记录日志并返回 None。
+            (文件请求, 其他产出)。调用与迭代时的异常都交给派发方处理。
 
         Raises:
-            Exception: start_requests 返回值不可迭代。
+            TypeError: start_requests 返回值不可迭代。
         """
-        try:
-            produced = parser.start_requests(task)
-        except Exception as e:
-            log.error("任务%s start_requests调用异常 error=%s", task.id, e)
-            return None
-
-        if produced and not isinstance(produced, Iterable):
-            raise Exception(f"{parser.name}.start_requests 返回值必须可迭代")
+        produced = parser.start_requests(task)
+        if produced is not None and not isinstance(produced, Iterable):
+            raise TypeError(f"{parser.name}.start_requests 返回值必须可迭代")
 
         slot_requests = []
         non_slot_items = []

@@ -437,6 +437,9 @@ class BatchSpider(BatchParser, Scheduler):  # ty: ignore[incompatible-property-o
 
         Returns:
             任务行，字段顺序与 task_keys 一致。
+
+        Raises:
+            RuntimeError: 领取失败或实际领取数量与查询不符。
         """
         # TODO 分批取数据 每批最大取 1000000个，防止内存占用过大
         # 查询任务
@@ -448,18 +451,7 @@ class BatchSpider(BatchParser, Scheduler):  # ty: ignore[incompatible-property-o
         )
         tasks = self._mysqldb.find(sql)
 
-        if tasks:
-            # 更新任务状态
-            for i in range(0, len(tasks), 10000):  # 10000 一批量更新
-                task_ids = str(
-                    tuple([task[0] for task in tasks[i : i + 10000]])
-                ).replace(",)", ")")
-                sql = (
-                    f"update {self._task_table} set {self._task_state} = 2 where id in "
-                    f"{task_ids}"
-                )
-                self._mysqldb.update(sql)
-
+        self._claim_tasks(tasks, self._task_keys)
         return tasks
 
     def get_doing_task_from_mysql(self) -> list[tuple]:

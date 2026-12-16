@@ -57,6 +57,22 @@ def test_get_todo_task_marks_selected_tasks_doing(task_table, make_spider, mysql
     assert states(mysql_db) == {1: 0, 2: 2, 3: 0, 4: 2, 5: 1}
 
 
+def test_stale_claim_cannot_reopen_finished_task(
+    task_table, make_spider, mysql_db, monkeypatch
+):
+    spider = make_spider(task_condition="category = 'x'")
+    update = spider._mysqldb.update
+
+    def finish_before_claim(sql):
+        mysql_db.update(f"UPDATE {task_table} SET state = 1 WHERE id = 1")
+        return update(sql)
+
+    monkeypatch.setattr(spider._mysqldb, "update", finish_before_claim)
+    with pytest.raises(RuntimeError, match="领取"):
+        spider.get_todo_task_from_mysql()
+    assert states(mysql_db)[1] == 1
+
+
 def test_lost_task_queries(task_table, make_spider, mysql_db):
     spider = make_spider(task_condition="category = 'x'")
     spider.get_todo_task_from_mysql()

@@ -338,11 +338,20 @@ def test_mysql_queries_use_condition_order_and_limit():
 def test_get_todo_task_marks_tasks_doing():
     spider = make_spider()
     spider._mysqldb.find.return_value = [(1, "a")]
+    spider._mysqldb.update.return_value = 1
 
     assert spider.get_todo_task_from_mysql() == [(1, "a")]
     spider._mysqldb.update.assert_called_once_with(
-        "update task set state = 2 where id in (1)"
+        "update task set state = 2 where id in (1) and state = 0"
     )
+
+
+def test_claim_uses_id_even_when_it_is_not_the_first_column():
+    spider = make_spider(_task_keys=["url", "id"])
+    spider._mysqldb.find.return_value = [("path", 7)]
+    spider._mysqldb.update.return_value = 1
+    assert spider.get_todo_task_from_mysql() == [("path", 7)]
+    assert "where id in (7) and state = 0" in spider._mysqldb.update.call_args.args[0]
 
 
 def test_get_todo_task_skips_update_without_tasks():
