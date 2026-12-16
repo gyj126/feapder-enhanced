@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from pymongo.errors import BulkWriteError, PyMongoError
+
 from feapder.db.mongodb import MongoDB
 from feapder.pipelines import BasePipeline
 from feapder.utils.log import log
@@ -51,7 +53,11 @@ class MongoPipeline(BasePipeline):
                 datas_size - add_count,
             )
             return True
-        except Exception as e:
+        except BulkWriteError:
+            # 驱动的异常详情可能包含完整文档。
+            log.error("MongoDB 批量写入未确认，集合 %s", table)
+            return False
+        except (PyMongoError, OSError, RuntimeError, TypeError, ValueError) as e:
             log.exception(e)
             return False
 
@@ -73,11 +79,13 @@ class MongoPipeline(BasePipeline):
             是否更新成功。若为 False，不会将本批数据入到去重库，以便再次入库。
         """
         try:
-            add_count = self.to_db.add_batch(
-                coll_name=table,
-                datas=items,
-                update_columns=update_keys or list(items[0].keys()),
-            )
+            add_count = 0
+            for batch in self._update_batches(items, update_keys):
+                add_count += self.to_db.add_batch(
+                    coll_name=table,
+                    datas=batch,
+                    update_columns=update_keys or list(batch[0]),
+                )
             datas_size = len(items)
             update_count = datas_size - add_count
             msg = (
@@ -89,6 +97,9 @@ class MongoPipeline(BasePipeline):
             log.info(msg)
 
             return True
-        except Exception as e:
+        except BulkWriteError:
+            log.error("MongoDB 批量更新未确认，集合 %s", table)
+            return False
+        except (PyMongoError, OSError, RuntimeError, TypeError, ValueError) as e:
             log.exception(e)
             return False

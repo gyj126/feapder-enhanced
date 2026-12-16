@@ -9,6 +9,8 @@ Created on 2021/3/17 10:57 下午
 from __future__ import annotations
 
 import abc
+from collections.abc import Iterator
+from itertools import groupby
 from typing import Any
 
 
@@ -18,6 +20,19 @@ class BasePipeline(metaclass=abc.ABCMeta):
     pipeline 是单线程的，用于批量保存数据，不建议在这里写网络请求代码，
     如下载图片等。
     """
+
+    @staticmethod
+    def _update_batches(
+        items: list[dict[str, Any]], update_keys: list[str] | tuple[str, ...] | None
+    ) -> Iterator[list[dict[str, Any]]]:
+        """默认按每行已有列更新，只合并相邻同列行以保留重复主键的写入顺序。"""
+        if not items:
+            return
+        if update_keys:
+            yield items
+            return
+        for _, rows in groupby(items, key=frozenset):
+            yield list(rows)
 
     @abc.abstractmethod
     def save_items(self, table: str, items: list[dict[str, Any]]) -> bool:

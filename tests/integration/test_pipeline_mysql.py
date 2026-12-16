@@ -61,3 +61,17 @@ def test_update_items_with_empty_update_keys_updates_all_columns(mysql_db, table
     )
 
     assert rows(mysql_db) == [(1, "new", 20)]
+
+
+def test_mixed_updates_preserve_unspecified_columns_and_order(mysql_db, table):
+    pipeline = MysqlPipeline()
+    assert pipeline.save_items(table, [{"id": 1, "title": "None", "price": 10}])
+    assert pipeline.update_items(
+        table,
+        [
+            {"id": 1, "title": "a"},
+            {"id": 1, "title": "b", "price": 20},
+            {"id": 1, "title": "c"},
+        ],
+    )
+    assert rows(mysql_db) == [(1, "c", 20)]

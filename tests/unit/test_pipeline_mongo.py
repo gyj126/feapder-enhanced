@@ -2,6 +2,7 @@ from unittest.mock import Mock
 
 import mongomock
 import pytest
+from pymongo.errors import BulkWriteError
 
 import feapder.db.mongodb as mongodb_module
 import feapder.setting as setting
@@ -46,6 +47,24 @@ def test_save_items_ignores_duplicates(client):
         {"_id": 1, "t": "a"},
         {"_id": 2, "t": "c"},
     ]
+
+
+@pytest.mark.parametrize(
+    ("method", "details"),
+    [
+        ("save_items", {"writeErrors": [{"code": 11000}, {"code": 121}]}),
+        ("update_items", {"writeErrors": [{"code": 121}]}),
+        ("save_items", {"writeConcernErrors": [{"code": 64}]}),
+        ("save_items", {}),
+    ],
+)
+def test_bulk_errors_do_not_confirm_failed_writes(client, monkeypatch, method, details):
+    pipeline = MongoPipeline()
+    collection = Mock()
+    collection.insert_many.side_effect = BulkWriteError(details)
+    monkeypatch.setattr(pipeline.to_db, "get_collection", lambda _: collection)
+    assert not getattr(pipeline, method)("goods", [{"id": 1}, {"id": 2}])
+    collection.update_one.assert_not_called()
 
 
 def test_update_items_inserts_new_documents(client):

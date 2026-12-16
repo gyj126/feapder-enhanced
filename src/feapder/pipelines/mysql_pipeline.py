@@ -79,18 +79,22 @@ class MysqlPipeline(BasePipeline):
         """
         if not items:
             return True
-        sql, datas = tools.make_batch_sql(
-            table, items, update_columns=update_keys or list(items[0].keys())
-        )
         # ON DUPLICATE KEY UPDATE 的影响行数：新增计 1、更新计 2、未变化计 0，
         # 无法换算成条数
-        affected = self.to_db.add_batch(sql, datas)
-        if affected is not None:
-            msg = (
-                f"共更新 {len(datas)} 条数据到 {table}，MySQL affected_rows={affected}"
+        affected = 0
+        for batch in self._update_batches(items, update_keys):
+            sql, datas = tools.make_batch_sql(
+                table, batch, update_columns=update_keys or list(batch[0])
             )
-            if update_keys:
-                msg += f" 更新字段为 {update_keys}"
-            log.info(msg)
-
-        return affected is not None
+            count = self.to_db.add_batch(sql, datas)
+            if count is None:
+                return False
+            affected += count
+        log.info(
+            "共更新 %s 条数据到 %s，MySQL affected_rows=%s%s",
+            len(items),
+            table,
+            affected,
+            f" 更新字段为 {update_keys}" if update_keys else "",
+        )
+        return True
