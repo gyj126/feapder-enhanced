@@ -43,9 +43,12 @@ class GuestUser:
         self.user_id = kwargs.get("user_id") or get_md5(user_agent, proxies, cookies)
 
     def __str__(self) -> str:
-        """返回类名加属性 JSON 的描述。"""
+        """日志只显示用户标识，登录名兼作标识时仅显示摘要。"""
+        user_id = self.user_id
+        if user_id == getattr(self, "username", None):
+            user_id = get_md5(user_id)[:12]
         return f"<{self.__class__.__name__}>: " + json.dumps(
-            self.to_dict(), indent=4, ensure_ascii=False
+            {"user_id": user_id}, ensure_ascii=False
         )
 
     def __repr__(self) -> str:
@@ -262,7 +265,7 @@ class GoldUser(NormalUser):
     def is_overwork(self) -> bool:
         """判断当天使用次数是否超过上限。"""
         if self.use_times > self.max_use_times:
-            log.info("账号 %s 请求次数超限制", self.username)
+            log.info("账号 %s 请求次数超限制", self)
             return True
 
         return False
@@ -272,7 +275,7 @@ class GoldUser(NormalUser):
         if datetime.now().hour in list(range(*self.work_time)):
             return True
 
-        log.info("账号 %s 不再工作时间内", self.username)
+        log.info("账号 %s 不在工作时间内", self)
         return False
 
 
