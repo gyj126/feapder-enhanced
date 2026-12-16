@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>feapder · 性能实测</title>
+<style>
+*{box-sizing:border-box}body{background:#f6f7f6;color:#162e35;font:16px/1.72 system-ui,-apple-system,"PingFang SC",sans-serif;margin:0}
+main{max-width:1200px;margin:auto;padding:36px 32px 100px}header{border-top:5px solid #163944;padding-top:18px}
+small{color:#247064;letter-spacing:.12em;font-weight:650}h1{font-size:clamp(26px,4vw,42px);letter-spacing:-.03em;margin:14px 0}
+h2{font-size:23px;margin:38px 0 12px}p{max-width:930px;color:#304850;margin:10px 0 16px}
+header p:first-of-type{font-size:19px;font-weight:540}section,.scroll{background:white;border:1px solid #d7e2df;border-radius:10px;margin:18px 0}
+section{padding:16px 22px}section h2{margin:0 0 12px}section .scroll{border:none;margin:6px 0}
+.scroll{overflow:auto;max-height:72vh}table{border-spacing:0;min-width:100%;font:14px/1.65 ui-monospace,"PingFang SC",monospace;white-space:nowrap;text-align:right}
+td,th{padding:10px 14px;border-bottom:1px solid #e1e8e5}td:first-child,th:first-child{text-align:left;font-weight:600}
+th{position:sticky;top:0;background:#e7efec;color:#24494a}tr:hover{background:#f0f7f5}td:nth-child(6){font-weight:650}
+button,select,input{font:inherit;color:#19383f;background:white;border:1px solid #c6d6d3;border-radius:6px;padding:6px 10px;max-width:100%}label{font-size:14px;display:flex;gap:8px;align-items:center}
+button{cursor:pointer;background:#1f5757;color:white}nav,#legend{display:flex;flex-wrap:wrap;gap:14px;margin:8px 0;align-items:center}
+#legend{font-size:14px;font-weight:650}svg{display:block;max-width:100%;font-size:14px;overflow:visible}
+#caption{color:#4a656a;font-size:14px}#rows{max-height:320px}
+#comparison{display:flex;gap:10px 22px;flex-wrap:wrap;background:#f2f6f5;padding:10px 14px;margin-bottom:10px;border-radius:6px;font-size:14px;font-variant-numeric:tabular-nums}
+#comparison b{font-weight:650}svg rect:focus-visible{outline:2px solid #66918f}
+@media(max-width:650px){main{padding:16px 12px}section{padding:12px}td,th{padding:8px;font-size:12px}svg{min-width:620px}#plot{overflow:auto}}
+@media print{.scroll,#rows{max-height:none;overflow:visible}nav{display:none}table{font-size:9px}td,th{padding:4px}tr{break-inside:avoid}section{break-inside:avoid}}
+</style>
+<main>
+<header><small>FEAPDER　/　LOCAL BENCHMARK</small><!--header--></header>
+<section>
+<h2>吞吐与资源曲线</h2>
+<nav>
+<label>场景<select id="scenario"></select></label>
+<label>变量<select id="axis"><option value="threads">线程数</option><option value="delay">延迟 ms</option><option value="size">HTML KiB</option><option value="take">Redis 领取</option><option value="batch">批大小</option><option value="errors">503 比例 %</option></select></label>
+<label>指标<select id="metric"><option value="parsed_rps">核对通过的解析页/s</option><option value="rps">窗口交付条/s</option><option value="cpu_pct">进程 CPU %</option><option value="peak_rss">峰值 RSS MiB</option><option value="cpu_10k">每万条 CPU 秒</option><option value="cmd_1k">每千条 Redis 命令</option><option value="commits">Pipeline 批次</option></select></label>
+</nav><div id="legend"></div><div id="plot"></div>
+<div id="comparison" aria-live="polite"></div>
+<div id="caption">各点为通过核对的轮次中位数。悬停或轻触图表查看各版数据与通过轮数。横轴按配置等距排列，主配置为 32 线程、50 ms、50 KiB、领取 32、批大小 1000。64 线程全链路优先展示正式复测。</div>
+</section>
+<section><h2>逐项复核</h2><nav><label>筛选<input id="filter" placeholder="如 P08 或 Kafka"></label>
+<label>范围<select id="status"><option value="all">全部</option><option value="issue">有未通过轮次</option><option value="slow">新版降幅 ≥10%</option></select></label>
+<button id="clear">重置</button><span id="count"></span></nav><div class="scroll" id="rows"></div></section>
+<!--body-->
+</main>
+<script>
+const data=/*data*/
+const $=id=>document.getElementById(id)
+const versions=["1.9.3","1.9.3.3","1.9.3.4"]
+if(data.some(d=>d.stats.candidate))versions.push("candidate")
+const colors=["#4168b2","#c26920","#00836a","#912879"]
+const defaults={threads:32,delay:50,size:51200,take:32,batch:1000,errors:0}
+const fmt=x=>Number.isFinite(x)?x.toLocaleString("zh-CN",{maximumFractionDigits:2}):"—"
+const esc=s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")
+$("legend").innerHTML=versions.map((v,i)=>'<span style="color:'+colors[i]+'">● '+v+"</span>").join("")
+const scenes=data.filter(d=>["P05","P04","P03"].includes(d.case)&&d.label==="main").reverse()
+scenes.forEach(d=>$("scenario").add(new Option(d.name+" · "+d.mode,d.case+"/"+d.mode)))
+function draw(){
+ const axis=$("axis").value, metric=$("metric").value
+ const [id,mode]=$("scenario").value.split("/")
+ let p=data.filter(d=>d.case===id&&d.mode===mode&&(d.label==="main"||d.label.startsWith(axis+"-")))
+ const verified=data.find(d=>d.case===id&&d.mode===mode&&d.label==="confirm-64")
+ if(verified&&axis==="threads"&&mode==="full")p=p.filter(d=>d.label!=="threads-64").concat(verified)
+ $("comparison").textContent=""
+ const x=d=>d.label==="main"?defaults[axis]:+d.label.split("-")[1]
+ p.sort((a,b)=>x(a)-x(b))
+ const values=p.flatMap(d=>Object.values(d.stats).map(s=>s[metric])).filter(Number.isFinite)
+ if(!values.length){$("plot").textContent="该指标没有可核对的样本。";return}
+ const max=Math.max(1,...values)*1.10
+ const X=i=>p.length===1?500:90+850*i/(p.length-1),Y=v=>274-240*v/max
+ let svg='<svg viewBox="0 0 1000 330" role="img" aria-label="各版本指标对比">'
+ for(let i=0;i<=4;i++){
+  const v=max*i/4,y=Y(v)
+  svg+='<path d="M84 '+y+'H963" stroke="#dce6e4"/><text x="75" y="'+(y+5)+'" text-anchor="end" fill="#46636b">'+fmt(v)+'</text>'
+ }
+ p.forEach((d,i)=>{svg+='<text x="'+X(i)+'" y="301" text-anchor="middle">'+fmt(x(d)/(axis==="size"?1024:1))+'</text>'})
+ versions.forEach((v,j)=>{
+  let prev
+  p.forEach((d,i)=>{
+   const s=d.stats[v],a=s?.[metric]
+   if(!Number.isFinite(a)){prev=null;return}
+   const pt=X(i)+","+Y(a)
+   if(prev)svg+='<path d="M'+prev+' L'+pt+'" stroke="'+colors[j]+'" fill="none" stroke-width="2.7"/>'
+   svg+='<circle cx="'+X(i)+'" cy="'+Y(a)+'" r="5" fill="'+colors[j]+'" stroke="white"><title>'+v+' · '+d.label+' · '+fmt(a)+' · '+s.valid+' 轮</title></circle>'
+   prev=pt
+  })
+ })
+ const span=p.length===1?840:850/(p.length-1)
+ p.forEach((d,i)=>{svg+='<rect tabindex="0" data-index="'+i+'" aria-label="'+esc(d.label)+'" x="'+Math.max(80,X(i)-span/2)+'" width="'+Math.min(span,970-Math.max(80,X(i)-span/2),X(i)+span/2-Math.max(80,X(i)-span/2))+'" y="18" height="270" fill="transparent"/>'})
+ $("plot").innerHTML=svg+"</svg>"
+ function compare(d){
+  const value=fmt(x(d)/(axis==="size"?1024:1))
+  $("comparison").innerHTML="<b>"+esc($("axis").selectedOptions[0].textContent)+" · "+value+"</b>"+versions.map((v,j)=>{
+   const s=d.stats[v]
+   if(!s)return ""
+   return '<span style="color:'+colors[j]+'">'+v+'　<b>'+fmt(s[metric])+'</b>　('+s.valid+'/'+s.runs+')</span>'
+  }).join("")
+ }
+ for(const rect of $("plot").querySelectorAll("rect")){
+  rect.onmouseenter=rect.onclick=rect.onfocus=()=>compare(p[+rect.dataset.index])
+ }
+ compare(p.find(d=>d.label==="main")||p[0])
+}
+function inspect(){
+ const query=$("filter").value.trim().toLowerCase(),mode=$("status").value
+ const sel=data.filter(d=>{
+  if(![d.case,d.label,d.name,d.mode].join(" ").toLowerCase().includes(query))return false
+  if(mode==="issue")return Object.values(d.stats).some(s=>s.valid<s.runs)
+  return mode!=="slow"||Object.values(d.changes).some(x=>x.pct<=-10)
+ })
+ $("count").textContent=sel.length+" 组"
+ const fields=["场景","配置","版本","通过/总数","P50","P95","P99","缺失","重复","CPU %","峰值 MiB"]
+ const tr=(arr,tag="td")=>"<tr>"+arr.map(v=>"<"+tag+">"+esc(v)+"</"+tag+">").join("")+"</tr>"
+ const body=sel.flatMap(d=>versions.filter(v=>d.stats[v]).map(v=>{
+  const s=d.stats[v]
+  return tr([d.case+" "+d.name+(d.case[0]==="F"?" ms":" /s"),d.label,v,s.valid+"/"+s.runs,...[s.p50,s.p95,s.p99,s.missing,s.duplicates,s.cpu_pct,s.peak_rss].map(fmt)])
+ }))
+ $("rows").innerHTML=body.length?"<table>"+tr(fields,"th")+body.join("")+"</table>":"没有符合条件的样本。"
+}
+for(const k of ["scenario","metric","axis"])$(k).onchange=draw
+$("filter").oninput=inspect
+$("status").onchange=inspect
+$("clear").onclick=()=>{$("filter").value="";$("status").value="all";inspect()}
+draw();inspect()
+</script></html>
