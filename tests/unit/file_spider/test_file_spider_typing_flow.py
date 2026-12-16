@@ -207,6 +207,7 @@ def test_match_parser_by_name_in_task():
     spider._parsers = [first, second]
 
     assert spider._match_parser({"B": 1}) is second
+    assert spider._match_parser({"parser_name": "A"}) is first
     assert spider._match_parser({"C": 1}) is None
 
 
@@ -242,7 +243,7 @@ def test_distribute_task_single_parser_wraps_and_flushes():
     assert spider._item_buffer.flush_count == 1
 
 
-def test_start_requests_exception_skips_task():
+def test_start_requests_exception_propagates_before_dispatch():
     spider = RecordingSpider()
 
     def broken(task):
@@ -250,7 +251,8 @@ def test_start_requests_exception_skips_task():
 
     parser = SimpleNamespace(name="p", start_requests=broken)
 
-    spider._dispatch_one_task(parser, PerfectDict(_dict={"id": 1}))
+    with pytest.raises(RuntimeError, match="boom"):
+        spider._dispatch_one_task(parser, PerfectDict(_dict={"id": 1}))
 
     assert spider.done_calls == []
     assert spider._request_buffer.requests == []

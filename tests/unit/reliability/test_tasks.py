@@ -6,7 +6,26 @@ from unittest.mock import Mock
 
 import pytest
 
-from feapder import BatchSpider, Request, setting
+from feapder import BatchSpider, Request, TaskSpider, setting
+
+
+@pytest.mark.parametrize(
+    ("spider_cls", "affected"),
+    [(cls, count) for cls in (TaskSpider, BatchSpider) for count in (None, 0, 1)],
+)
+def test_failed_or_partial_claim_never_returns_selected_rows(spider_cls, affected):
+    spider = spider_cls.__new__(spider_cls)
+    spider._task_table = "jobs"
+    spider._task_state = "status"
+    spider._task_keys = ["id", "title"]
+    spider._task_limit = 10
+    spider._task_condition_prefix_and = spider._task_order_by = ""
+    spider._mysqldb = Mock()
+    spider._mysqldb.find.return_value = [(1, "one"), (2, "two")]
+    spider._mysqldb.update.return_value = affected
+    with pytest.raises(RuntimeError, match="领取"):
+        spider.get_todo_task_from_mysql()
+    assert "and status = 0" in spider._mysqldb.update.call_args.args[0]
 
 
 def test_batch_uses_setting_for_own_queue(monkeypatch):
@@ -106,8 +125,6 @@ def test_nonblocking_checks_one_round(monkeypatch, state):
 
 
 def test_invalid_seed_stays_in_redis():
-    from feapder import TaskSpider
-
     spider = TaskSpider.__new__(TaskSpider)
     spider._task_table = "seed"
     spider._task_limit = 2

@@ -9,6 +9,96 @@ import pytest
 from feapder import Request, Response, setting
 
 
+@pytest.fixture
+def file_dispatch(monkeypatch, tmp_path):
+    from feapder import FileSpider
+    from feapder.buffer import request_buffer
+
+    monkeypatch.setattr(request_buffer, "RedisDB", Mock())
+    spider = FileSpider.__new__(FileSpider)
+    spider._task_table_type = "redis"
+    spider._task_table = "seeds"
+    spider._task_limit = 5
+    spider._redisdb = Mock()
+    spider._redisdb.zget.return_value = ["{'id':1}", "{'id':2}"]
+    spider._parsers = [spider]
+    spider._is_more_parsers = False
+    spider._file_dedup = None
+    spider._save_dir = str(tmp_path)
+    spider._request_buffer = request_buffer.RequestBuffer("demo")
+    spider._item_buffer = Mock()
+    spider._write_initial_state = Mock()
+    return spider
+
+
+@pytest.mark.parametrize(
+    ("lazy", "bad_id", "good_id", "error"),
+    [(True, 1, 2, ValueError), (False, 2, 1, ValueError), (False, 1, 2, RuntimeError)],
+)
+def test_bad_file_seed_does_not_block_or_acknowledge_neighbours(
+    file_dispatch, lazy, bad_id, good_id, error
+):
+    spider = file_dispatch
+
+    def make_request(task):
+        if task.id == bad_id:
+            raise error("invalid task")
+        return spider.download_request(task, "http://localhost/file")
+
+    def start(task):
+        if lazy:
+            return (make_request(t) for t in [task])
+        return [make_request(task)]
+
+    spider.start_requests = start
+    spider._dispatch_available(0)
+    assert spider._write_initial_state.call_args.args[0] == good_id
+    spider._request_buffer._db.zadd.assert_called_once()
+    good = spider._redisdb.zget.return_value[good_id - 1]
+    spider._redisdb.zrem.assert_called_once_with("seeds", [good])
+
+
+def test_runtime_error_keeps_file_seeds_for_retry(file_dispatch):
+    spider = file_dispatch
+    spider.start_requests = Mock(side_effect=RuntimeError("unavailable"))
+    with pytest.raises(RuntimeError, match="unavailable"):
+        spider._dispatch_available(0)
+    spider._redisdb.zrem.assert_not_called()
+
+
+def test_no_file_seeds_acknowledged_if_queue_write_fails(file_dispatch):
+    spider = file_dispatch
+    spider.start_requests = lambda task: [
+        spider.download_request(task, "http://localhost/file")
+    ]
+    spider._request_buffer._db.zadd.side_effect = OSError("offline")
+    spider._dispatch_available(0)
+    spider._redisdb.zrem.assert_not_called()
+    spider._request_buffer._db.zadd.side_effect = None
+    spider._request_buffer.flush()
+    spider._redisdb.zrem.assert_called_once_with(
+        "seeds", spider._redisdb.zget.return_value
+    )
+
+
+def test_invalid_file_batch_stops_monitor_and_preserves_sources(
+    file_dispatch, monkeypatch
+):
+    spider = file_dispatch
+    spider._redis_key = "demo"
+    spider._redisdb.zget_count.return_value = 0
+    spider._min_task_count = 1
+    spider._check_task_interval = 1
+    spider._keep_alive = False
+    spider._file_dedup = Mock()
+    spider._dedup_key_overridden = False
+    spider.start_requests = lambda task: [Request("http://localhost/api")]
+    monkeypatch.setattr("time.sleep", lambda _: pytest.fail("invalid batch retried"))
+    with pytest.raises(ValueError, match="派发"):
+        spider.start_monitor_task()
+    spider._redisdb.zrem.assert_not_called()
+
+
 def test_file_slot_survives_global_request_filter(monkeypatch, tmp_path):
     from feapder import FileSpider
     from feapder.buffer import request_buffer

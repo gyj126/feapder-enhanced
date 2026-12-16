@@ -148,6 +148,26 @@ class TaskParser(BaseParser):
     def add_task(self) -> None:
         """添加任务，每次启动 start_monitor 都会调用，且在 init_task 之前调用。"""
 
+    def _claim_tasks(self, tasks: list[tuple], task_keys: list[str]) -> None:
+        """仅领取待做任务。部分成功时留给已有的处理中任务回收流程。"""
+        if not tasks:
+            return
+        id_index = task_keys.index("id")
+        for offset in range(0, len(tasks), 10000):
+            batch = tasks[offset : offset + 10000]
+            ids = tools.list2str(row[id_index] for row in batch)
+            sql = (
+                f"update {self._task_table} set {self._task_state} = 2 "
+                f"where id in {ids} and {self._task_state} = 0"
+            )
+            affected = self._mysqldb.update(sql)
+            # 影响行数无法指出哪些行属于本次领取，不能派发查询得到的整批。
+            if affected != len(batch):
+                raise RuntimeError(
+                    f"任务表 {self._task_table} 领取未确认，"
+                    f"期望 {len(batch)} 行，实际 {affected} 行"
+                )
+
     def start_requests(  # ty: ignore[incompatible-method-override] 任务爬虫必须把任务传给 start_requests
         self, task: PerfectDict
     ) -> Iterable[Request | Item | Callable[[], object] | None] | None:
