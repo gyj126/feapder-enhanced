@@ -92,3 +92,41 @@ def test_unpublished_download_is_cleaned(tmp_path, monkeypatch, failure):
         spider.process_file(Request(file_path=str(path)), response)
     assert path.read_bytes() == b"complete"
     assert list(tmp_path.iterdir()) == [path]
+
+
+def test_incomplete_slot_needs_no_second_redis_read():
+    from feapder import FileSpider
+    from feapder.buffer.delivery import Delivery
+
+    spider = FileSpider.__new__(FileSpider)
+    spider._redis_key = "demo"
+    spider._redisdb = Mock()
+    request = Request(task_id=1, task={}, index=2, run_id="active")
+    with Delivery(Mock()).producing():
+        assert not list(spider._finish_slot(request, (0, 3, 1, 0, 0, 0)))
+        spider._redisdb._redis.hget.assert_not_called()
+        spider._redisdb._redis.hget.return_value = "2"
+        retry = list(spider._finish_slot(request, (0, 3, 2, 1, 0, 0)))
+        assert len(retry) == 1
+        assert retry[0].callback == "_finalize_files"
+
+
+def test_progress_initialization_batches_hash_fields():
+    from unittest.mock import MagicMock
+
+    from feapder.core.spiders.file_spider import FileSpider, _SlotPlan
+
+    spider = FileSpider.__new__(FileSpider)
+    spider._redis_key = "demo"
+    spider._redisdb = MagicMock()
+    client = spider._redisdb._redis
+    plan = _SlotPlan("current", 4, cached_count=2, dup_count=2)
+    plan.result_mapping = {"0": "a", "1": "b"}
+    plan.dup_to_source = {2: 0, 3: 1}
+    spider._write_initial_state(1, plan)
+    pipe = client.pipeline.return_value
+    assert pipe.hset.call_count == 3
+    assert pipe.hset.call_args_list[0].kwargs["mapping"]["run_id"] == "current"
+    assert pipe.hset.call_args_list[1].kwargs["mapping"] == plan.result_mapping
+    assert pipe.hset.call_args_list[2].kwargs["mapping"] == {"2": "0", "3": "1"}
+    pipe.execute.assert_called_once()
