@@ -2917,8 +2917,11 @@ def make_insert_sql(
     keys = [f"`{key}`" for key in data]
     keys = list2str(keys).replace("'", "")
 
-    values = [format_sql_value(value) for value in data.values()]
-    values = list2str(values)
+    literals = (
+        "null" if value is None else repr(format_sql_value(value))
+        for value in data.values()
+    )
+    values = f"({', '.join(literals)})"
 
     if update_columns:
         columns = (
@@ -2937,7 +2940,7 @@ def make_insert_sql(
             " ignore" if insert_ignore else ""
         )
 
-    return sql.format(table=table, keys=keys, values=values).replace("None", "null")
+    return sql.format(table=table, keys=keys, values=values)
 
 
 def make_update_sql(table: str, data: Mapping[str, object], condition: str) -> str:

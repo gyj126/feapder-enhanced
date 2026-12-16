@@ -260,6 +260,9 @@ class MongoDB:
 
         Returns:
             添加行数，不包含更新。
+
+        Raises:
+            BulkWriteError: 含非重复键错误或无法确认写入结果。
         """
         add_count = 0
 
@@ -274,11 +277,16 @@ class MongoDB:
             add_count = len(datas)
             collection.insert_many(datas, ordered=False)
         except BulkWriteError as e:
-            write_errors = (e.details or {}).get("writeErrors") or []
+            details = e.details or {}
+            write_errors = details.get("writeErrors") or []
+            # 先核对整批错误，避免混合失败时先执行部分冲突更新。
+            if (
+                not write_errors
+                or details.get("writeConcernErrors")
+                or any(error.get("code") != 11000 for error in write_errors)
+            ):
+                raise
             for error in write_errors:
-                if error.get("code") != 11000:
-                    continue
-
                 # 数据重复，不计入添加行数
                 add_count -= 1
                 if not (update_columns or replace):

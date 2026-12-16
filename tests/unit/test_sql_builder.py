@@ -14,6 +14,19 @@ def test_make_insert_sql_keeps_decimal_precision():
     assert sql == "insert into `goods` (`price`) values ('12345678901234567.89')"
 
 
+def test_insert_only_converts_actual_nulls():
+    sql = tools.make_insert_sql(
+        "NoneTable",
+        {"NoneColumn": "None", "path": "/NoneThing", "note": None},
+        update_columns="NoneColumn",
+    )
+    assert sql == (
+        "insert into `NoneTable` (`NoneColumn`, `path`, `note`) "
+        "values ('None', '/NoneThing', null) "
+        "on duplicate key update NoneColumn=values(NoneColumn)"
+    )
+
+
 def test_make_update_sql_keeps_decimal_precision():
     sql = tools.make_update_sql("goods", {"price": Decimal("0.10")}, "id = 1")
 

@@ -8,9 +8,8 @@ from feapder.pipelines.csv_pipeline import CsvPipeline
 
 
 @pytest.fixture(autouse=True)
-def reset_class_cache(monkeypatch):
+def reset_file_locks(monkeypatch):
     monkeypatch.setattr(CsvPipeline, "_file_locks", {})
-    monkeypatch.setattr(CsvPipeline, "_table_fieldnames", {})
 
 
 @pytest.fixture
@@ -40,7 +39,7 @@ def test_save_empty_items_is_noop(pipeline, tmp_path):
     assert not (tmp_path / "goods.csv").exists()
 
 
-def test_header_written_once_and_field_order_cached(pipeline, tmp_path):
+def test_header_written_once_and_field_order_preserved(pipeline, tmp_path):
     pipeline.save_items("goods", [{"id": 1, "title": "a"}])
     pipeline.save_items("goods", [{"title": "b", "id": 2}])
 
@@ -79,6 +78,23 @@ def test_append_across_instances(tmp_path):
     CsvPipeline(csv_dir=str(tmp_path)).save_items("goods", [{"id": 2}])
 
     assert read_rows(tmp_path / "goods.csv") == [["id"], ["1"], ["2"]]
+
+
+def test_resume_uses_existing_header_per_file(pipeline, tmp_path):
+    other = CsvPipeline(str(tmp_path / "other"))
+    assert other.save_items("goods", [{"title": "a", "id": 1}])
+    path = tmp_path / "goods.csv"
+    path.write_text("id,title\n", encoding="utf-8")
+
+    assert pipeline.save_items("goods", [{"title": "b", "id": 2}])
+    assert read_rows(path) == [["id", "title"], ["2", "b"]]
+
+
+def test_resume_rejects_extra_fields_before_appending_any_rows(pipeline, tmp_path):
+    path = tmp_path / "goods.csv"
+    path.write_text("id,title\n", encoding="utf-8")
+    assert not pipeline.save_items("goods", [{"id": 1}, {"id": 2, "extra": 3}])
+    assert read_rows(path) == [["id", "title"]]
 
 
 def test_unknown_field_in_later_batch_fails(pipeline):

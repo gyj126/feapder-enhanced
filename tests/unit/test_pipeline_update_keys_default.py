@@ -48,3 +48,28 @@ def test_mongo_update_without_keys_updates_all_columns():
     assert pipeline.update_items("goods", [{"id": 1, "title": "a"}]) is True
 
     assert db.add_batch.call_args.kwargs["update_columns"] == ["id", "title"]
+
+
+@pytest.mark.parametrize(
+    ("pipeline_cls", "is_mysql"), [(MysqlPipeline, True), (MongoPipeline, False)]
+)
+def test_default_columns_follow_adjacent_rows_in_input_order(pipeline_cls, is_mysql):
+    pipeline = pipeline_cls()
+    pipeline._to_db = Mock(add_batch=Mock(return_value=1))
+    batch = [
+        {"id": 1, "title": "before"},
+        {"title": "other", "id": 2},
+        {"id": 1, "note": "keep", "title": "during"},
+        {"id": 1, "title": "after"},
+    ]
+    assert pipeline.update_items("goods", batch)
+    calls = pipeline._to_db.add_batch.call_args_list
+    assert len(calls) == 3
+    for call, expected in zip(calls, [batch[:2], batch[2:3], batch[3:]]):
+        if is_mysql:
+            sql, rows = call.args
+            assert len(rows) == len(expected)
+            assert ("`note`=values(`note`)" in sql) == ("note" in expected[0])
+        else:
+            assert call.kwargs["datas"] == expected
+            assert call.kwargs["update_columns"] == list(expected[0])
