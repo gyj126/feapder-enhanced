@@ -13,6 +13,8 @@ from types import TracebackType
 
 import redis
 from redis.cluster import RedisCluster
+from redis.exceptions import LockNotOwnedError, RedisError
+from redis.lock import Lock
 
 from feapder.db.redisdb import RedisDB
 from feapder.utils.log import log
@@ -54,6 +56,9 @@ class RedisLock:
         self.wait_timeout = wait_timeout
         self.locked = False
         self.stop_prolong_life = False
+        self._lease: Lock | None = None
+        self._stopped = threading.Event()
+        self._guard = threading.RLock()
 
     @property
     def redis_conn(self) -> redis.Redis | RedisCluster:
@@ -87,7 +92,6 @@ class RedisLock:
         exc_tb: TracebackType | None,
     ) -> None:
         """停止续期并释放锁。"""
-        self.stop_prolong_life = True
         self.release()
 
     def __repr__(self) -> str:
@@ -100,43 +104,59 @@ class RedisLock:
         wait_timeout 为 0 时只尝试一次，否则在超时前每 1 秒（超时大于 10 秒时
         每 5 秒）重试一次。
         """
-        start = time.time()
-        while True:
-            if self.redis_conn.set(self.lock_key, time.time(), nx=True, ex=5):
-                self.locked = True
-                break
-
-            if self.wait_timeout > 0:
-                if time.time() - start > self.wait_timeout:
-                    log.debug("获取锁失败")
-                    break
-            else:
-                log.debug("获取锁失败")
-                break
-            log.debug("等待锁: %s wait:%s", self, time.time() - start)
-            if self.wait_timeout > 10:
-                time.sleep(5)
-            else:
-                time.sleep(1)
+        # 每次加锁使用独立的令牌，后台线程与持锁线程共享本次令牌。
+        lease = self.redis_conn.lock(self.lock_key, timeout=5, thread_local=False)
+        deadline = time.monotonic() + self.wait_timeout
+        interval = 5 if self.wait_timeout > 10 else 1
+        while not lease.acquire(blocking=False):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                log.debug("获取锁失败 %s", self)
+                return
+            time.sleep(min(interval, remaining))
+        with self._guard:
+            self._lease = lease
+            self._stopped = threading.Event()
+            self.stop_prolong_life = False
+            self.locked = True
 
     def release(self) -> None:
-        """释放自己持有的锁；未加锁成功时不做任何操作。"""
-        if self.locked:
-            self.redis_conn.delete(self.lock_key)
-            self.locked = False
+        """仅释放本次取得的锁，过期后不影响后继持有者。"""
+        with self._guard:
+            lease = self._lease
+            if lease is None:
+                return
+            self._stopped.set()
+            self.stop_prolong_life = True
+            try:
+                lease.release()
+            except LockNotOwnedError:
+                log.warning("释放时锁已过期或易主 %s", self)
+            finally:
+                self._lease = None
+                self.locked = False
 
     def prolong_life(self) -> None:
-        """在锁过期前持续续期，超过 lock_timeout 后释放锁。"""
-        spend_time = 0
+        """核对持有者并续期，超过 lock_timeout 或失去锁时停止。"""
+        lease = self._lease
+        if lease is None:
+            return
+        stopped = self._stopped
+        deadline = time.monotonic() + self.lock_timeout if self.lock_timeout else None
         while not self.stop_prolong_life:
-            expire = self.redis_conn.ttl(self.lock_key)
-            if expire < 0:  # key 不存在
-                time.sleep(1)
-                continue
-            self.redis_conn.expire(self.lock_key, expire + 5)  # 延长5秒
-            time.sleep(expire)  # 临过期5秒前，再次延长
-            spend_time += expire
-            if self.lock_timeout and spend_time > self.lock_timeout:
-                log.info("锁超时，释放")
-                self.redis_conn.delete(self.lock_key)
-                break
+            with self._guard:
+                if lease is not self._lease:
+                    return
+                remaining = deadline - time.monotonic() if deadline else 2
+                try:
+                    if remaining <= 0:
+                        self.release()
+                        return
+                    lease.reacquire()
+                except RedisError as error:
+                    self._lease = None
+                    self.locked = False
+                    log.error("锁续期或释放失败 %s %s", self, type(error).__name__)
+                    return
+            if stopped.wait(min(2, remaining)):
+                return
