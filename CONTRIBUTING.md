@@ -79,9 +79,11 @@ uv add --dev <pkg>                # 开发依赖
 
 ## 文档要求
 
-- `docs/` 只记录与官方 feapder 不同的功能，通用用法以官方文档为准，不要复制官方文档。
+- `docs/` 记录增强版特有的功能和架构决策，通用用法以官方文档为准，不要复制官方文档。
 - 用户能感知到的变化，需要更新 README 中“与官方 feapder 的差异”一节。
 - 不兼容变更必须写进 README 的不兼容变更表。
+- 将用户可感知的变化归入 [CHANGELOG.md 的 Unreleased](CHANGELOG.md#unreleased)，说明影响和必要的升级操作。同一变化合并为一条，可在发版前集中整理。无需逐条抄录提交，也不用记录纯重构、格式、测试或文档调整。
+- 只有影响长期设计且存在重要取舍时，才按[架构决策记录（ADR）](docs/adr/README.md)的约定新增或替代决策。日常修复沿用已有决策即可。
 
 ## 同步上游
 
@@ -97,8 +99,8 @@ uv add --dev <pkg>                # 开发依赖
 
 发布由维护者执行：
 
-1. 建分支执行 `uv version <新版本号>`，提 PR，标题为 `chore(release): 发布 <新版本号>`，合并到 `master`。
-2. 在 GitHub 上创建 Release，tag 为 `v<新版本号>`，填写发布说明。
+1. 建分支执行 `uv version <新版本号>`。核对自上个版本以来的用户可见变化，将 `Unreleased` 的内容移到带版本号、Release 链接和发布日期（北京时间）的新章节，保留空的 `Unreleased` 标题。
+2. 提 PR，标题为 `chore(release): 发布 <新版本号>`，合并到 `master`。在该合并提交上创建 GitHub Release，tag 为 `v<新版本号>`，直接复用变更日志中该版本的正文。正文中的仓库文件链接使用对应标签的完整 URL，方便从 Release 打开。
 3. Release 发布后，`publish` 工作流会校验 tag 与包版本一致，用 `uv build` 构建，并通过 PyPI Trusted Publishing 发布。
 
 ## 许可证

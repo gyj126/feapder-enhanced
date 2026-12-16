@@ -9,7 +9,7 @@
 
 feapder-enhanced 基于 [Boris-code/feapder](https://github.com/Boris-code/feapder) 1.9.3。保留 `import feapder`、`feapder` 命令行和常用爬虫类，增加 FileSpider、请求级校验、Kafka 管道和 Grafana 看板。可以先在本地跑一个脚本，再按需要接入 Redis、MySQL 和消息队列。
 
-[快速上手](#快速上手) · [选择爬虫](#选择爬虫) · [升级指南](https://github.com/gyj126/feapder-enhanced/blob/master/docs/migration-1.9.3.md) · [发布记录](https://github.com/gyj126/feapder-enhanced/releases) · [上游文档](https://feapder.com/)
+[快速上手](#快速上手) · [选择爬虫](#选择爬虫) · [升级指南](https://github.com/gyj126/feapder-enhanced/blob/master/docs/migration-1.9.3.md) · [变更日志](https://github.com/gyj126/feapder-enhanced/blob/master/CHANGELOG.md) · [发布记录](https://github.com/gyj126/feapder-enhanced/releases) · [上游文档](https://feapder.com/)
 
 ## 快速上手
 
@@ -168,6 +168,6 @@ TaskSpider 和 BatchSpider 会反复查询待做与处理中任务。建议给 M
 
 ## 参与贡献
 
-遇到问题时，欢迎[提交可复现的例子](https://github.com/gyj126/feapder-enhanced/issues/new/choose)，附上 Python 版本、框架版本、预期行为和已脱敏的错误信息。开发与测试流程见[贡献指南](https://github.com/gyj126/feapder-enhanced/blob/master/CONTRIBUTING.md)。
+遇到问题时，欢迎[提交可复现的例子](https://github.com/gyj126/feapder-enhanced/issues/new/choose)，附上 Python 版本、框架版本、预期行为和已脱敏的错误信息。开发与测试流程见[贡献指南](https://github.com/gyj126/feapder-enhanced/blob/master/CONTRIBUTING.md)。任务确认、文件下载和批量写入等设计取舍见[架构决策记录](https://github.com/gyj126/feapder-enhanced/blob/master/docs/adr/README.md)。
 
 感谢 [Boris-code/feapder](https://github.com/Boris-code/feapder) 及上游贡献者。原项目版权归原作者所有，本项目遵循 [MIT 协议](https://github.com/gyj126/feapder-enhanced/blob/master/LICENSE)。
