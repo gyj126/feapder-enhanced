@@ -105,6 +105,23 @@ uv add feapder-enhanced
 | 类型检查 | 随包分发 `py.typed`，可在编辑器中查看参数和回调类型。见[下游调用示例](https://github.com/gyj126/feapder-enhanced/blob/master/tests/compat/consumer.py) |
 | 多环境配置 | 用 `FEAPDER_SETTINGS_MODULE=conf.prod` 选择配置模块，默认读取项目根目录下的 `setting.py` |
 
+### TaskSpider 批量提交任务状态
+
+如果每个请求都要保存结果、更新任务状态，可以沿用 `yield self.update_task_batch(...)`。框架会先核对每个请求的写入结果，再合并同一批中可以一起提交的状态。BatchSpider 也能复用这条路径，无需改表或增加配置。
+
+```python
+# TaskSpider 子类中，start_requests 已将任务主键传给 request.task_id
+def parse(self, request, response):
+    row = feapder.Item(id=request.task_id, title=response.xpath("//title/text()").get())
+    row.table_name = "articles"
+    yield row
+    yield self.update_task_batch(request.task_id, state=1)
+```
+
+在本机 400 个任务的六轮对照中，1.9.3.5 候选包将 MySQL 提交从 **403 次降至 5 次**。去掉网络下载时，中位吞吐从 528 提升到 10,387 个任务/秒。加入 50 ms 的本地 HTTP 延迟后，从 245 提升到 483 个任务/秒。普通 Spider 的 HTTP 与 MySQL 全链路吞吐基本持平。
+
+自定义回调、特殊发布锁、重复主键和导出重试等场景保留逐条提交。请为业务结果设置唯一键，以便重试时安全写入。[查看四版本性能对照、适用条件和复测命令](https://github.com/gyj126/feapder-enhanced/blob/master/docs/performance-1.9.3.5.md)
+
 ### 1.9.3.4 的故障恢复
 
 当一个请求产出的数据分散在多个批次时，某一批成功并不意味着整个请求已完成。框架会跟踪关联数据、同步子请求和后续请求入队的结果，再确认原请求。超时重派后，旧线程不能用旧的领取凭据删除新任务。
