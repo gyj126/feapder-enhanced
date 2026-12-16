@@ -17,11 +17,14 @@
   - `tests/unit/`：单元测试，不依赖外部服务
   - `tests/integration/`：集成测试，依赖 `tests/docker-compose.yml` 中的服务，标记为 `integration`
   - `tests/` 下其余目录：上游遗留的手工示例脚本，不由 pytest 收集
-  - `docs/`：只记录与官方 feapder 不同的功能，通用用法以 [feapder.com](https://feapder.com) 为准
+  - `docs/`：记录增强版特有的功能和[架构决策](docs/adr/README.md)，通用用法以 [feapder.com](https://feapder.com) 为准
+  - [CHANGELOG.md](CHANGELOG.md)：按版本记录用户可感知的变化，维护方式见[贡献指南](CONTRIBUTING.md#文档要求)
 
 ## 代码审核与修复决策
 
 先明确本次改动的目标、支持的使用方式和必须保持的行为。允许得出“没有需要修复的问题”。按根因合并意见，区分本次引入的回归和无关的历史问题，不凑条数。
+
+审核或修改涉及架构决策的代码前，先查阅[相关 ADR](docs/adr/README.md)。已明确接受的代价无需反复报为缺陷。只有出现新证据、原有假设失效或需求变化时，才重新评估这项取舍。实现违反决策约定时，按下列标准审核。改变决策时说明理由并保留新旧记录。
 
 ### 判断问题是否成立
 
